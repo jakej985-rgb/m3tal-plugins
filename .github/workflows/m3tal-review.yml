@@ -1,0 +1,89 @@
+name: m3tal-review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: m3tal-review-${{ github.event.issue.number || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: m3tal-review PR Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: |
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'issue_comment' &&
+       github.event.issue.pull_request &&
+       github.event.sender.type == 'User' &&
+       contains(github.event.comment.body, '@m3tal-review'))
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Checkout m3tal-review
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jakej985-rgb/-m3tal-review-
+          path: _m3tal-review
+
+      - name: Setup m3tal-review & review-app/1 binaries
+        uses: ./_m3tal-review/.github/actions/setup-m3tal-review
+        with:
+          source-dir: _m3tal-review
+
+      - name: Clean up m3tal-review source checkout
+        run: rm -rf _m3tal-review
+
+      - name: Check App credentials
+        id: app_auth
+        env:
+          APP_ID: ${{ secrets.M3TAL_REVIEW_APP_ID }}
+          APP_KEY: ${{ secrets.M3TAL_REVIEW_APP_PRIVATE_KEY }}
+        run: |
+          if [ -n "${APP_ID}" ] && [ -n "${APP_KEY}" ]; then
+            echo "enabled=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "enabled=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Mint m3tal-review App token
+        id: app_token
+        if: steps.app_auth.outputs.enabled == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.M3TAL_REVIEW_APP_ID }}
+          private-key: ${{ secrets.M3TAL_REVIEW_APP_PRIVATE_KEY }}
+
+      - name: Run Review or Bot Command
+        env:
+          GITHUB_TOKEN: ${{ steps.app_token.outputs.token || secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          BASE_REF: ${{ github.base_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "${EVENT_NAME}" = "issue_comment" ]; then
+            m3tal-review pr-review \
+              --pr="${PR_NUMBER}" \
+              --handle-comment="${COMMENT_BODY}" \
+              --post-gh
+          else
+            m3tal-review pr-review \
+              --base="origin/${BASE_REF}" \
+              --pr="${PR_NUMBER}" \
+              --post-gh
+          fi
