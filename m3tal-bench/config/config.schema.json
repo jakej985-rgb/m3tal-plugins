@@ -8,7 +8,7 @@
       "default": 8
     },
     "disk_target": {
-      "type": "text",
+      "type": "string",
       "default": "/tmp"
     }
   },

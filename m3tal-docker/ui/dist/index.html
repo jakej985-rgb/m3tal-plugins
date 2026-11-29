@@ -1597,21 +1597,54 @@
       return null;
     }
 
+    let composeEditorDirty = false;
+
+    function stackIdentity(s) {
+      return s ? (s.id || s.path || s.name) : '';
+    }
+
+    function setComposeActionsDisabled(disabled) {
+      const editor = document.getElementById('compose-yaml-editor');
+      if (editor) {
+        editor.disabled = disabled;
+      }
+      document.querySelectorAll('button[onclick*="CurrentStack"], button[onclick*="createNewStackPrompt"]').forEach(btn => {
+        btn.disabled = disabled;
+        btn.style.opacity = disabled ? '0.5' : '';
+        btn.style.cursor = disabled ? 'not-allowed' : '';
+      });
+    }
+
+    function confirmDiscardComposeEdits() {
+      if (!composeEditorDirty) return true;
+      return confirm('You have unsaved changes in the Compose editor. Discard them?');
+    }
+
+    const composeEditorEl = document.getElementById('compose-yaml-editor');
+    if (composeEditorEl) {
+      composeEditorEl.addEventListener('input', () => {
+        composeEditorDirty = true;
+      });
+    }
+
     async function loadComposeStacks() {
       try {
         const res = await callPluginAction('list_stacks');
-        if (res && res.result && Array.isArray(res.result.stacks)) {
-          composeStacks = res.result.stacks;
-        } else if (res && Array.isArray(res.stacks)) {
-          composeStacks = res.stacks;
+        const payload = res && res.result ? res.result : res;
+        if (payload && Array.isArray(payload.stacks)) {
+          composeStacks = payload.stacks;
+          setComposeActionsDisabled(false);
+          renderComposeStacksList();
         } else {
-          composeStacks = [
-            { name: "proxy-gateway", path: "/etc/m3tal/compose/proxy-gateway/compose.yaml", services: ["traefik", "authelia", "redis"], services_count: 3, running_count: 3, status: "running", updated_at: "2026-10-24 10:15:00", yaml_content: "services:\n  traefik:\n    image: traefik:v3.0\n    ports:\n      - '80:80'\n" },
-            { name: "monitoring", path: "/etc/m3tal/compose/monitoring/compose.yaml", services: ["prometheus", "grafana"], services_count: 2, running_count: 2, status: "running", updated_at: "2026-10-24 11:30:00", yaml_content: "services:\n  prometheus:\n    image: prom/prometheus:latest\n  grafana:\n    image: grafana/grafana:latest\n" }
-          ];
+          setComposeActionsDisabled(true);
+          const errMsg = (payload && payload.error) ? payload.error : 'Unable to reach Docker Compose backend';
+          if (composeStacks.length === 0) {
+            document.getElementById('compose-stacks-list').innerHTML = `<div style="color: var(--rose, #f43f5e); font-size: 0.85rem; padding: 12px; text-align: center;">Failed to load stacks: ${escapeHtml(errMsg)}</div>`;
+          }
+          showToast('Error loading compose stacks: ' + errMsg, 'error');
         }
-        renderComposeStacksList();
       } catch (err) {
+        setComposeActionsDisabled(true);
         showToast("Error loading compose stacks: " + err.message, "error");
       }
     }
@@ -1623,9 +1656,10 @@
         list.innerHTML = '<div style="color: var(--text-muted); font-size: 0.85rem; padding: 12px; text-align: center;">No stacks found.</div>';
         return;
       }
+      const activeKey = stackIdentity(activeStack);
       composeStacks.forEach(s => {
         const item = document.createElement('div');
-        const isActive = activeStack && activeStack.name === s.name;
+        const isActive = activeStack && stackIdentity(s) === activeKey;
         item.style.cssText = `padding: 10px 12px; margin-bottom: 6px; border-radius: 6px; cursor: pointer; border: 1px solid ${isActive ? 'var(--cyan)' : 'var(--border)'}; background: ${isActive ? '#1c222c' : '#141820'};`;
         item.innerHTML = `
           <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -1634,7 +1668,11 @@
           </div>
           <div style="color: var(--text-muted); font-size: 0.75rem; margin-top: 4px;">${s.services_count || (s.services && s.services.length) || 0} services • ${escapeHtml(s.path || '')}</div>
         `;
-        item.onclick = () => selectComposeStack(s);
+        item.onclick = () => {
+          if (stackIdentity(s) === stackIdentity(activeStack)) return;
+          if (!confirmDiscardComposeEdits()) return;
+          selectComposeStack(s);
+        };
         list.appendChild(item);
       });
       if (!activeStack && composeStacks.length > 0) {
@@ -1644,6 +1682,7 @@
 
     function selectComposeStack(s) {
       activeStack = s;
+      composeEditorDirty = false;
       document.getElementById('active-stack-name').innerText = s.name;
       const statusBadge = document.getElementById('active-stack-status');
       statusBadge.style.display = 'inline-block';
@@ -1662,12 +1701,19 @@
     }
 
     async function deployCurrentStack() {
-      if (!activeStack) return;
-      showToast(`Deploying stack '${activeStack.name}'...`, "info");
-      const res = await callPluginAction('compose_up', { stack: activeStack.name, path: activeStack.path });
+      const target = activeStack;
+      if (!target) return;
+      const targetId = target.id || target.name;
+      showToast(`Deploying stack '${target.name}'...`, "info");
+      const res = await callPluginAction('compose_up', { stack: targetId, path: target.path });
       if (res && (res.success || (res.result && res.result.success))) {
-        showToast(`Stack '${activeStack.name}' deployed successfully!`, "success");
-        activeStack.status = "running";
+        showToast(`Stack '${target.name}' deployed successfully!`, "success");
+        target.status = "running";
+        if (activeStack === target) {
+          const statusBadge = document.getElementById('active-stack-status');
+          statusBadge.className = 'status-badge status-running';
+          statusBadge.innerText = 'running';
+        }
         renderComposeStacksList();
         loadContainers();
       } else {
@@ -1676,12 +1722,19 @@
     }
 
     async function stopCurrentStack() {
-      if (!activeStack) return;
-      showToast(`Stopping stack '${activeStack.name}'...`, "info");
-      const res = await callPluginAction('compose_down', { stack: activeStack.name, path: activeStack.path });
+      const target = activeStack;
+      if (!target) return;
+      const targetId = target.id || target.name;
+      showToast(`Stopping stack '${target.name}'...`, "info");
+      const res = await callPluginAction('compose_down', { stack: targetId, path: target.path });
       if (res && (res.success || (res.result && res.result.success))) {
-        showToast(`Stack '${activeStack.name}' stopped successfully.`, "success");
-        activeStack.status = "stopped";
+        showToast(`Stack '${target.name}' stopped successfully.`, "success");
+        target.status = "stopped";
+        if (activeStack === target) {
+          const statusBadge = document.getElementById('active-stack-status');
+          statusBadge.className = 'status-badge status-exited';
+          statusBadge.innerText = 'stopped';
+        }
         renderComposeStacksList();
         loadContainers();
       } else {
@@ -1690,12 +1743,19 @@
     }
 
     async function restartCurrentStack() {
-      if (!activeStack) return;
-      showToast(`Restarting stack '${activeStack.name}'...`, "info");
-      const res = await callPluginAction('compose_restart', { stack: activeStack.name, path: activeStack.path });
+      const target = activeStack;
+      if (!target) return;
+      const targetId = target.id || target.name;
+      showToast(`Restarting stack '${target.name}'...`, "info");
+      const res = await callPluginAction('compose_restart', { stack: targetId, path: target.path });
       if (res && (res.success || (res.result && res.result.success))) {
-        showToast(`Stack '${activeStack.name}' restarted!`, "success");
-        activeStack.status = "running";
+        showToast(`Stack '${target.name}' restarted!`, "success");
+        target.status = "running";
+        if (activeStack === target) {
+          const statusBadge = document.getElementById('active-stack-status');
+          statusBadge.className = 'status-badge status-running';
+          statusBadge.innerText = 'running';
+        }
         renderComposeStacksList();
       } else {
         showToast("Restart failed: " + (res ? (res.error || (res.result && res.result.error)) : "Unknown error"), "error");
@@ -1703,32 +1763,50 @@
     }
 
     async function saveCurrentStackYAML() {
-      if (!activeStack) return;
+      const target = activeStack;
+      if (!target) return;
+      const targetId = target.id || target.name;
       const content = document.getElementById('compose-yaml-editor').value;
-      const res = await callPluginAction('save_stack', { stack: activeStack.name, path: activeStack.path, content: content });
-      if (res && (res.success || (res.result && res.result.success))) {
-        showToast(`Saved Compose file for '${activeStack.name}'.`, "success");
-        activeStack.yaml_content = content;
+      const res = await callPluginAction('save_stack', { stack: targetId, path: target.path, content: content });
+      const payload = res && res.result ? res.result : res;
+      if (payload && payload.success) {
+        target.yaml_content = content;
+        if (payload.id) target.id = payload.id;
+        if (payload.path) target.path = payload.path;
+        if (activeStack === target) {
+          composeEditorDirty = false;
+          document.getElementById('compose-editor-status').innerText = `File: ${target.path || target.name}`;
+        }
+        renderComposeStacksList();
+        showToast(`Saved Compose file for '${target.name}'.`, "success");
       } else {
-        showToast("Save failed: " + (res ? (res.error || (res.result && res.result.error)) : "Unknown error"), "error");
+        showToast("Save failed: " + (payload && payload.error ? payload.error : "Unknown error"), "error");
       }
     }
 
     async function validateCurrentStackYAML() {
+      const target = activeStack;
+      const targetId = target ? (target.id || target.name) : '';
       const content = document.getElementById('compose-yaml-editor').value;
-      const res = await callPluginAction('validate_yaml', { content: content });
-      const valid = res ? (res.valid !== undefined ? res.valid : (res.result && res.result.valid)) : true;
-      if (valid) {
+      const res = await callPluginAction('validate_yaml', { stack: targetId, path: target ? target.path : '', content: content });
+      const payload = res && res.result ? res.result : res;
+      if (!payload || payload.valid === undefined) {
+        showToast("⚠️ YAML validation failed: unable to reach validation service", "error");
+        document.getElementById('compose-editor-status').innerText = "⚠️ Validation request failed";
+        return;
+      }
+      if (payload.valid === true) {
         showToast("✓ YAML syntax and structure is valid!", "success");
         document.getElementById('compose-editor-status').innerText = "✓ YAML Syntax Valid";
       } else {
-        const errs = (res && (res.errors || (res.result && res.result.errors))) || ["Syntax error"];
+        const errs = payload.errors || ["Syntax error"];
         showToast("⚠️ Invalid YAML: " + errs.join(", "), "error");
         document.getElementById('compose-editor-status').innerText = "⚠️ " + errs.join(", ");
       }
     }
 
     function createNewStackPrompt() {
+      if (!confirmDiscardComposeEdits()) return;
       const name = prompt("Enter new stack name (e.g. redis-cache, web-proxy):");
       if (!name) return;
       const cleanName = name.trim().toLowerCase().replace(/\s+/g, '-');
@@ -1799,6 +1877,7 @@
     }
 
     function openTemplateInCompose(templateId) {
+      if (!confirmDiscardComposeEdits()) return;
       const tmpl = availableTemplates.find(t => t.id === templateId);
       if (!tmpl) return;
       const cleanName = tmpl.id;

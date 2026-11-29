@@ -32,37 +32,37 @@
 <body>
   <div class="header">
     <div class="title-group">
-      <h1>⚡ System Hardware Benchmarks</h1>
-      <div class="subtitle">One-click multi-threaded computational, GPU tensor, and NVMe I/O stress testing</div>
+      <h1>⚡ System Hardware Benchmarks <span style="font-size: 0.75rem; padding: 3px 8px; border-radius: 999px; background: rgba(245,158,11,0.12); color: #f59e0b; border: 1px solid rgba(245,158,11,0.35); vertical-align: middle; margin-left: 8px;">DEMO PREVIEW</span></h1>
+      <div class="subtitle">Sample preview — live benchmark execution is not connected in this view</div>
     </div>
   </div>
 
   <div class="bench-grid">
     <div class="bench-card">
       <div>
-        <h3 style="color: #fff; font-size: 1.1rem; margin-bottom: 6px;">CPU Multi-Core</h3>
+        <h3 style="color: #fff; font-size: 1.1rem; margin-bottom: 6px;">CPU Multi-Core (Sample)</h3>
         <p style="color: var(--text-muted); font-size: 0.85rem;">Integer & floating-point stress test across all logical cores.</p>
-        <div class="score">32,840 <span style="font-size: 0.9rem; color: var(--text-muted);">pts</span></div>
+        <div class="score">32,840 <span style="font-size: 0.9rem; color: var(--text-muted);">pts (demo)</span></div>
       </div>
-      <button class="btn btn-run" onclick="alert('Starting CPU benchmark...')">▶ Run CPU Benchmark</button>
+      <button class="btn btn-run" disabled style="opacity: 0.5; cursor: not-allowed;" title="Live benchmark runner not connected">Unavailable (Demo)</button>
     </div>
 
     <div class="bench-card">
       <div>
-        <h3 style="color: #fff; font-size: 1.1rem; margin-bottom: 6px;">Disk I/O Throughput</h3>
+        <h3 style="color: #fff; font-size: 1.1rem; margin-bottom: 6px;">Disk I/O Throughput (Sample)</h3>
         <p style="color: var(--text-muted); font-size: 0.85rem;">Sequential & 4K random read/write bandwidth via fio.</p>
-        <div class="score">6,420 <span style="font-size: 0.9rem; color: var(--text-muted);">MB/s</span></div>
+        <div class="score">6,420 <span style="font-size: 0.9rem; color: var(--text-muted);">MB/s (demo)</span></div>
       </div>
-      <button class="btn btn-run" onclick="alert('Starting Disk I/O benchmark...')">▶ Run Disk Benchmark</button>
+      <button class="btn btn-run" disabled style="opacity: 0.5; cursor: not-allowed;" title="Live benchmark runner not connected">Unavailable (Demo)</button>
     </div>
 
     <div class="bench-card">
       <div>
-        <h3 style="color: #fff; font-size: 1.1rem; margin-bottom: 6px;">GPU Compute Matrix</h3>
+        <h3 style="color: #fff; font-size: 1.1rem; margin-bottom: 6px;">GPU Compute Matrix (Sample)</h3>
         <p style="color: var(--text-muted); font-size: 0.85rem;">Tensor compute & matrix multiplication operations.</p>
-        <div class="score">18.4 <span style="font-size: 0.9rem; color: var(--text-muted);">TFLOPS</span></div>
+        <div class="score">18.4 <span style="font-size: 0.9rem; color: var(--text-muted);">TFLOPS (demo)</span></div>
       </div>
-      <button class="btn btn-run" onclick="alert('Starting GPU benchmark...')">▶ Run GPU Benchmark</button>
+      <button class="btn btn-run" disabled style="opacity: 0.5; cursor: not-allowed;" title="Live benchmark runner not connected">Unavailable (Demo)</button>
     </div>
   </div>
 </body>

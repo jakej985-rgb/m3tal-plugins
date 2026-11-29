@@ -62,4 +62,4 @@ spec:
     - testparm
     - pdbedit
     - exportfs
-    root: false
+    root: true

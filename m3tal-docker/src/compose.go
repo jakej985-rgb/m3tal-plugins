@@ -34,9 +34,9 @@ type StackInfo struct {
 }
 
 var (
-	composeMockMu     sync.RWMutex
-	isMockMode = false
-	mockStacks = []StackInfo{
+	composeMockMu sync.RWMutex
+	isMockMode    = false
+	mockStacks    = []StackInfo{
 		{
 			Name:          "proxy-gateway",
 			Path:          "/etc/m3tal/compose/proxy-gateway/compose.yaml",

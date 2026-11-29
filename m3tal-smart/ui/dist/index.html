@@ -39,29 +39,29 @@
 <body>
   <div class="header">
     <div class="title-group">
-      <h1>💾 Drives & S.M.A.R.T. Health</h1>
-      <div class="subtitle">Real-time drive diagnostics, NVMe wear life, and temperature monitoring</div>
+      <h1>💾 Drives & S.M.A.R.T. Health <span class="badge" style="background: rgba(245,158,11,0.12); color: var(--amber); border: 1px solid rgba(245,158,11,0.35); margin-left: 8px;">DEMO PREVIEW</span></h1>
+      <div class="subtitle">Sample preview — live drive telemetry and self-tests are not connected in this view</div>
     </div>
     <div>
-      <button class="btn" onclick="location.reload()">🔄 Refresh SMART</button>
+      <button class="btn" disabled style="opacity: 0.5; cursor: not-allowed;" title="Live SMART telemetry not connected">🔄 Refresh SMART</button>
     </div>
   </div>
 
   <div class="metrics-grid">
     <div class="metric-card">
-      <div class="metric-label">Monitored Drives</div>
+      <div class="metric-label">Monitored Drives (Sample)</div>
       <div class="metric-value"><span>3</span></div>
     </div>
     <div class="metric-card">
-      <div class="metric-label">Drive Health Status</div>
+      <div class="metric-label">Drive Health Status (Sample)</div>
       <div class="metric-value" style="color: var(--emerald);"><span>100% HEALTHY</span></div>
     </div>
     <div class="metric-card">
-      <div class="metric-label">Max Drive Temp</div>
+      <div class="metric-label">Max Drive Temp (Sample)</div>
       <div class="metric-value" style="color: var(--cyan);"><span>34°C</span></div>
     </div>
     <div class="metric-card">
-      <div class="metric-label">Avg NVMe Wear Life Remaining</div>
+      <div class="metric-label">Avg NVMe Wear Life (Sample)</div>
       <div class="metric-value"><span>98%</span></div>
     </div>
   </div>
@@ -70,7 +70,7 @@
     <table>
       <thead>
         <tr>
-          <th>Device</th>
+          <th>Device (Sample)</th>
           <th>Model / Serial</th>
           <th>Capacity</th>
           <th>Temp</th>
@@ -82,30 +82,30 @@
       <tbody>
         <tr>
           <td><strong style="color: #fff;">/dev/nvme0n1</strong></td>
-          <td>Samsung SSD 990 PRO 2TB<br><span style="font-size: 0.75rem; color: var(--text-muted);">S6BUNJ0W123456</span></td>
+          <td>Samsung SSD 990 PRO 2TB (Sample)<br><span style="font-size: 0.75rem; color: var(--text-muted);">DEMO-NVME-01</span></td>
           <td>2.0 TB NVMe</td>
           <td><span style="color: var(--cyan); font-weight: 600;">34°C</span></td>
           <td><span style="color: var(--emerald); font-weight: 600;">99% (1% Used)</span></td>
-          <td><span class="badge badge-ok">✓ PASSED</span></td>
-          <td><button class="btn" style="padding: 3px 8px; font-size: 0.75rem;">Run Short Test</button></td>
+          <td><span class="badge badge-ok">✓ SAMPLE</span></td>
+          <td><button class="btn" disabled style="padding: 3px 8px; font-size: 0.75rem; opacity: 0.5; cursor: not-allowed;" title="Self-test execution not connected">Unavailable</button></td>
         </tr>
         <tr>
           <td><strong style="color: #fff;">/dev/sda</strong></td>
-          <td>WDC WD140EDFZ-11A0VA0<br><span style="font-size: 0.75rem; color: var(--text-muted);">9RGK1234</span></td>
+          <td>WDC WD140EDFZ-11A0VA0 (Sample)<br><span style="font-size: 0.75rem; color: var(--text-muted);">DEMO-SATA-01</span></td>
           <td>14.0 TB SATA</td>
           <td><span style="color: var(--cyan); font-weight: 600;">31°C</span></td>
           <td><span style="color: var(--emerald); font-weight: 600;">97% (POH: 12,450h)</span></td>
-          <td><span class="badge badge-ok">✓ PASSED</span></td>
-          <td><button class="btn" style="padding: 3px 8px; font-size: 0.75rem;">Run Short Test</button></td>
+          <td><span class="badge badge-ok">✓ SAMPLE</span></td>
+          <td><button class="btn" disabled style="padding: 3px 8px; font-size: 0.75rem; opacity: 0.5; cursor: not-allowed;" title="Self-test execution not connected">Unavailable</button></td>
         </tr>
         <tr>
           <td><strong style="color: #fff;">/dev/sdb</strong></td>
-          <td>WDC WD140EDFZ-11A0VA0<br><span style="font-size: 0.75rem; color: var(--text-muted);">9RGK5678</span></td>
+          <td>WDC WD140EDFZ-11A0VA0 (Sample)<br><span style="font-size: 0.75rem; color: var(--text-muted);">DEMO-SATA-02</span></td>
           <td>14.0 TB SATA</td>
           <td><span style="color: var(--cyan); font-weight: 600;">32°C</span></td>
           <td><span style="color: var(--emerald); font-weight: 600;">97% (POH: 12,410h)</span></td>
-          <td><span class="badge badge-ok">✓ PASSED</span></td>
-          <td><button class="btn" style="padding: 3px 8px; font-size: 0.75rem;">Run Short Test</button></td>
+          <td><span class="badge badge-ok">✓ SAMPLE</span></td>
+          <td><button class="btn" disabled style="padding: 3px 8px; font-size: 0.75rem; opacity: 0.5; cursor: not-allowed;" title="Self-test execution not connected">Unavailable</button></td>
         </tr>
       </tbody>
     </table>

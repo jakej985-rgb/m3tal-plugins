@@ -30,42 +30,23 @@
   <div class="header">
     <div>
       <h1 style="font-size: 1.1rem; color: #fff;">🤖 M3TAL Local Assistant</h1>
-      <span style="font-size: 0.8rem; color: var(--emerald);">● Model Ready (Ollama / Local RAG Engine)</span>
+      <span style="font-size: 0.8rem; color: #f59e0b;">● Demo Preview — Live Ollama / Host Telemetry Backend Not Connected</span>
     </div>
   </div>
 
   <div class="chat-container" id="chat">
     <div class="message msg-assistant">
-      👋 Hello! I am your local M3TAL Host Assistant. I can answer questions about your server configuration, explain host metrics, and propose verified Core operations. How can I help you today?
+      <strong>Demo Preview:</strong> Live local LLM and host telemetry integration is unavailable in this standalone UI preview. Connect an Ollama/RAG backend before using assistant queries.
     </div>
   </div>
 
   <div class="input-bar">
-    <input type="text" id="userInput" placeholder="Ask about Docker containers, storage health, or M3TAL docs..." onkeydown="if(event.key==='Enter')sendMessage()">
-    <button onclick="sendMessage()">Send</button>
+    <input type="text" id="userInput" disabled placeholder="Assistant unavailable until Ollama / telemetry backend is connected" style="opacity: 0.5; cursor: not-allowed;">
+    <button disabled style="opacity: 0.5; cursor: not-allowed;">Unavailable</button>
   </div>
 
   <script>
-    function sendMessage() {
-      const input = document.getElementById('userInput');
-      const text = input.value.trim();
-      if (!text) return;
-      const chat = document.getElementById('chat');
-      
-      const userMsg = document.createElement('div');
-      userMsg.className = 'message msg-user';
-      userMsg.innerText = text;
-      chat.appendChild(userMsg);
-      input.value = '';
-      
-      setTimeout(() => {
-        const reply = document.createElement('div');
-        reply.className = 'message msg-assistant';
-        reply.innerHTML = `<strong>Assistant:</strong> Querying local knowledge base and host telemetry... All 3 monitored containers are healthy and NVMe drive wear is optimal at 99%.`;
-        chat.appendChild(reply);
-        chat.scrollTop = chat.scrollHeight;
-      }, 600);
-    }
+    function sendMessage() {}
   </script>
 </body>
 </html>

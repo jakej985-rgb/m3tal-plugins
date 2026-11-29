@@ -22,7 +22,7 @@ type StackTemplate struct {
 }
 
 var (
-	templatesMu sync.RWMutex
+	templatesMu      sync.RWMutex
 	curatedTemplates = []StackTemplate{
 		{
 			ID:          "home-assistant",
@@ -260,15 +260,35 @@ func LaunchTemplate(templateID, stackName string) (string, error) {
 		name = tmpl.ID
 	}
 	name = strings.ToLower(strings.ReplaceAll(name, " ", "-"))
+	if !validStackName(name) {
+		return "", fmt.Errorf("invalid stack name %q: must be a simple directory name without path separators or traversal", stackName)
+	}
 
-	baseDir := getBaseComposeDir()
+	baseDir := resolvedComposeRoot()
 	targetDir := filepath.Join(baseDir, name)
+	if !pathWithin(baseDir, targetDir) {
+		return "", fmt.Errorf("stack destination %q escapes compose directory", targetDir)
+	}
+	composeFile := filepath.Join(targetDir, "compose.yaml")
+	if _, err := os.Lstat(composeFile); err == nil {
+		return "", fmt.Errorf("stack %q already exists at %s", name, composeFile)
+	} else if !os.IsNotExist(err) {
+		return "", fmt.Errorf("check existing stack %s: %w", composeFile, err)
+	}
+
 	if err := os.MkdirAll(targetDir, 0755); err != nil {
 		return "", fmt.Errorf("failed to create stack directory: %w", err)
 	}
+	resolvedTarget := canonicalPath(targetDir)
+	if !pathWithin(baseDir, resolvedTarget) {
+		return "", fmt.Errorf("resolved stack directory %q escapes compose directory", resolvedTarget)
+	}
+	composeFile = filepath.Join(resolvedTarget, "compose.yaml")
+	if _, err := os.Lstat(composeFile); err == nil {
+		return "", fmt.Errorf("stack %q already exists at %s", name, composeFile)
+	}
 
-	composeFile := filepath.Join(targetDir, "compose.yaml")
-	if err := os.WriteFile(composeFile, []byte(tmpl.YAMLContent), 0644); err != nil {
+	if err := atomicWriteFile(composeFile, []byte(tmpl.YAMLContent), 0644); err != nil {
 		return "", fmt.Errorf("failed to write compose.yaml: %w", err)
 	}
 	return composeFile, nil

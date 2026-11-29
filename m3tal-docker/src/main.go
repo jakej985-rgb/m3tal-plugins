@@ -84,8 +84,8 @@ func handleRequest(req *RPCRequest) {
 		}
 
 		sendResult(req.ID, map[string]interface{}{
-			"name":    PluginName,
-			"version": PluginVersion,
+			"name":         PluginName,
+			"version":      PluginVersion,
 			"process_name": CanonicalProcessName,
 			"capabilities": []string{
 				"collector",
@@ -314,14 +314,14 @@ func handleRequest(req *RPCRequest) {
 
 	case "m3tal.action":
 		var params struct {
-			ActionID    string                 `json:"action_id"`
-			Target      string                 `json:"target"`
-			Stack       string                 `json:"stack"`
-			Path        string                 `json:"path"`
-			Content     string                 `json:"content"`
-			TemplateID  string                 `json:"template_id"`
-			StackName   string                 `json:"stack_name"`
-			Args        map[string]interface{} `json:"args"`
+			ActionID   string                 `json:"action_id"`
+			Target     string                 `json:"target"`
+			Stack      string                 `json:"stack"`
+			Path       string                 `json:"path"`
+			Content    string                 `json:"content"`
+			TemplateID string                 `json:"template_id"`
+			StackName  string                 `json:"stack_name"`
+			Args       map[string]interface{} `json:"args"`
 		}
 		_ = json.Unmarshal(req.Params, &params)
 
@@ -416,11 +416,16 @@ func handleRequest(req *RPCRequest) {
 			if err != nil {
 				sendResult(req.ID, map[string]interface{}{"success": false, "message": "Save failed", "error": err.Error()})
 			} else {
-				sendResult(req.ID, map[string]interface{}{"success": true, "message": "Stack saved successfully", "path": savedPath})
+				sendResult(req.ID, map[string]interface{}{
+					"success": true,
+					"message": "Stack saved successfully",
+					"path":    savedPath,
+					"id":      stackIDForSave(targetStack, savedPath),
+				})
 			}
 
 		case "validate_yaml":
-			valid, msg, err := ValidateYAML(params.Content)
+			valid, msg, err := ValidateStackContent(targetStack, params.Content)
 			errs := []string{}
 			if err != nil {
 				errs = append(errs, err.Error())
@@ -470,10 +475,22 @@ func handleRequest(req *RPCRequest) {
 			}
 
 		case "set_settings":
-			sendResult(req.ID, map[string]interface{}{
-				"success": true,
-				"message": "Settings updated successfully",
-			})
+			settings := params.Args
+			if nested, ok := params.Args["config"].(map[string]interface{}); ok {
+				settings = nested
+			}
+			if err := SetPluginSettings(settings); err != nil {
+				sendResult(req.ID, map[string]interface{}{
+					"success": false,
+					"message": "Failed to update settings",
+					"error":   err.Error(),
+				})
+			} else {
+				sendResult(req.ID, map[string]interface{}{
+					"success": true,
+					"message": "Settings updated successfully",
+				})
+			}
 
 		default:
 			sendResult(req.ID, map[string]interface{}{

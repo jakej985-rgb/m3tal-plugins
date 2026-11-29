@@ -4,7 +4,7 @@
   "type": "object",
   "properties": {
     "scan_interval": {
-      "type": "text",
+      "type": "string",
       "default": "60s"
     },
     "enable_selftest": {
