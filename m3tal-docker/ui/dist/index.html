@@ -1634,6 +1634,14 @@
         if (payload && Array.isArray(payload.stacks)) {
           composeStacks = payload.stacks;
           setComposeActionsDisabled(false);
+          if (activeStack && !composeEditorDirty) {
+            const activeKey = stackIdentity(activeStack);
+            const refreshed = composeStacks.find(s => stackIdentity(s) === activeKey);
+            if (refreshed) {
+              selectComposeStack(refreshed);
+              return;
+            }
+          }
           renderComposeStacksList();
         } else {
           setComposeActionsDisabled(true);
@@ -1669,7 +1677,6 @@
           <div style="color: var(--text-muted); font-size: 0.75rem; margin-top: 4px;">${s.services_count || (s.services && s.services.length) || 0} services • ${escapeHtml(s.path || '')}</div>
         `;
         item.onclick = () => {
-          if (stackIdentity(s) === stackIdentity(activeStack)) return;
           if (!confirmDiscardComposeEdits()) return;
           selectComposeStack(s);
         };
@@ -1877,9 +1884,9 @@
     }
 
     function openTemplateInCompose(templateId) {
-      if (!confirmDiscardComposeEdits()) return;
+      if (!confirmDiscardComposeEdits()) return false;
       const tmpl = availableTemplates.find(t => t.id === templateId);
-      if (!tmpl) return;
+      if (!tmpl) return false;
       const cleanName = tmpl.id;
       const stack = {
         name: cleanName,
@@ -1895,6 +1902,7 @@
       switchMainTab('compose');
       selectComposeStack(stack);
       showToast(`Loaded '${tmpl.title}' into Compose editor. Customize and Deploy!`, "success");
+      return true;
     }
 
     async function launchTemplateDirect(templateId) {
@@ -1904,7 +1912,7 @@
       const res = await callPluginAction('launch_template', { template_id: templateId, stack_name: tmpl.id });
       if (res && (res.success || (res.result && res.result.success))) {
         showToast(`Template '${tmpl.title}' launched successfully!`, "success");
-        openTemplateInCompose(templateId);
+        if (!openTemplateInCompose(templateId)) return;
         deployCurrentStack();
       } else {
         showToast("Launch failed: " + (res ? (res.error || (res.result && res.result.error)) : "Unknown error"), "error");
