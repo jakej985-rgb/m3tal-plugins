@@ -12,3 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Process identity initialization matching `m3tal-smart`.
 - Specification compliance with `m3tal.io/v1alpha1`.
 - Configuration schema and settings management.
+
+
+## [0.2.0] - 2026-11-29
+
+### 🚀 Changes & Improvements
+- **feat: consolidate plugins and standardize manifests/agents** (`e3f31c6`)
+
+---
+

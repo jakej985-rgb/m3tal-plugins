@@ -13,3 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local documentation indexing and RAG pipeline.
 - Read-only M3TAL Core API integration and confirmation boundaries.
 - Standard plugin manifest conforming to `m3tal.io/v1alpha1`.
+
+
+## [0.2.0] - 2026-11-29
+
+### 🚀 Changes & Improvements
+- **feat: consolidate plugins and standardize manifests/agents** (`e3f31c6`)
+
+---
+

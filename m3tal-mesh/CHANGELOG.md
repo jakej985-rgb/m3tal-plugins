@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.8.0] - 2026-11-29
+
+### 🚀 Changes & Improvements
+- **feat: consolidate plugins and standardize manifests/agents** (`e3f31c6`)
+
+---
+
 ## [0.7.1] - 2026-11-23
 
 ### 🚀 Changes & Improvements
