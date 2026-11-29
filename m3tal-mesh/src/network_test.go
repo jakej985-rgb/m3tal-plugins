@@ -1137,8 +1137,8 @@ func TestTestNodePasswordOnlyNodeWithDefaultTokenPasses(t *testing.T) {
 
 	addr := server.Listener.Addr().String()
 
-	// Calling connectAndNegotiateNode with explicitPass and blank token under default global token
-	node, passwordOnly, err := connectAndNegotiateNode(addr, "", "node-secret", cfg, "", false)
+	// Calling connectAndNegotiateNodeOpts with explicitPass and blank token under default global token
+	node, passwordOnly, err := connectAndNegotiateNodeOpts(addr, "", "node-secret", cfg, "", false, true)
 	if err != nil {
 		t.Fatalf("connectAndNegotiateNode failed to negotiate password-only node: %v", err)
 	}
@@ -1240,7 +1240,7 @@ func TestFetchRemoteReturnsErrInvalidPassword(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := fetchRemoteWithAuth(server.Listener.Addr().String(), "some-token", "wrong-pass", 9321)
+	_, err := fetchRemoteWithAuth(server.Listener.Addr().String(), "some-token", "wrong-pass", 9321, testServerFingerprint(server))
 	if err == nil {
 		t.Fatal("expected error for invalid password")
 	}
