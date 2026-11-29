@@ -39,13 +39,36 @@ jobs:
           repository: jakej985-rgb/-m3tal-review-
           path: _m3tal-review
 
-      - name: Setup m3tal-review & review-app/1 binaries
-        uses: ./_m3tal-review/.github/actions/setup-m3tal-review
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          source-dir: _m3tal-review
+          go-version: '1.26'
+          cache: false
 
-      - name: Clean up m3tal-review source checkout
-        run: rm -rf _m3tal-review
+      - name: Build m3tal-review & language binaries
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          cmds=(
+            m3tal-review
+            m3tal-review-cpp
+            m3tal-review-dart
+            m3tal-review-go
+            m3tal-review-jvm
+            m3tal-review-python
+            m3tal-review-repo
+            m3tal-review-rust
+            m3tal-review-shell
+            m3tal-review-ts
+          )
+          (
+            cd _m3tal-review
+            for cmd in "${cmds[@]}"; do
+              CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/bin/${cmd}" "./cmd/${cmd}"
+            done
+          )
+          echo "$RUNNER_TEMP/bin" >> "${GITHUB_PATH}"
+          rm -rf _m3tal-review
 
       - name: Check App credentials
         id: app_auth
