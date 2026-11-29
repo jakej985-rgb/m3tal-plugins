@@ -1,11 +1,11 @@
 [
   {
     "name": "docker-monitor",
-    "title": "Containers",
+    "title": "Containers & Compose",
     "process_name": "m3tal-docker",
     "package_name": "m3tal-plugin-docker-monitor",
-    "category": "Container Management",
-    "description": "Docker container fleet monitor, log inspector, container lifecycle controls, and image pruning.",
+    "category": "Containers",
+    "description": "Unified Docker container fleet monitor, Compose stack visual editor, and curated template database.",
     "capabilities": [
       "collector",
       "actions",
@@ -13,17 +13,52 @@
       "ui_widget",
       "settings"
     ],
-    "version": "0.8.1",
+    "version": "0.9.0",
     "status": "available",
     "apt_command": "sudo apt install -y m3tal-plugin-docker-monitor"
   },
   {
-    "name": "compose",
-    "title": "Compose Editor",
-    "process_name": "m3tal-compose",
-    "package_name": "m3tal-plugin-compose",
-    "category": "Container Management",
-    "description": "Docker Compose visual editor, syntax validator, and multi-container stack lifecycle manager.",
+    "name": "smart-disk",
+    "title": "Smart Disk Telemetry",
+    "process_name": "m3tal-smart",
+    "package_name": "m3tal-plugin-smart",
+    "category": "Storage",
+    "description": "Drive health telemetry, NVMe wear life, S.M.A.R.T. self-tests, and temperature history.",
+    "capabilities": [
+      "collector",
+      "actions",
+      "ui_view",
+      "ui_widget",
+      "settings"
+    ],
+    "version": "0.1.0",
+    "status": "available",
+    "apt_command": "sudo apt install -y m3tal-plugin-smart"
+  },
+  {
+    "name": "samba-nfs",
+    "title": "File Shares",
+    "process_name": "m3tal-samba-nfs",
+    "package_name": "m3tal-plugin-samba-nfs",
+    "category": "Storage",
+    "description": "Graphical Samba (SMB/CIFS) and NFS share manager: share provisioning, user credentials, guest permissions, and active client monitoring.",
+    "capabilities": [
+      "collector",
+      "actions",
+      "ui_view",
+      "settings"
+    ],
+    "version": "0.1.2",
+    "status": "available",
+    "apt_command": "sudo apt install -y m3tal-plugin-samba-nfs"
+  },
+  {
+    "name": "mesh",
+    "title": "Mesh Fleet",
+    "process_name": "m3tal-mesh",
+    "package_name": "m3tal-plugin-mesh",
+    "category": "Networking",
+    "description": "Unified local network discovery, multi-node clustering, and telemetry federation/broadcasting across M3TAL workstations, servers, and NAS nodes (replaces deprecated m3tal-mesh-node).",
     "capabilities": [
       "collector",
       "actions",
@@ -32,30 +67,13 @@
     ],
     "version": "0.6.0",
     "status": "available",
-    "apt_command": "sudo apt install -y m3tal-plugin-compose"
-  },
-  {
-    "name": "mesh",
-    "title": "Mesh Fleet",
-    "process_name": "m3tal-mesh",
-    "package_name": "m3tal-plugin-mesh",
-    "category": "Networking & Fleet",
-    "description": "Local network discovery, multi-node clustering, and telemetry federation across M3TAL workstations, servers, and NAS nodes.",
-    "capabilities": [
-      "collector",
-      "actions",
-      "ui_view",
-      "settings"
-    ],
-    "version": "0.5.0",
-    "status": "available",
     "apt_command": "sudo apt install -y m3tal-plugin-mesh",
     "modes": [
       {
         "id": "cluster",
         "label": "Cluster",
         "sublabel": "Full Peer",
-        "description": "Full peer (Send + Receive). Broadcasts local machine metrics AND renders the multi-node fleet dashboard. Recommended for primary workstations.",
+        "description": "Full peer (Send + Receive). Broadcasts local machine metrics AND renders the multi-node fleet dashboard.",
         "package_name": "m3tal-plugin-mesh-cluster",
         "apt_command": "sudo apt install -y m3tal-plugin-mesh-cluster",
         "process_name": "m3tal-mesh"
@@ -64,7 +82,7 @@
         "id": "mesh",
         "label": "Mesh",
         "sublabel": "Viewer",
-        "description": "Reader and dashboard UI. Scans LAN to view and monitor other connected M3TAL nodes from your desktop.",
+        "description": "Reader and dashboard UI. Scans LAN to view and monitor other connected M3TAL nodes.",
         "package_name": "m3tal-plugin-mesh",
         "apt_command": "sudo apt install -y m3tal-plugin-mesh",
         "process_name": "m3tal-mesh"
@@ -73,98 +91,26 @@
         "id": "node",
         "label": "Node",
         "sublabel": "Sender",
-        "description": "Headless sender daemon. Broadcasts CPU, GPU, and disk metrics without running a GUI. Ideal for servers and NAS.",
-        "package_name": "m3tal-plugin-mesh-node",
-        "apt_command": "sudo apt install -y m3tal-plugin-mesh-node",
-        "process_name": "m3tal-mesh-node"
+        "description": "Headless sender mode (broadcaster_only_mode). Broadcasts CPU, GPU, and disk metrics without polling peers (m3tal-mesh-node is deprecated and merged into m3tal-mesh).",
+        "package_name": "m3tal-plugin-mesh",
+        "apt_command": "sudo apt install -y m3tal-plugin-mesh",
+        "process_name": "m3tal-mesh"
       }
     ]
-  },
-  {
-    "name": "mesh-node",
-    "title": "Mesh Node",
-    "process_name": "m3tal-mesh-node",
-    "package_name": "m3tal-plugin-mesh-node",
-    "category": "Networking & Fleet",
-    "description": "Headless telemetry broadcaster for servers, NAS devices, and secondary machines.",
-    "capabilities": [
-      "collector",
-      "actions",
-      "ui_view",
-      "settings"
-    ],
-    "version": "0.5.0",
-    "status": "available",
-    "apt_command": "sudo apt install -y m3tal-plugin-mesh-node"
-  },
-  {
-    "name": "samba-nfs",
-    "title": "File Shares",
-    "process_name": "m3tal-samba-nfs",
-    "package_name": "m3tal-plugin-samba-nfs",
-    "category": "File Sharing",
-    "description": "Graphical Samba (SMB/CIFS) and NFS share manager: share provisioning, user credentials, guest permissions, active client monitoring, and network mounts.",
-    "capabilities": [
-      "collector",
-      "actions",
-      "ui_view",
-      "settings"
-    ],
-    "version": "0.1.0",
-    "status": "developing"
-  },
-  {
-    "name": "ai-engine",
-    "title": "Local AI Assistant",
-    "process_name": "m3tal-ai",
-    "package_name": "m3tal-plugin-ai",
-    "category": "Local AI & LLM",
-    "description": "In-progress M3TAL assistant/RAG prototype. Not yet a complete installable Core plugin.",
-    "capabilities": [
-      "collector",
-      "actions",
-      "ui_view"
-    ],
-    "status": "developing"
-  },
-  {
-    "name": "stack-orchestrator",
-    "title": "Compose Template DB",
-    "process_name": "m3tal-stacks",
-    "package_name": "m3tal-plugin-stacks",
-    "category": "Compose Stacks",
-    "description": "Planned curated database of verified Docker Compose templates, argument presets, and community stacks.",
-    "capabilities": [
-      "actions",
-      "ui_view"
-    ],
-    "status": "planned"
-  },
-  {
-    "name": "smart-disk",
-    "title": "Smart Disk Telemetry",
-    "process_name": "m3tal-smart",
-    "package_name": "m3tal-plugin-smart",
-    "category": "Hardware Diagnostics",
-    "description": "Planned drive health telemetry, NVMe wear life, S.M.A.R.T. self-tests, and temperature history.",
-    "capabilities": [
-      "collector",
-      "ui_widget"
-    ],
-    "status": "planned"
   },
   {
     "name": "traefik-gateway",
     "title": "Traefik Gateway",
     "process_name": "m3tal-traefik",
     "package_name": "m3tal-plugin-traefik",
-    "category": "Networking & Proxy",
-    "description": "Planned Traefik reverse proxy, automated TLS certificates, and dynamic routing manager.",
+    "category": "Networking",
+    "description": "Traefik reverse proxy, automated TLS certificates, and dynamic routing manager.",
     "capabilities": [
+      "collector",
       "actions",
-      "ui_view",
       "settings"
     ],
+    "version": "0.1.0",
     "status": "planned"
   },
   {
@@ -172,14 +118,14 @@
     "title": "VPN Tunnel",
     "process_name": "m3tal-vpn",
     "package_name": "m3tal-plugin-vpn",
-    "category": "Network Privacy",
-    "description": "Planned WireGuard/OpenVPN tunnel connectivity with container egress routing and leak protection.",
+    "category": "Networking",
+    "description": "WireGuard/OpenVPN tunnel connectivity with container egress routing and leak protection.",
     "capabilities": [
       "collector",
       "actions",
-      "ui_view",
       "settings"
     ],
+    "version": "0.1.0",
     "status": "planned"
   },
   {
@@ -188,11 +134,31 @@
     "process_name": "m3tal-bench",
     "package_name": "m3tal-plugin-bench",
     "category": "Diagnostics",
-    "description": "Planned one-click benchmarking for CPU multi-threading, GPU compute, and disk I/O throughput.",
+    "description": "One-click benchmarking for CPU multi-threading, GPU compute, and disk I/O throughput.",
     "capabilities": [
+      "collector",
       "actions",
-      "ui_view"
+      "ui_view",
+      "settings"
     ],
-    "status": "planned"
+    "version": "0.1.0",
+    "status": "available",
+    "apt_command": "sudo apt install -y m3tal-plugin-bench"
+  },
+  {
+    "name": "assistant",
+    "title": "Local AI Assistant",
+    "process_name": "m3tal-assistant",
+    "package_name": "m3tal-plugin-assistant",
+    "category": "AI",
+    "description": "Local AI assistant, documentation RAG engine, and safe Core mutation planner.",
+    "capabilities": [
+      "collector",
+      "actions",
+      "ui_view",
+      "settings"
+    ],
+    "version": "0.1.0",
+    "status": "developing"
   }
 ]

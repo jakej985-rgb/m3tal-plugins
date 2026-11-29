@@ -1,0 +1,56 @@
+apiVersion: m3tal.io/v1alpha1
+kind: Plugin
+metadata:
+  name: assistant
+  version: 0.1.0
+  title: Local AI Assistant
+  description: Local AI assistant, documentation RAG engine, and safe Core mutation
+    planner
+  author: jakej985-rgb
+  license: MIT
+  icon: IconRobot
+  package_name: m3tal-plugin-assistant
+spec:
+  command: ./bin/m3tal-assistant
+  args: []
+  process_name: m3tal-assistant
+  poll_interval: 5s
+  capabilities:
+  - collector
+  - actions
+  - settings
+  - ui_view
+  settings:
+  - id: assistant_config
+    title: Local AI Engine
+    description: LLM endpoint, documentation search paths, and confirmation policies
+    category: ai
+    fields:
+    - key: llm_url
+      label: LLM Endpoint URL
+      type: text
+      default: http://127.0.0.1:8080
+      description: Base URL for local LLM inference server
+    - key: api_url
+      label: Core API URL
+      type: text
+      default: http://localhost:5050
+      description: Base URL for M3TAL Core read-only endpoints
+  rpc:
+    protocol: jsonrpc-2.0
+    transport: stdio
+  requirements:
+    binaries: []
+    root: false
+  ui:
+    entry: ui/dist/index.html
+    route: /assistant
+    category: ai
+    category_title: Assistant
+    tab_id: local_assistant
+    title: Assistant
+    sidebar: true
+    order: 70
+    roles:
+    - admin
+    - viewer

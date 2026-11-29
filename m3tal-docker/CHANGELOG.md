@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.0] - 2026-11-23
+
+### Added
+- Merged `m3tal-compose` and `m3tal-stacks` into unified `m3tal-docker` powerhouse plugin.
+- Docker Compose visual editor, syntax validator, and stack lifecycle controls (`compose_up`, `compose_down`, `compose_restart`, `save_stack`, `validate_yaml`).
+- Curated Stack Templates database (`home-assistant`, `plex`, `nextcloud`, `ollama-webui`, `monitoring`, `traefik`, `uptime-kuma`).
+- Multi-tab UI navigation switching between Fleet, Compose Editor, and Templates Catalog.
+- Aggregated telemetry for both container fleet and compose projects.
+
 All notable changes to the **Containers** (`docker-monitor`) plugin for M3TAL Core will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),

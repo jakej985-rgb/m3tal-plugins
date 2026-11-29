@@ -18,7 +18,6 @@ func TestMockDockerOperations(t *testing.T) {
 		t.Fatalf("expected mock containers, got 0")
 	}
 
-	// Test Stop
 	target := containers[0].ID
 	if err := StopContainer(target); err != nil {
 		t.Fatalf("failed to stop container: %v", err)
@@ -28,7 +27,6 @@ func TestMockDockerOperations(t *testing.T) {
 		t.Errorf("expected state exited, got %s", containers[0].State)
 	}
 
-	// Test Start
 	if err := StartContainer(target); err != nil {
 		t.Fatalf("failed to start container: %v", err)
 	}
@@ -37,12 +35,10 @@ func TestMockDockerOperations(t *testing.T) {
 		t.Errorf("expected state running, got %s", containers[0].State)
 	}
 
-	// Test Restart
 	if err := RestartContainer(target); err != nil {
 		t.Fatalf("failed to restart container: %v", err)
 	}
 
-	// Test Prune
 	pruneMsg, err := PruneImages()
 	if err != nil {
 		t.Fatalf("failed to prune images: %v", err)
@@ -51,13 +47,54 @@ func TestMockDockerOperations(t *testing.T) {
 		t.Errorf("expected reclaimed in pruneMsg, got %s", pruneMsg)
 	}
 
-	// Test Logs
 	logs, err := GetLogs(target, 10)
 	if err != nil {
 		t.Fatalf("failed to get logs: %v", err)
 	}
 	if len(logs) == 0 {
 		t.Errorf("expected non-empty logs")
+	}
+}
+
+func TestMockComposeOperations(t *testing.T) {
+	SetMockMode(true)
+	defer SetMockMode(false)
+
+	stacks, err := ListStacks()
+	if err != nil {
+		t.Fatalf("expected no error from mock ListStacks, got %v", err)
+	}
+	if len(stacks) == 0 {
+		t.Fatalf("expected mock stacks, got 0")
+	}
+
+	target := stacks[0].Name
+	if _, err := ComposeDown(target); err != nil {
+		t.Fatalf("failed to stop stack: %v", err)
+	}
+
+	if _, err := ComposeRestart(target); err != nil {
+		t.Fatalf("failed to restart stack: %v", err)
+	}
+
+	valid, _, err := ValidateYAML("services: { web: { image: nginx } }")
+	if !valid || err != nil {
+		t.Fatalf("expected valid YAML, got error: %v", err)
+	}
+}
+
+func TestMockStacksTemplates(t *testing.T) {
+	templates := ListTemplates()
+	if len(templates) == 0 {
+		t.Fatalf("expected curated templates, got 0")
+	}
+
+	tmpl, err := GetTemplate("home-assistant")
+	if err != nil {
+		t.Fatalf("expected home-assistant template, got error: %v", err)
+	}
+	if tmpl.Title != "Home Assistant" {
+		t.Errorf("expected Home Assistant title, got %s", tmpl.Title)
 	}
 }
 
@@ -71,7 +108,6 @@ func TestRPCHandlerInit(t *testing.T) {
 		Method:  "m3tal.init",
 	}
 
-	// Test that handleRequest doesn't panic
 	handleRequest(&req)
 }
 
@@ -88,21 +124,29 @@ func TestRPCHandlerCollect(t *testing.T) {
 	handleRequest(&req)
 }
 
-func TestRPCHandlerAction(t *testing.T) {
+func TestRPCHandlerActions(t *testing.T) {
 	SetMockMode(true)
 	defer SetMockMode(false)
 
-	params, _ := json.Marshal(map[string]interface{}{
-		"action_id": "prune_images",
-	})
-	req := RPCRequest{
-		JSONRPC: "2.0",
-		ID:      4,
-		Method:  "m3tal.action",
-		Params:  params,
+	actions := []string{
+		"prune_images",
+		"validate_yaml",
+		"list_templates",
 	}
 
-	handleRequest(&req)
+	for i, act := range actions {
+		params, _ := json.Marshal(map[string]interface{}{
+			"action_id": act,
+			"content":   "services: { app: { image: redis } }",
+		})
+		req := RPCRequest{
+			JSONRPC: "2.0",
+			ID:      10 + i,
+			Method:  "m3tal.action",
+			Params:  params,
+		}
+		handleRequest(&req)
+	}
 }
 
 func TestInspectContainer(t *testing.T) {

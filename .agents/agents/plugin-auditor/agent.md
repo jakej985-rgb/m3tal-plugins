@@ -6,7 +6,7 @@ tools:
   - grep_search
   - find_by_name
   - run_command
-mainAgent: false
+mainAgent: true
 subagent: true
 model: pro
 commandExecutionPolicy: eager

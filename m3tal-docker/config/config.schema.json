@@ -1,27 +1,38 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "DockerMonitorConfig",
+  "title": "DockerPluginConfig",
   "type": "object",
   "properties": {
-    "poll_interval": {
-      "type": "string",
-      "default": "2s",
-      "description": "Interval between background metric collections (e.g. 2s, 5s, 10s)"
-    },
     "docker_host": {
       "type": "string",
       "default": "unix:///var/run/docker.sock",
-      "description": "Docker daemon socket or endpoint URL"
+      "description": "UNIX socket or TCP endpoint for Docker engine"
+    },
+    "log_tail": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 5000,
+      "default": 100,
+      "description": "Default line tail for container log queries"
     },
     "show_all": {
       "type": "boolean",
       "default": true,
-      "description": "Include stopped and exited containers in status listings"
+      "description": "Include stopped/paused containers in listings"
     },
-    "log_tail": {
-      "type": "integer",
-      "default": 100,
-      "description": "Number of log lines to retrieve when querying container logs"
+    "compose_dir": {
+      "type": "string",
+      "default": "~/docker",
+      "description": "Directory containing Docker Compose projects"
+    },
+    "new_stack_layout": {
+      "type": "string",
+      "enum": ["per_stack_folder", "flat"],
+      "default": "per_stack_folder"
+    },
+    "backup_on_save": {
+      "type": "boolean",
+      "default": true
     }
   },
   "additionalProperties": false

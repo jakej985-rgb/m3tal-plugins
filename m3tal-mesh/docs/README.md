@@ -1,6 +1,6 @@
 # m3tal-mesh Documentation
 
-`m3tal-mesh` is the fleet federation reader/dashboard plugin for M3tal Core. It pairs with `m3tal-mesh-node` senders and is bundled for full peers by `m3tal-plugin-mesh-cluster`.
+`m3tal-mesh` is the unified fleet federation dashboard and telemetry broadcaster plugin for M3tal Core (replacing the deprecated `m3tal-mesh-node` package, which was merged into `m3tal-mesh` in v0.6.0).
 
 ## Identity
 
@@ -31,6 +31,6 @@ make audit PLUGIN=m3tal-mesh
 make package PLUGIN=m3tal-mesh
 ```
 
-The `mesh` release unit in `.github/workflows/release-plugins.yml` intentionally builds `m3tal-mesh`, `m3tal-mesh-node`, and the `m3tal-plugin-mesh-cluster` metapackage together so cluster versions stay aligned.
+The `mesh` release unit in `.github/workflows/release-plugins.yml` builds `m3tal-mesh` and the `m3tal-plugin-mesh-cluster` metapackage (`m3tal-mesh-node` is deprecated and merged into `m3tal-mesh`).
 
 See the plugin [`README.md`](../README.md), [`plugin.yaml`](../plugin.yaml), and repository [`docs/IPC_PROTOCOL.md`](../../docs/IPC_PROTOCOL.md).

@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "M3talAssistantConfig",
+  "type": "object",
+  "properties": {
+    "llm_url": {
+      "type": "string",
+      "default": "http://127.0.0.1:8080"
+    },
+    "api_url": {
+      "type": "string",
+      "default": "http://localhost:5050"
+    }
+  },
+  "additionalProperties": false
+}

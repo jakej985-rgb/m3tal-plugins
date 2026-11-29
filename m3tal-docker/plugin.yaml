@@ -2,9 +2,9 @@ apiVersion: m3tal.io/v1alpha1
 kind: Plugin
 metadata:
   name: docker-monitor
-  version: "0.8.4"
-  title: "Containers"
-  description: "Docker container fleet manager, log inspector, and lifecycle controller"
+  version: "0.9.0"
+  title: "Containers & Compose"
+  description: "Unified Docker container fleet monitor, Compose visual editor, and curated stack templates"
   author: "jakej985-rgb"
   license: "MIT"
   icon: "IconContainers"
@@ -60,11 +60,26 @@ spec:
           type: "boolean"
           default: true
           description: "Include exited, created, and paused containers in fleet listings"
-        - key: "poll_interval"
-          label: "Metrics Poll Interval"
+    - id: "compose_settings"
+      title: "Compose Projects"
+      description: "Project discovery and new stack storage settings"
+      category: "containers"
+      fields:
+        - key: "compose_dir"
+          label: "Search folder"
           type: "text"
-          default: "2s"
-          description: "Interval between background telemetry collections (e.g. 2s, 5s, 10s)"
+          default: "~/docker"
+          description: "Recursively search for Compose projects in this folder"
+        - key: "new_stack_layout"
+          label: "New stack layout"
+          type: "text"
+          default: "per_stack_folder"
+          description: "Choose how new stack files are arranged under the search folder"
+        - key: "backup_on_save"
+          label: "Back up before saving"
+          type: "boolean"
+          default: true
+          description: "Keep a .bak copy when replacing an existing Compose file"
 
   rpc:
     protocol: "jsonrpc-2.0"

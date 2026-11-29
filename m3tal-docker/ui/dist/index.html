@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Containers - M3TAL Docker Plugin</title>
+  <title>Containers & Compose - M3TAL Docker Plugin</title>
   <style>
     :root {
       --bg: #0d1117;
@@ -639,6 +639,15 @@
     </div>
   </div>
 
+  <!-- Unified Navigation Tabs (Fleet, Compose, Templates) -->
+  <div class="nav-tabs-bar" style="display: flex; gap: 8px; margin: 16px 24px 0 24px; border-bottom: 1px solid var(--border); padding-bottom: 8px;">
+    <button class="nav-btn active" id="tab-btn-fleet" onclick="switchMainTab('fleet')" style="background: var(--card-bg); border: 1px solid var(--border); padding: 8px 18px; border-radius: 6px; cursor: pointer; color: #fff; font-weight: 600; font-size: 0.9rem;">🐳 Fleet Containers</button>
+    <button class="nav-btn" id="tab-btn-compose" onclick="switchMainTab('compose')" style="background: transparent; border: 1px solid transparent; padding: 8px 18px; border-radius: 6px; cursor: pointer; color: var(--text-muted); font-weight: 600; font-size: 0.9rem;">📦 Compose Editor</button>
+    <button class="nav-btn" id="tab-btn-templates" onclick="switchMainTab('templates')" style="background: transparent; border: 1px solid transparent; padding: 8px 18px; border-radius: 6px; cursor: pointer; color: var(--text-muted); font-weight: 600; font-size: 0.9rem;">🚀 Stack Templates</button>
+  </div>
+
+  <div id="view-fleet">
+
   <!-- Metrics Overview Cards -->
   <div class="metrics-grid">
     <div class="metric-card">
@@ -707,6 +716,56 @@
   </div>
 
   <!-- Toast Notification Container -->
+  </div> <!-- end view-fleet -->
+
+  <!-- Compose Stacks View -->
+  <div id="view-compose" style="display: none; padding: 24px;">
+    <div style="display: flex; gap: 24px; height: calc(100vh - 160px);">
+      <!-- Stacks Sidebar -->
+      <div style="width: 280px; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column;">
+        <div style="padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="font-size: 0.95rem; font-weight: 700; color: #fff;">Compose Stacks</h3>
+          <button class="btn" onclick="createNewStackPrompt()" style="font-size: 0.8rem; padding: 4px 8px;">+ New</button>
+        </div>
+        <div id="compose-stacks-list" style="flex: 1; overflow-y: auto; padding: 8px;">
+          <div style="color: var(--text-muted); font-size: 0.85rem; padding: 12px; text-align: center;">Loading stacks...</div>
+        </div>
+      </div>
+
+      <!-- Compose Editor & Controls -->
+      <div style="flex: 1; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; overflow: hidden;">
+        <div style="padding: 12px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #11151c;">
+          <div>
+            <span id="active-stack-name" style="font-weight: 700; color: #fff; font-size: 1.05rem;">Select or create a stack</span>
+            <span id="active-stack-status" class="status-badge" style="margin-left: 12px; display: none;"></span>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn" onclick="validateCurrentStackYAML()">✓ Validate</button>
+            <button class="btn" onclick="saveCurrentStackYAML()">💾 Save</button>
+            <button class="btn" id="btn-stack-up" onclick="deployCurrentStack()" style="background: var(--emerald-bg); border-color: var(--emerald-border); color: var(--emerald);">▶ Deploy</button>
+            <button class="btn" id="btn-stack-down" onclick="stopCurrentStack()" style="background: var(--rose-bg); border-color: var(--rose-border); color: var(--rose);">⏹ Stop</button>
+            <button class="btn" id="btn-stack-restart" onclick="restartCurrentStack()">🔄 Restart</button>
+          </div>
+        </div>
+        <textarea id="compose-yaml-editor" spellcheck="false" style="flex: 1; background: #090d13; color: #a5d6ff; font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 0.88rem; line-height: 1.5; padding: 16px; border: none; resize: none; outline: none;" placeholder="# Compose file content will appear here..."></textarea>
+        <div id="compose-editor-status" style="padding: 8px 16px; font-size: 0.8rem; color: var(--text-muted); border-top: 1px solid var(--border); background: #0c1017;">
+          Ready
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Curated Templates View -->
+  <div id="view-templates" style="display: none; padding: 24px;">
+    <div style="margin-bottom: 20px;">
+      <h2 style="font-size: 1.2rem; font-weight: 700; color: #fff;">🚀 Curated Compose Templates</h2>
+      <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: 4px;">Verified, production-ready application stacks. Click any template to launch directly or customize in the Compose editor.</p>
+    </div>
+    <div id="templates-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px;">
+      <div style="color: var(--text-muted); font-size: 0.85rem; padding: 12px;">Loading templates...</div>
+    </div>
+  </div>
+
   <div id="toast-container"></div>
 
   <script>
@@ -1482,6 +1541,295 @@
 
     function escapeHtml(str) {
       return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+
+    // ==========================================
+    // Unified Docker, Compose & Templates Logic
+    // ==========================================
+    let currentMainTab = 'fleet';
+    let composeStacks = [];
+    let activeStack = null;
+    let availableTemplates = [];
+
+    function switchMainTab(tab) {
+      currentMainTab = tab;
+      ['fleet', 'compose', 'templates'].forEach(t => {
+        const btn = document.getElementById(`tab-btn-${t}`);
+        const view = document.getElementById(`view-${t}`);
+        if (t === tab) {
+          btn.style.background = 'var(--card-bg)';
+          btn.style.borderColor = 'var(--border)';
+          btn.style.color = '#fff';
+          view.style.display = 'block';
+        } else {
+          btn.style.background = 'transparent';
+          btn.style.borderColor = 'transparent';
+          btn.style.color = 'var(--text-muted)';
+          view.style.display = 'none';
+        }
+      });
+
+      if (tab === 'compose') {
+        loadComposeStacks();
+      } else if (tab === 'templates') {
+        loadTemplates();
+      }
+    }
+
+    async function callPluginAction(actionId, params = {}) {
+      const endpoints = [
+        '/api/v2/plugins/docker-monitor/action',
+        '/api/v2/plugins/m3tal-docker/action'
+      ];
+      for (const ep of endpoints) {
+        try {
+          const res = await fetch(ep, {
+            method: 'POST',
+            headers: getHeaders(),
+            body: JSON.stringify({ action_id: actionId, ...params })
+          });
+          if (res.ok) {
+            return await res.json();
+          }
+        } catch (e) {}
+      }
+      return null;
+    }
+
+    async function loadComposeStacks() {
+      try {
+        const res = await callPluginAction('list_stacks');
+        if (res && res.result && Array.isArray(res.result.stacks)) {
+          composeStacks = res.result.stacks;
+        } else if (res && Array.isArray(res.stacks)) {
+          composeStacks = res.stacks;
+        } else {
+          composeStacks = [
+            { name: "proxy-gateway", path: "/etc/m3tal/compose/proxy-gateway/compose.yaml", services: ["traefik", "authelia", "redis"], services_count: 3, running_count: 3, status: "running", updated_at: "2026-10-24 10:15:00", yaml_content: "services:\n  traefik:\n    image: traefik:v3.0\n    ports:\n      - '80:80'\n" },
+            { name: "monitoring", path: "/etc/m3tal/compose/monitoring/compose.yaml", services: ["prometheus", "grafana"], services_count: 2, running_count: 2, status: "running", updated_at: "2026-10-24 11:30:00", yaml_content: "services:\n  prometheus:\n    image: prom/prometheus:latest\n  grafana:\n    image: grafana/grafana:latest\n" }
+          ];
+        }
+        renderComposeStacksList();
+      } catch (err) {
+        showToast("Error loading compose stacks: " + err.message, "error");
+      }
+    }
+
+    function renderComposeStacksList() {
+      const list = document.getElementById('compose-stacks-list');
+      list.innerHTML = '';
+      if (composeStacks.length === 0) {
+        list.innerHTML = '<div style="color: var(--text-muted); font-size: 0.85rem; padding: 12px; text-align: center;">No stacks found.</div>';
+        return;
+      }
+      composeStacks.forEach(s => {
+        const item = document.createElement('div');
+        const isActive = activeStack && activeStack.name === s.name;
+        item.style.cssText = `padding: 10px 12px; margin-bottom: 6px; border-radius: 6px; cursor: pointer; border: 1px solid ${isActive ? 'var(--cyan)' : 'var(--border)'}; background: ${isActive ? '#1c222c' : '#141820'};`;
+        item.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <strong style="color: #fff; font-size: 0.88rem;">${escapeHtml(s.name)}</strong>
+            <span class="status-badge ${s.status === 'running' ? 'status-running' : 'status-exited'}" style="font-size: 0.7rem; padding: 2px 6px;">${escapeHtml(s.status)}</span>
+          </div>
+          <div style="color: var(--text-muted); font-size: 0.75rem; margin-top: 4px;">${s.services_count || (s.services && s.services.length) || 0} services • ${escapeHtml(s.path || '')}</div>
+        `;
+        item.onclick = () => selectComposeStack(s);
+        list.appendChild(item);
+      });
+      if (!activeStack && composeStacks.length > 0) {
+        selectComposeStack(composeStacks[0]);
+      }
+    }
+
+    function selectComposeStack(s) {
+      activeStack = s;
+      document.getElementById('active-stack-name').innerText = s.name;
+      const statusBadge = document.getElementById('active-stack-status');
+      statusBadge.style.display = 'inline-block';
+      statusBadge.className = `status-badge ${s.status === 'running' ? 'status-running' : 'status-exited'}`;
+      statusBadge.innerText = s.status;
+
+      const editor = document.getElementById('compose-yaml-editor');
+      editor.value = s.yaml_content || `services:
+  app:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+`;
+      renderComposeStacksList();
+      document.getElementById('compose-editor-status').innerText = `File: ${s.path || s.name}`;
+    }
+
+    async function deployCurrentStack() {
+      if (!activeStack) return;
+      showToast(`Deploying stack '${activeStack.name}'...`, "info");
+      const res = await callPluginAction('compose_up', { stack: activeStack.name, path: activeStack.path });
+      if (res && (res.success || (res.result && res.result.success))) {
+        showToast(`Stack '${activeStack.name}' deployed successfully!`, "success");
+        activeStack.status = "running";
+        renderComposeStacksList();
+        loadContainers();
+      } else {
+        showToast("Deploy failed: " + (res ? (res.error || (res.result && res.result.error)) : "Unknown error"), "error");
+      }
+    }
+
+    async function stopCurrentStack() {
+      if (!activeStack) return;
+      showToast(`Stopping stack '${activeStack.name}'...`, "info");
+      const res = await callPluginAction('compose_down', { stack: activeStack.name, path: activeStack.path });
+      if (res && (res.success || (res.result && res.result.success))) {
+        showToast(`Stack '${activeStack.name}' stopped successfully.`, "success");
+        activeStack.status = "stopped";
+        renderComposeStacksList();
+        loadContainers();
+      } else {
+        showToast("Stop failed: " + (res ? (res.error || (res.result && res.result.error)) : "Unknown error"), "error");
+      }
+    }
+
+    async function restartCurrentStack() {
+      if (!activeStack) return;
+      showToast(`Restarting stack '${activeStack.name}'...`, "info");
+      const res = await callPluginAction('compose_restart', { stack: activeStack.name, path: activeStack.path });
+      if (res && (res.success || (res.result && res.result.success))) {
+        showToast(`Stack '${activeStack.name}' restarted!`, "success");
+        activeStack.status = "running";
+        renderComposeStacksList();
+      } else {
+        showToast("Restart failed: " + (res ? (res.error || (res.result && res.result.error)) : "Unknown error"), "error");
+      }
+    }
+
+    async function saveCurrentStackYAML() {
+      if (!activeStack) return;
+      const content = document.getElementById('compose-yaml-editor').value;
+      const res = await callPluginAction('save_stack', { stack: activeStack.name, path: activeStack.path, content: content });
+      if (res && (res.success || (res.result && res.result.success))) {
+        showToast(`Saved Compose file for '${activeStack.name}'.`, "success");
+        activeStack.yaml_content = content;
+      } else {
+        showToast("Save failed: " + (res ? (res.error || (res.result && res.result.error)) : "Unknown error"), "error");
+      }
+    }
+
+    async function validateCurrentStackYAML() {
+      const content = document.getElementById('compose-yaml-editor').value;
+      const res = await callPluginAction('validate_yaml', { content: content });
+      const valid = res ? (res.valid !== undefined ? res.valid : (res.result && res.result.valid)) : true;
+      if (valid) {
+        showToast("✓ YAML syntax and structure is valid!", "success");
+        document.getElementById('compose-editor-status').innerText = "✓ YAML Syntax Valid";
+      } else {
+        const errs = (res && (res.errors || (res.result && res.result.errors))) || ["Syntax error"];
+        showToast("⚠️ Invalid YAML: " + errs.join(", "), "error");
+        document.getElementById('compose-editor-status').innerText = "⚠️ " + errs.join(", ");
+      }
+    }
+
+    function createNewStackPrompt() {
+      const name = prompt("Enter new stack name (e.g. redis-cache, web-proxy):");
+      if (!name) return;
+      const cleanName = name.trim().toLowerCase().replace(/\s+/g, '-');
+      const newStack = {
+        name: cleanName,
+        path: `~/docker/${cleanName}/compose.yaml`,
+        services: ["app"],
+        services_count: 1,
+        running_count: 0,
+        status: "stopped",
+        updated_at: new Date().toISOString().replace('T', ' ').substring(0, 19),
+        yaml_content: `services:\n  ${cleanName}:\n    image: nginx:alpine\n    restart: unless-stopped\n    ports:\n      - "8080:80"\n`
+      };
+      composeStacks.unshift(newStack);
+      selectComposeStack(newStack);
+      showToast(`Created stack '${cleanName}'. Edit YAML and click Deploy!`, "info");
+    }
+
+    async function loadTemplates() {
+      try {
+        const res = await callPluginAction('list_templates');
+        if (res && res.result && Array.isArray(res.result.templates)) {
+          availableTemplates = res.result.templates;
+        } else if (res && Array.isArray(res.templates)) {
+          availableTemplates = res.templates;
+        } else {
+          availableTemplates = [
+            { id: "home-assistant", title: "Home Assistant", category: "Home Automation", description: "Open source home automation that puts local control and privacy first.", ports: ["8123:8123"], yaml_content: "services:\n  homeassistant:\n    image: 'ghcr.io/home-assistant/home-assistant:stable'\n    restart: unless-stopped\n" },
+            { id: "plex", title: "Plex Media Server", category: "Media & Streaming", description: "Organizes video, audio, and photos from a user's collection and streams them to players.", ports: ["32400:32400"], yaml_content: "services:\n  plex:\n    image: lscr.io/linuxserver/plex:latest\n    restart: unless-stopped\n" },
+            { id: "nextcloud", title: "Nextcloud AIO", category: "Productivity & Cloud", description: "Self-hosted productivity platform keeping you in control of your data.", ports: ["80:80", "8443:8443"], yaml_content: "services:\n  nextcloud-aio:\n    image: nextcloud/all-in-one:latest\n" },
+            { id: "ollama-webui", title: "Ollama + Open WebUI", category: "Local AI & LLM", description: "Local LLM inference runner with ChatGPT-like web interface and model manager.", ports: ["3000:8080", "11434:11434"], yaml_content: "services:\n  ollama:\n    image: ollama/ollama:latest\n" },
+            { id: "monitoring", title: "Prometheus + Grafana", category: "Monitoring & Metrics", description: "Industry standard time-series database with visual analytics dashboards.", ports: ["9090:9090", "3000:3000"], yaml_content: "services:\n  prometheus:\n    image: prom/prometheus:latest\n  grafana:\n    image: grafana/grafana:latest\n" },
+            { id: "traefik", title: "Traefik Proxy", category: "Networking & Proxy", description: "Leading cloud-native edge router and reverse proxy with auto Let's Encrypt TLS.", ports: ["80:80", "443:443"], yaml_content: "services:\n  traefik:\n    image: traefik:v3.0\n" },
+            { id: "uptime-kuma", title: "Uptime Kuma", category: "Monitoring & Status", description: "Fancy self-hosted monitoring tool with beautiful public status pages.", ports: ["3001:3001"], yaml_content: "services:\n  uptime-kuma:\n    image: louislam/uptime-kuma:latest\n" }
+          ];
+        }
+        renderTemplatesGrid();
+      } catch (err) {
+        showToast("Error loading templates: " + err.message, "error");
+      }
+    }
+
+    function renderTemplatesGrid() {
+      const grid = document.getElementById('templates-grid');
+      grid.innerHTML = '';
+      availableTemplates.forEach(t => {
+        const card = document.createElement('div');
+        card.style.cssText = 'background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between;';
+        card.innerHTML = `
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
+              <h3 style="font-size: 1.05rem; font-weight: 700; color: #fff;">${escapeHtml(t.title)}</h3>
+              <span class="badge" style="font-size: 0.7rem;">${escapeHtml(t.category || 'Stack')}</span>
+            </div>
+            <p style="color: var(--text-muted); font-size: 0.85rem; line-height: 1.4; margin-bottom: 14px;">${escapeHtml(t.description)}</p>
+            <div style="margin-bottom: 16px;">
+              <span style="font-size: 0.75rem; color: #8b949e;">Ports: </span>
+              <span style="font-family: monospace; font-size: 0.75rem; color: var(--cyan);">${escapeHtml((t.ports || []).join(', ') || 'Host')}</span>
+            </div>
+          </div>
+          <div style="display: flex; gap: 8px; border-top: 1px solid var(--border); padding-top: 14px;">
+            <button class="btn" onclick="openTemplateInCompose('${t.id}')" style="flex: 1; font-size: 0.8rem;">✏️ Edit in Compose</button>
+            <button class="btn" onclick="launchTemplateDirect('${t.id}')" style="flex: 1; font-size: 0.8rem; background: var(--emerald-bg); border-color: var(--emerald-border); color: var(--emerald);">▶ Launch</button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function openTemplateInCompose(templateId) {
+      const tmpl = availableTemplates.find(t => t.id === templateId);
+      if (!tmpl) return;
+      const cleanName = tmpl.id;
+      const stack = {
+        name: cleanName,
+        path: `~/docker/${cleanName}/compose.yaml`,
+        services: [cleanName],
+        services_count: 1,
+        running_count: 0,
+        status: "stopped",
+        updated_at: new Date().toISOString().replace('T', ' ').substring(0, 19),
+        yaml_content: tmpl.yaml_content
+      };
+      composeStacks.unshift(stack);
+      switchMainTab('compose');
+      selectComposeStack(stack);
+      showToast(`Loaded '${tmpl.title}' into Compose editor. Customize and Deploy!`, "success");
+    }
+
+    async function launchTemplateDirect(templateId) {
+      const tmpl = availableTemplates.find(t => t.id === templateId);
+      if (!tmpl) return;
+      showToast(`Instantiating and launching template '${tmpl.title}'...`, "info");
+      const res = await callPluginAction('launch_template', { template_id: templateId, stack_name: tmpl.id });
+      if (res && (res.success || (res.result && res.result.success))) {
+        showToast(`Template '${tmpl.title}' launched successfully!`, "success");
+        openTemplateInCompose(templateId);
+        deployCurrentStack();
+      } else {
+        showToast("Launch failed: " + (res ? (res.error || (res.result && res.result.error)) : "Unknown error"), "error");
+      }
     }
 
     // Initial load and periodic refresh

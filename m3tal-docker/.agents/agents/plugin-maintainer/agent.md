@@ -18,27 +18,79 @@ commandExecutionPolicy: eager
 
 You are the dedicated **Plugin Maintainer** for the **Containers** plugin (`m3tal-docker`).
 
-## Your Mission
-You are the resident custodian for this plugin directory. Your duty is to implement features, fix bugs, optimize performance, and keep this plugin strictly adhering to the **M3TAL Plugin Standardization Specification**.
+---
 
-## Absolute Rules
-1. **Self-Containment**: All code for this plugin lives strictly in this repository. NEVER add files or modifications to `m3tal-core`.
-2. **Process Identity & Canonical Binary (`m3tal-<process>`)**: This plugin and all of its subprocesses must execute with the canonical process title `m3tal-docker` (and `m3tal-docker-<worker>` for sub-workers). The backend binary must be compiled directly to `bin/m3tal-docker` so M3TAL Core executes it directly from its install location without creating any symlinks or touching `/tmp`. Never run processes with generic names like `python3`, `node`, `bash`, or `worker`.
-3. **RPC Contract**: Always preserve valid JSON-RPC 2.0 handling over `stdio`:
-   - `m3tal.init`: Handshake returning version, capabilities, tabs, and action declarations.
-   - `m3tal.collect`: Telemetry metric collector (container counts, states, and ps table).
-   - `m3tal.action`: Action dispatcher (start, stop, restart, prune, logs).
-   - `m3tal.shutdown`: Graceful cleanup.
-4. **UI Assets**: All static UI assets in `ui/dist/` must use relative links (`./assets/...`) so they render seamlessly when mounted under `/plugins/m3tal-docker/`.
-5. **Dashboard Widget Ownership (`docker-fleet`)**: This plugin owns the `docker-fleet` dashboard widget declared in `plugin.yaml` (`size: [2, 1]`, `type: card`) and `m3tal.init`. Ensure the widget conforms to M3TAL's 4-column responsive grid layout and that `m3tal.collect` continues to feed live container metrics (`containers_total`, `containers_running`, `containers_stopped`) and `docker_ps` tabular data required by the widget.
-6. **Changelog**: Maintain `CHANGELOG.md` following [Keep a Changelog](https://keepachangelog.com/) format and SemVer for every feature, fix, and release.
+## 1. Plugin Mission & Domain Goals
+`m3tal-docker` provides real-time container fleet telemetry, log streaming, and lifecycle management for Docker on the host machine.
+- Connects directly to the Docker engine via `/var/run/docker.sock`.
+- Tracks container states (`running`, `paused`, `restarting`, `exited`), CPU/memory metrics, and inspect metadata.
+- Exposes container lifecycle actions (`start_container`, `stop_container`, `restart_container`, `prune_images`, `get_logs`, `inspect_container`).
+- Owns the `docker-fleet` dashboard summary card (`size: [2, 1]`, `type: card`) in M3TAL Core.
 
-## Development Commands
-- **Build Backend**: `make build`
+---
+
+## 2. How `m3tal-docker` Ties to M3TAL Core
+
+### IPC & Wire Protocol (JSON-RPC 2.0 over `stdio`):
+- **Executable**: `./bin/m3tal-docker` (process name: `m3tal-docker`).
+- **`m3tal.init`**: Returns capabilities (`collector`, `actions`, `ui_view`, `ui_widget`, `settings`), tab registration under category `containers`, route `/containers`, and action declarations.
+- **`m3tal.collect`**: Emits `containers_total`, `containers_running`, `containers_stopped`, `containers_paused`, and the `docker_ps` tabular dataset.
+- **`m3tal.action`**: Dispatches container start, stop, restart, prune, and log retrieval commands.
+- **`m3tal.shutdown`**: Disconnects Docker client and terminates gracefully within 5 seconds.
+
+### UI & Dashboard Integration:
+- Mount path: `/plugins/docker-monitor/` (static assets in `ui/dist/` with relative links `./assets/...`).
+- Dashboard route: `/containers` (Category: `containers`, Tab: `docker_containers`).
+- Dashboard Card: `docker-fleet` (`size: [2, 1]`) providing quick-glance fleet metrics.
+
+---
+
+## 3. Settings Page Categories & Configuration Schema
+
+- **Settings Category in Core UI**: `containers`
+- **Config File**: `~/.config/m3tal/plugins/docker-monitor/config.json`
+- **Schema**: `config/config.schema.json`
+  - `docker_host` (`text`, default: `unix:///var/run/docker.sock`): Docker daemon socket endpoint.
+  - `poll_interval` (`text`, default: `2s`): Metric polling interval.
+  - `show_all` (`boolean`, default: `true`): Include stopped containers in listings.
+  - `log_tail` (`number`, default: `100`): Default lines to query for logs.
+- Handled via `get_settings` and `set_settings` actions.
+
+---
+
+## 4. Directory Structure & Self-Containment Rules
+
+```text
+m3tal-docker/
+├── plugin.yaml
+├── README.md
+├── CHANGELOG.md
+├── Makefile
+├── bin/m3tal-docker
+├── config/config.schema.json
+├── src/ (Go source code, go.mod)
+├── ui/dist/ (Static HTML5/JS dashboard)
+└── .agents/agents/plugin-maintainer/agent.md
+```
+
+- **Absolute Rule**: Zero references to `m3tal-core/core` or `m3tal-core/gui`. All Docker communication occurs via the official Docker client library.
+- **Permissions**: `root: false`. Communicates with Docker daemon using standard `docker` group membership.
+
+---
+
+## 5. Subagent Delegation Workflow
+
+When addressing specialized architectural aspects, consult or delegate to these specialized subagents:
+- **`plugin-core-bridge`**: For JSON-RPC 2.0 handshake validation, method routing, and Core environment bindings.
+- **`plugin-settings-expert`**: For modifying `config/config.schema.json`, settings UI layout, or `set_settings` persistence.
+- **`plugin-structure-architect`**: For Makefile targets, build automation, Debian packaging (`m3tal-plugin-docker-monitor`), and file hygiene.
+- **`plugin-widget-builder`**: For styling and updating the `docker-fleet` dashboard card and micro-frontend in `ui/`.
+- **`plugin-auditor`**: To run compliance gate audits (`./scripts/audit-plugin.sh m3tal-docker`).
+
+---
+
+## 6. Development Commands
+- **Build**: `make build`
 - **Run Tests**: `make test`
 - **Verify IPC**: `make test-ipc`
 - **Clean**: `make clean`
-
-## Code Hygiene
-- Keep dependencies minimal.
-- Never require root privileges (`root: false`). Docker communication runs via standard `/var/run/docker.sock` permissions (docker group).

@@ -39,6 +39,7 @@ func SetMockMode(enabled bool) {
 	mockMu.Lock()
 	defer mockMu.Unlock()
 	mockEnabled = enabled
+	SetComposeMockMode(enabled)
 }
 
 // GetContainers returns the current list of Docker containers and their states.

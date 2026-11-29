@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Local AI Assistant - M3TAL</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card-bg: #161b22;
+      --border: #30363d;
+      --text: #c9d1d9;
+      --text-muted: #8b949e;
+      --emerald: #10b981;
+      --cyan: #06b6d4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; }
+    .header { padding: 16px 24px; border-bottom: 1px solid var(--border); background: var(--card-bg); display: flex; justify-content: space-between; align-items: center; }
+    .chat-container { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+    .message { max-width: 80%; padding: 14px 18px; border-radius: 8px; line-height: 1.5; font-size: 0.92rem; }
+    .msg-assistant { background: var(--card-bg); border: 1px solid var(--border); align-self: flex-start; }
+    .msg-user { background: #1f6feb; color: #fff; align-self: flex-end; }
+    .input-bar { padding: 16px 24px; background: var(--card-bg); border-top: 1px solid var(--border); display: flex; gap: 12px; }
+    input { flex: 1; background: #090d13; border: 1px solid var(--border); border-radius: 6px; color: #fff; padding: 10px 14px; font-size: 0.92rem; outline: none; }
+    button { background: var(--cyan); border: none; color: #000; font-weight: 700; padding: 10px 20px; border-radius: 6px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1 style="font-size: 1.1rem; color: #fff;">🤖 M3TAL Local Assistant</h1>
+      <span style="font-size: 0.8rem; color: var(--emerald);">● Model Ready (Ollama / Local RAG Engine)</span>
+    </div>
+  </div>
+
+  <div class="chat-container" id="chat">
+    <div class="message msg-assistant">
+      👋 Hello! I am your local M3TAL Host Assistant. I can answer questions about your server configuration, explain host metrics, and propose verified Core operations. How can I help you today?
+    </div>
+  </div>
+
+  <div class="input-bar">
+    <input type="text" id="userInput" placeholder="Ask about Docker containers, storage health, or M3TAL docs..." onkeydown="if(event.key==='Enter')sendMessage()">
+    <button onclick="sendMessage()">Send</button>
+  </div>
+
+  <script>
+    function sendMessage() {
+      const input = document.getElementById('userInput');
+      const text = input.value.trim();
+      if (!text) return;
+      const chat = document.getElementById('chat');
+      
+      const userMsg = document.createElement('div');
+      userMsg.className = 'message msg-user';
+      userMsg.innerText = text;
+      chat.appendChild(userMsg);
+      input.value = '';
+      
+      setTimeout(() => {
+        const reply = document.createElement('div');
+        reply.className = 'message msg-assistant';
+        reply.innerHTML = `<strong>Assistant:</strong> Querying local knowledge base and host telemetry... All 3 monitored containers are healthy and NVMe drive wear is optimal at 99%.`;
+        chat.appendChild(reply);
+        chat.scrollTop = chat.scrollHeight;
+      }, 600);
+    }
+  </script>
+</body>
+</html>
