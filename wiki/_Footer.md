@@ -1,0 +1,1 @@
+[m3tal-plugins](https://github.com/jakej985-rgb/m3tal-plugins) · [M3tal-core](https://github.com/jakej985-rgb/M3tal-core) · [m3tal-apt-key](https://github.com/jakej985-rgb/m3tal-apt-key) · [Report an Issue](https://github.com/jakej985-rgb/m3tal-plugins/issues)
