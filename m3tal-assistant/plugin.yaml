@@ -2,7 +2,7 @@ apiVersion: m3tal.io/v1alpha1
 kind: Plugin
 metadata:
   name: assistant
-  version: "0.2.0"
+  version: "0.2.1"
   title: Local AI Assistant
   description: Local AI assistant, documentation RAG engine, and safe Core mutation
     planner
