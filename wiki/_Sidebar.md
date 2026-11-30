@@ -1,0 +1,27 @@
+### Navigation
+
+- [Home](Home)
+- [Plugin Catalog](Plugin-Catalog)
+- [Plugin Authoring](Plugin-Authoring)
+- [IPC Protocol](IPC-Protocol)
+- [Releasing & APT Pipeline](Releasing-and-APT-Pipeline)
+- [Troubleshooting](Troubleshooting)
+
+---
+
+### Available Plugins
+
+- [Containers & Compose (`m3tal-docker`)](Plugin-Docker)
+- [Smart Disk Telemetry (`m3tal-smart`)](Plugin-Smart)
+- [File Shares (`m3tal-samba-nfs`)](Plugin-Samba-NFS)
+- [Mesh Fleet (`m3tal-mesh`)](Plugin-Mesh)
+- [System Benchmarks (`m3tal-bench`)](Plugin-Bench)
+
+### Developing Plugins
+
+- [Local AI Assistant (`m3tal-assistant`)](Plugin-Assistant)
+
+### Planned Plugins
+
+- [Traefik Gateway (`m3tal-traefik`)](Plugin-Traefik)
+- [VPN Tunnel (`m3tal-vpn`)](Plugin-VPN)
