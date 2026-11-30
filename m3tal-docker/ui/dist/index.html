@@ -1957,6 +1957,12 @@
     async function launchTemplateDirect(templateId) {
       const tmpl = availableTemplates.find(t => t.id === templateId);
       if (!tmpl) return;
+      const editor = document.getElementById('compose-yaml-editor');
+      const contentBeforeLaunch = editor.value;
+      const dirtyBeforeLaunch = composeEditorDirty;
+      // Launching replaces the editor selection afterwards, so confirm before
+      // starting the request at all.
+      if (!confirmDiscardComposeEdits()) return;
       showToast(`Instantiating and launching template '${tmpl.title}'...`, "info");
       const res = await callPluginAction('launch_template', { template_id: templateId, stack_name: tmpl.id });
       if (res && (res.success || (res.result && res.result.success))) {
@@ -1967,6 +1973,13 @@
         const created = composeStacks.find(s => (res.path && s.path === res.path) || s.name === tmpl.id);
         if (!created) {
           showToast(`Created '${tmpl.title}', but it is not visible in the stack list yet.`, "info");
+          return;
+        }
+        // Edits typed while the launch requests were running are still unsaved;
+        // never replace them without asking.
+        const editedDuringLaunch = composeEditorDirty && (editor.value !== contentBeforeLaunch || !dirtyBeforeLaunch);
+        if (editedDuringLaunch && !confirmDiscardComposeEdits()) {
+          showToast(`Created '${tmpl.title}', but the Compose editor kept your unsaved edits. Open it from the stack list to deploy.`, "info");
           return;
         }
         switchMainTab('compose');

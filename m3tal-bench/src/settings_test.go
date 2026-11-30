@@ -58,31 +58,35 @@ func TestSettingsRoundTripAppliesAndPersists(t *testing.T) {
 
 	results := runRPC(t,
 		`{"jsonrpc":"2.0","id":1,"method":"m3tal.init"}`,
-		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"cpu_threads":4,"disk_target":"/var/tmp/"}}}`,
-		`{"jsonrpc":"2.0","id":3,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
-		`{"jsonrpc":"2.0","id":4,"method":"m3tal.collect"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"cpu_threads":4,"disk_target":"/var/tmp/"}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
+		`{"jsonrpc":"2.0","id":5,"method":"m3tal.collect"}`,
 	)
 
-	initial := resultSettings(t, results[0])
+	if _, ok := results[0]["settings"]; ok {
+		t.Fatalf("m3tal.init must not return a settings object: %#v", results[0])
+	}
+	initial := resultSettings(t, results[1])
 	if initial["cpu_threads"] != float64(8) || initial["disk_target"] != "/tmp" {
 		t.Fatalf("unexpected default settings: %#v", initial)
 	}
 
-	if results[1]["success"] != true {
-		t.Fatalf("set_settings did not succeed: %#v", results[1])
+	if results[2]["success"] != true {
+		t.Fatalf("set_settings did not succeed: %#v", results[2])
 	}
-	updated := resultSettings(t, results[1])
+	updated := resultSettings(t, results[2])
 	if updated["cpu_threads"] != float64(4) || updated["disk_target"] != "/var/tmp" {
 		t.Fatalf("set_settings did not apply values: %#v", updated)
 	}
 
-	if got := resultSettings(t, results[2]); got["cpu_threads"] != float64(4) {
+	if got := resultSettings(t, results[3]); got["cpu_threads"] != float64(4) {
 		t.Fatalf("get_settings returned %#v", got)
 	}
 
-	telemetry, ok := results[3]["telemetry"].(map[string]interface{})
+	telemetry, ok := results[4]["telemetry"].(map[string]interface{})
 	if !ok {
-		t.Fatalf("collect returned no telemetry: %#v", results[3])
+		t.Fatalf("collect returned no telemetry: %#v", results[4])
 	}
 	if telemetry["benchmark_threads"] != float64(4) || telemetry["disk_target"] != "/var/tmp" {
 		t.Fatalf("collector did not apply settings: %#v", telemetry)
@@ -104,11 +108,17 @@ func TestSettingsRoundTripAppliesAndPersists(t *testing.T) {
 func TestStartupConfigurationIsApplied(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
-	result := runRPC(t, `{"jsonrpc":"2.0","id":1,"method":"m3tal.init","params":{"config":{"cpu_threads":2,"disk_target":"/mnt/bench"}}}`)[0]
+	results := runRPC(t, `{"jsonrpc":"2.0","id":1,"method":"m3tal.init","params":{"config":{"cpu_threads":2,"disk_target":"/mnt/bench"}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
+	)
+	result := results[0]
 	if result["status"] != "ok" {
 		t.Fatalf("init status = %v (error %v)", result["status"], result["settings_error"])
 	}
-	settings := resultSettings(t, result)
+	if _, ok := result["settings"]; ok {
+		t.Fatalf("m3tal.init must not return a settings object: %#v", result)
+	}
+	settings := resultSettings(t, results[1])
 	if settings["cpu_threads"] != float64(2) || settings["disk_target"] != "/mnt/bench" {
 		t.Fatalf("startup configuration was not applied: %#v", settings)
 	}
@@ -128,7 +138,7 @@ func TestInvalidSettingsAndUnknownActionsAreRejected(t *testing.T) {
 	if results[1]["success"] != false || !strings.Contains(resultError(t, results[1]), "disk_target") {
 		t.Fatalf("relative disk target was not rejected: %#v", results[1])
 	}
-	if results[2]["success"] != false || !strings.Contains(resultError(t, results[2]), "unsupported action") {
+	if results[1]["success"] != false || !strings.Contains(resultError(t, results[2]), "unsupported action") {
 		t.Fatalf("unknown action was not rejected: %#v", results[2])
 	}
 }

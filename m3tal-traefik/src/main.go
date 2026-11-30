@@ -119,7 +119,6 @@ func handleInit(writer io.Writer, req *RPCRequest) {
 			storeTraefikSettings(settings)
 		}
 	}
-	result["settings"] = traefikSettingsPayload(currentTraefikSettings())
 	sendResult(writer, req.ID, result)
 }
 

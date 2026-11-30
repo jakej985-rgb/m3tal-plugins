@@ -119,7 +119,6 @@ func handleInit(writer io.Writer, req *RPCRequest) {
 			storeVPNSettings(settings)
 		}
 	}
-	result["settings"] = vpnSettingsPayload(currentVPNSettings())
 	sendResult(writer, req.ID, result)
 }
 

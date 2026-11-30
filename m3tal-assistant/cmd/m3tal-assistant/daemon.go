@@ -116,7 +116,6 @@ func handleInit(writer io.Writer, req *RPCRequest) {
 			storeAssistantSettings(settings)
 		}
 	}
-	result["settings"] = assistantSettingsPayload(currentAssistantSettings())
 	sendResult(writer, req.ID, result)
 }
 

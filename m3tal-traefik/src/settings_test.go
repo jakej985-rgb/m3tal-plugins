@@ -57,31 +57,35 @@ func TestSettingsRoundTripAppliesAndPersists(t *testing.T) {
 
 	results := runRPC(t,
 		`{"jsonrpc":"2.0","id":1,"method":"m3tal.init"}`,
-		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"traefik_api_url":"http://127.0.0.1:9000/"}}}`,
-		`{"jsonrpc":"2.0","id":3,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
-		`{"jsonrpc":"2.0","id":4,"method":"m3tal.collect"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"traefik_api_url":"http://127.0.0.1:9000/"}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
+		`{"jsonrpc":"2.0","id":5,"method":"m3tal.collect"}`,
 	)
 
-	initial := resultSettings(t, results[0])
+	if _, ok := results[0]["settings"]; ok {
+		t.Fatalf("m3tal.init must not return a settings object: %#v", results[0])
+	}
+	initial := resultSettings(t, results[1])
 	if initial["traefik_api_url"] != "http://127.0.0.1:8080" {
 		t.Fatalf("unexpected default settings: %#v", initial)
 	}
 
-	if results[1]["success"] != true {
-		t.Fatalf("set_settings did not succeed: %#v", results[1])
+	if results[2]["success"] != true {
+		t.Fatalf("set_settings did not succeed: %#v", results[2])
 	}
-	updated := resultSettings(t, results[1])
+	updated := resultSettings(t, results[2])
 	if updated["traefik_api_url"] != "http://127.0.0.1:9000" || updated["dashboard_url"] != "http://127.0.0.1:9000/dashboard/" {
 		t.Fatalf("set_settings did not apply values: %#v", updated)
 	}
 
-	if got := resultSettings(t, results[2]); got["traefik_api_url"] != "http://127.0.0.1:9000" {
+	if got := resultSettings(t, results[3]); got["traefik_api_url"] != "http://127.0.0.1:9000" {
 		t.Fatalf("get_settings returned %#v", got)
 	}
 
-	telemetry, ok := results[3]["telemetry"].(map[string]interface{})
+	telemetry, ok := results[4]["telemetry"].(map[string]interface{})
 	if !ok {
-		t.Fatalf("collect returned no telemetry: %#v", results[3])
+		t.Fatalf("collect returned no telemetry: %#v", results[4])
 	}
 	if telemetry["api_url"] != "http://127.0.0.1:9000" {
 		t.Fatalf("collector did not apply settings: %#v", telemetry)
@@ -103,11 +107,17 @@ func TestSettingsRoundTripAppliesAndPersists(t *testing.T) {
 func TestStartupConfigurationIsApplied(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
-	result := runRPC(t, `{"jsonrpc":"2.0","id":1,"method":"m3tal.init","params":{"config":{"traefik_api_url":"https://traefik.internal"}}}`)[0]
+	results := runRPC(t, `{"jsonrpc":"2.0","id":1,"method":"m3tal.init","params":{"config":{"traefik_api_url":"https://traefik.internal"}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
+	)
+	result := results[0]
 	if result["status"] != "ok" {
 		t.Fatalf("init status = %v (error %v)", result["status"], result["settings_error"])
 	}
-	settings := resultSettings(t, result)
+	if _, ok := result["settings"]; ok {
+		t.Fatalf("m3tal.init must not return a settings object: %#v", result)
+	}
+	settings := resultSettings(t, results[1])
 	if settings["traefik_api_url"] != "https://traefik.internal" {
 		t.Fatalf("startup configuration was not applied: %#v", settings)
 	}

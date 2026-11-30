@@ -119,7 +119,6 @@ func handleInit(writer io.Writer, req *RPCRequest) {
 			storeSmartSettings(settings)
 		}
 	}
-	result["settings"] = smartSettingsPayload(currentSmartSettings())
 	sendResult(writer, req.ID, result)
 }
 

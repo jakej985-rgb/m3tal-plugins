@@ -119,7 +119,6 @@ func handleInit(writer io.Writer, req *RPCRequest) {
 			storeBenchSettings(settings)
 		}
 	}
-	result["settings"] = benchSettingsPayload(currentBenchSettings())
 	sendResult(writer, req.ID, result)
 }
 
