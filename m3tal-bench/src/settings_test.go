@@ -138,7 +138,7 @@ func TestInvalidSettingsAndUnknownActionsAreRejected(t *testing.T) {
 	if results[1]["success"] != false || !strings.Contains(resultError(t, results[1]), "disk_target") {
 		t.Fatalf("relative disk target was not rejected: %#v", results[1])
 	}
-	if results[1]["success"] != false || !strings.Contains(resultError(t, results[2]), "unsupported action") {
+	if results[2]["success"] != false || !strings.Contains(resultError(t, results[2]), "unsupported action") {
 		t.Fatalf("unknown action was not rejected: %#v", results[2])
 	}
 }
