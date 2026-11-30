@@ -146,7 +146,7 @@
     "process_name": "m3tal-smart",
     "package_name": "m3tal-plugin-smart",
     "category": "Hardware Diagnostics",
-    "description": "Planned drive health telemetry, NVMe wear life, S.M.A.R.T. self-tests, and temperature history.",
+    "description": "Planned SATA/ATA SMART and NVMe health telemetry, including temperature, media errors, endurance/wear and health history. Does not own SAS/SCSI drive health; remains independently installable and may optionally correlate with HBA Monitor.",
     "capabilities": [
       "collector",
       "ui_widget"
