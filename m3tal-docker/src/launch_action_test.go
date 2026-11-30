@@ -55,6 +55,67 @@ func TestLaunchTemplateActionRejectsTraversal(t *testing.T) {
 	}
 }
 
+// TestLaunchTemplateRejectsSymlinkedStackDir covers a pre-existing
+// compose_dir/<name> entry that is a symlink: the lexical path check passes,
+// so the writer must refuse rather than follow the link out of the root.
+func TestLaunchTemplateRejectsSymlinkedStackDir(t *testing.T) {
+	SetComposeMockMode(false)
+	origDir := getBaseComposeDir()
+	base := t.TempDir()
+	composeDir := filepath.Join(base, "compose")
+	outside := filepath.Join(base, "outside")
+	if err := os.MkdirAll(composeDir, 0o755); err != nil {
+		t.Fatalf("create compose dir: %v", err)
+	}
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatalf("create outside dir: %v", err)
+	}
+	if err := os.Symlink(outside, filepath.Join(composeDir, "plex")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := SetPluginSettings(map[string]interface{}{"compose_dir": composeDir}); err != nil {
+		t.Fatalf("SetPluginSettings failed: %v", err)
+	}
+	defer func() { _ = SetPluginSettings(map[string]interface{}{"compose_dir": origDir}) }()
+
+	if _, err := LaunchTemplate("plex", "plex"); err == nil {
+		t.Fatal("LaunchTemplate followed a symlinked stack directory")
+	}
+	if _, err := os.Lstat(filepath.Join(outside, "compose.yaml")); !os.IsNotExist(err) {
+		t.Fatalf("LaunchTemplate wrote outside the compose directory (stat err=%v)", err)
+	}
+}
+
+// TestSaveStackRejectsSymlinkedStackDir covers the same redirection through a
+// symlinked stack folder when a new stack is saved.
+func TestSaveStackRejectsSymlinkedStackDir(t *testing.T) {
+	SetComposeMockMode(false)
+	origDir := getBaseComposeDir()
+	base := t.TempDir()
+	composeDir := filepath.Join(base, "compose")
+	outside := filepath.Join(base, "outside")
+	if err := os.MkdirAll(composeDir, 0o755); err != nil {
+		t.Fatalf("create compose dir: %v", err)
+	}
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatalf("create outside dir: %v", err)
+	}
+	if err := os.Symlink(outside, filepath.Join(composeDir, "evil")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := SetPluginSettings(map[string]interface{}{"compose_dir": composeDir}); err != nil {
+		t.Fatalf("SetPluginSettings failed: %v", err)
+	}
+	defer func() { _ = SetPluginSettings(map[string]interface{}{"compose_dir": origDir}) }()
+
+	if _, err := SaveStack("evil", "services:\n  app:\n    image: nginx:alpine\n"); err == nil {
+		t.Fatal("SaveStack followed a symlinked stack directory")
+	}
+	if _, err := os.Lstat(filepath.Join(outside, "compose.yaml")); !os.IsNotExist(err) {
+		t.Fatalf("SaveStack wrote outside the compose directory (stat err=%v)", err)
+	}
+}
+
 func captureStdout(t *testing.T, run func()) string {
 	t.Helper()
 	reader, writer, err := os.Pipe()

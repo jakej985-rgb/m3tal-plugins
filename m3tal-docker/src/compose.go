@@ -226,6 +226,38 @@ func pathWithin(root, path string) bool {
 	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(os.PathSeparator)) && !filepath.IsAbs(relative)
 }
 
+// checkedStackDir returns the symlink-resolved stack directory dir inside root,
+// creating it when it does not exist yet. A stack directory that is itself a
+// symlink is rejected and the resolved destination must still be inside root, so
+// writes cannot be redirected out of the compose directory.
+func checkedStackDir(root, dir string) (string, error) {
+	info, err := os.Lstat(dir)
+	switch {
+	case err == nil:
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("stack directory %q is a symlink; refusing to write through it", dir)
+		}
+		if !info.IsDir() {
+			return "", fmt.Errorf("stack path %q exists and is not a directory", dir)
+		}
+	case os.IsNotExist(err):
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return "", fmt.Errorf("failed to create stack directory: %w", err)
+		}
+	default:
+		return "", fmt.Errorf("check stack directory %s: %w", dir, err)
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", fmt.Errorf("resolve stack directory %s: %w", dir, err)
+	}
+	resolved = canonicalPath(resolved)
+	if !pathWithin(root, resolved) {
+		return "", fmt.Errorf("stack directory %q resolves outside the compose directory", dir)
+	}
+	return resolved, nil
+}
+
 func isOverrideComposeFile(name string) bool {
 	name = strings.ToLower(name)
 	return strings.Contains(name, ".override.")
@@ -827,12 +859,20 @@ func SaveStack(name, content string) (string, error) {
 			return "", fmt.Errorf("stack name %q maps to a directory excluded from Compose discovery", name)
 		}
 		if layout == "flat" {
-			filePath = filepath.Join(root, name+".yaml")
+			stackDir, err := checkedStackDir(root, root)
+			if err != nil {
+				return "", err
+			}
+			filePath = filepath.Join(stackDir, name+".yaml")
 			if flatComposeDestinationIsShadowed(root, filePath) {
 				return "", fmt.Errorf("flat Compose destination %q would be hidden by canonical file precedence", filePath)
 			}
 		} else {
-			filePath = filepath.Join(root, name, "compose.yaml")
+			stackDir, err := checkedStackDir(root, filepath.Join(root, name))
+			if err != nil {
+				return "", err
+			}
+			filePath = filepath.Join(stackDir, "compose.yaml")
 		}
 		if isOverrideComposeFile(filepath.Base(filePath)) {
 			return "", fmt.Errorf("new stack path cannot use a Compose override filename")
