@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.8.1] - 2026-11-30
+
+### 🚀 Changes & Improvements
+- **fix(mesh): allow unpinned password in interactive test_node and clean up repo hygiene** (`6c81af1`)
+
+---
+
 ## [0.8.0] - 2026-11-29
 
 ### 🚀 Changes & Improvements
