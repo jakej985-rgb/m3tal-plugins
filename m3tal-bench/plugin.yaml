@@ -2,7 +2,7 @@ apiVersion: m3tal.io/v1alpha1
 kind: Plugin
 metadata:
   name: system-bench
-  version: "0.2.0"
+  version: "0.2.1"
   title: System Benchmarks
   description: One-click hardware performance benchmarking for multi-threaded CPU,
     GPU compute, and disk I/O throughput
