@@ -5,10 +5,10 @@ This repository contains all official and community plugins for the **M3TAL Core
 ## 1. Architectural Principles
 
 - **Zero Core Footprint**: `m3tal-core` contains zero plugin-specific UI components, API endpoints, or models. It acts solely as the Host Supervisor and Dynamic UI mount point.
-- **Standardized Plugin Folders (`m3tal-<plugin-name>`)**: Every plugin lives in its own top-level directory following the canonical format `m3tal-<plugin-name>` (e.g. `m3tal-docker/`, `m3tal-stacks/`, `m3tal-ai/`, `m3tal-smart/`). There are no intermediate wrapper folders or symlinks.
+- **Standardized Plugin Folders (`m3tal-<plugin-name>`)**: Every plugin lives in its own top-level directory following the canonical format `m3tal-<plugin-name>` (e.g. `m3tal-docker/`, `m3tal-docker/`, `m3tal-assistant/`, `m3tal-smart/`). There are no intermediate wrapper folders or symlinks.
 - **Complete Self-Containment**: All backend code, frontend UI assets, manifest (`plugin.yaml`), configuration schema, and build rules live strictly within the plugin's own folder. Each plugin directory includes its own dedicated `README.md`.
 - **Canonical Process Identity & Direct Execution (`m3tal-<process>`)**:
-  - Every running plugin subprocess, collector, and worker MUST identify as `m3tal-<process>` (e.g. `m3tal-docker`, `m3tal-stacks`, `m3tal-ai`, `m3tal-smart`) so operators and monitoring tools can instantly track high CPU, memory, or disk I/O usage in `top`, `htop`, or `m3tal-sysmon`.
+  - Every running plugin subprocess, collector, and worker MUST identify as `m3tal-<process>` (e.g. `m3tal-docker`, `m3tal-docker`, `m3tal-assistant`, `m3tal-smart`) so operators and monitoring tools can instantly track high CPU, memory, or disk I/O usage in `top`, `htop`, or `m3tal-sysmon`.
   - **First-Party Plugins (Direct Execution)**: Compiles binaries canonically as `bin/m3tal-<process>`. M3TAL Core detects this and executes directly from its install location without creating symlinks, eliminating `/tmp` dependencies and avoiding `noexec` failures.
   - **Third-Party / Legacy Plugins (Runtime Symlink)**: If a plugin uses a non-canonical binary name (e.g. `server`, `app`), the supervisor automatically creates a canonical symlink inside `/run/m3tal/plugins-bin/` (the secure systemd runtime directory) instead of polluting `/tmp`.
 - **Core API Key Inheritance (`M3TAL_API_KEY`)**: When M3TAL Core supervises a plugin process, it injects Core API environment variables such as `M3TAL_API_KEY`, `M3TAL_API_TOKEN`, `M3TAL_CORE_VERSION`, `M3TAL_PLUGIN_DIR`, and `M3TAL_PROCESS_NAME` into the subprocess environment. Plugins can use those variables to call Core APIs without embedding secrets in their manifests.
@@ -24,10 +24,9 @@ For full profiles, capabilities, and detailed documentation on every plugin, con
 |---|---|---|---|---|---|
 | [`m3tal-docker`](./m3tal-docker/) | **Containers** | `m3tal-docker` | `m3tal-plugin-docker-monitor` | 🟢 Available | Docker fleet monitor, log inspector, lifecycle controls, image pruning. |
 | [`m3tal-mesh`](./m3tal-mesh/) | **Mesh Fleet** | `m3tal-mesh` | `m3tal-plugin-mesh` | 🟢 Available | Personal Cloud & Local Network Fleet Federation, peer discovery, and multi-node hardware telemetry reader. |
-| [`m3tal-mesh-node`](./m3tal-mesh-node/) | **Mesh Node** | `m3tal-mesh-node` | `m3tal-plugin-mesh-node` | 🟢 Available | Headless M3TAL telemetry broadcaster and node metrics daemon for personal cloud clustering. |
-| [`m3tal-compose`](./m3tal-compose/) | **Compose Editor** | `m3tal-compose` | `m3tal-plugin-compose` | � Available | Visual & YAML Compose editor, live syntax validator, stack deployer (`up`/`down`/`restart`). |
-| [`m3tal-stacks`](./m3tal-stacks/) | **Compose Template DB** | `m3tal-stacks` | `m3tal-plugin-stacks` *(planned)* | ⚪ Planned | Curated database of verified Docker Compose templates, argument presets, 1-click apps. |
-| [`m3tal-ai`](./m3tal-ai/) | **Local AI Assistant** | `m3tal-ai` *(prototype)* | `m3tal-plugin-ai` *(planned)* | 🟡 Developing | In-progress assistant/RAG prototype; not yet a complete installable Core plugin. |
+| [`m3tal-docker`](./m3tal-docker/) | **Compose Editor** | `m3tal-docker` | `m3tal-plugin-docker-monitor` | � Available | Visual & YAML Compose editor, live syntax validator, stack deployer (`up`/`down`/`restart`). |
+| [`m3tal-docker`](./m3tal-docker/) | **Compose Template DB** | `m3tal-docker` | `m3tal-plugin-docker-monitor` *(planned)* | ⚪ Planned | Curated database of verified Docker Compose templates, argument presets, 1-click apps. |
+| [`m3tal-assistant`](./m3tal-assistant/) | **Local AI Assistant** | `m3tal-assistant` *(prototype)* | `m3tal-plugin-assistant` *(planned)* | 🟡 Developing | In-progress assistant/RAG prototype; not yet a complete installable Core plugin. |
 | [`m3tal-smart`](./m3tal-smart/) | **Smart Disk Telemetry** | `m3tal-smart` | `m3tal-plugin-smart` | 🟡 Planned | Drive health telemetry, NVMe wear life, S.M.A.R.T. self-tests, temperature history. |
 | [`m3tal-traefik`](./m3tal-traefik/) | **Traefik Gateway** | `m3tal-traefik` | `m3tal-plugin-traefik` | 🟡 Planned | Traefik v3 reverse proxy, automated Let's Encrypt SSL/TLS, dynamic routing. |
 | [`m3tal-vpn`](./m3tal-vpn/) | **VPN Tunnel** | `m3tal-vpn` | `m3tal-plugin-vpn` | 🟡 Planned | WireGuard/OpenVPN tunnel connectivity with container egress routing and leak protection. |
@@ -40,7 +39,7 @@ For full profiles, capabilities, and detailed documentation on every plugin, con
 
 ```text
 m3tal-plugins/
-├── m3tal-<plugin-name>/         # E.g. m3tal-docker, m3tal-stacks, m3tal-ai
+├── m3tal-<plugin-name>/         # E.g. m3tal-docker, m3tal-docker, m3tal-assistant
 │   ├── .agents/
 │   │   └── agents/
 │   │       └── plugin-maintainer/
@@ -132,10 +131,9 @@ Generates `m3tal-plugin-docker-monitor_<version>_amd64.deb`.
 
 Release automation is a single workflow, `.github/workflows/release-plugins.yml`, driven by **release units** declared in [`release-units.json`](./release-units.json). A unit is the set of plugin directories that must be versioned, built, and published together:
 
-- `docker` → `m3tal-docker` (`m3tal-plugin-docker-monitor`)
-- `compose` → `m3tal-compose`
+- `docker` → `m3tal-docker` (`m3tal-plugin-docker-monitor`, includes Compose & Stacks)
 - `samba-nfs` → `m3tal-samba-nfs`
-- `mesh` → `m3tal-mesh` + `m3tal-mesh-node` + the `m3tal-plugin-mesh-cluster` metapackage (version-locked: the metapackage refuses to build when the node version trails the mesh version)
+- `mesh` → `m3tal-mesh` + the `m3tal-plugin-mesh-cluster` metapackage (`m3tal-mesh-node` is deprecated and merged into `m3tal-mesh`)
 
 A plugin that ships a `plugin.yaml` must belong to a unit; adding one is a `release-units.json` edit, not a new workflow. On a push to `main`, a detection job maps the touched plugin directories to units and each touched unit runs as one matrix entry, one at a time.
 

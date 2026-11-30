@@ -640,7 +640,7 @@ func handleAction(req *RPCRequest) {
 				savedPasswordOnly = savedPeer.PasswordOnly
 			}
 		}
-		testedNode, _, err := connectAndNegotiateNode(ip, explicitTok, explicitPass, cfg, expectedFP, savedPasswordOnly)
+		testedNode, _, err := connectAndNegotiateNodeOpts(ip, explicitTok, explicitPass, cfg, expectedFP, savedPasswordOnly, password != "")
 		if err != nil {
 			sendError(req.ID, -32002, "Connection test failed", err.Error())
 			return

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Disk Telemetry - M3TAL</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card-bg: #161b22;
+      --border: #30363d;
+      --text: #c9d1d9;
+      --text-muted: #8b949e;
+      --emerald: #10b981;
+      --emerald-bg: rgba(16, 185, 129, 0.1);
+      --cyan: #06b6d4;
+      --rose: #f43f5e;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 24px; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .title-group h1 { font-size: 1.4rem; font-weight: 700; color: #fff; }
+    .subtitle { font-size: 0.85rem; color: var(--text-muted); margin-top: 4px; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .metric-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 18px; }
+    .metric-label { font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+    .metric-value { font-size: 1.6rem; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px; }
+    .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem; }
+    th { background: #11151c; padding: 12px 16px; color: var(--text-muted); border-bottom: 1px solid var(--border); font-size: 0.8rem; text-transform: uppercase; }
+    td { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; display: inline-block; }
+    .badge-ok { background: var(--emerald-bg); color: var(--emerald); border: 1px solid rgba(16, 185, 129, 0.3); }
+    .btn { background: #21262d; border: 1px solid var(--border); color: #fff; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
+    .btn:hover { background: #30363d; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title-group">
+      <h1>💾 Drives & S.M.A.R.T. Health <span class="badge" style="background: rgba(245,158,11,0.12); color: var(--amber); border: 1px solid rgba(245,158,11,0.35); margin-left: 8px;">DEMO PREVIEW</span></h1>
+      <div class="subtitle">Sample preview — live drive telemetry and self-tests are not connected in this view</div>
+    </div>
+    <div>
+      <button class="btn" disabled style="opacity: 0.5; cursor: not-allowed;" title="Live SMART telemetry not connected">🔄 Refresh SMART</button>
+    </div>
+  </div>
+
+  <div class="metrics-grid">
+    <div class="metric-card">
+      <div class="metric-label">Monitored Drives (Sample)</div>
+      <div class="metric-value"><span>3</span></div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Drive Health Status (Sample)</div>
+      <div class="metric-value" style="color: var(--emerald);"><span>100% HEALTHY</span></div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Max Drive Temp (Sample)</div>
+      <div class="metric-value" style="color: var(--cyan);"><span>34°C</span></div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Avg NVMe Wear Life (Sample)</div>
+      <div class="metric-value"><span>98%</span></div>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <table>
+      <thead>
+        <tr>
+          <th>Device (Sample)</th>
+          <th>Model / Serial</th>
+          <th>Capacity</th>
+          <th>Temp</th>
+          <th>Wear Life</th>
+          <th>SMART Status</th>
+          <th>Self-Test</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong style="color: #fff;">/dev/nvme0n1</strong></td>
+          <td>Samsung SSD 990 PRO 2TB (Sample)<br><span style="font-size: 0.75rem; color: var(--text-muted);">DEMO-NVME-01</span></td>
+          <td>2.0 TB NVMe</td>
+          <td><span style="color: var(--cyan); font-weight: 600;">34°C</span></td>
+          <td><span style="color: var(--emerald); font-weight: 600;">99% (1% Used)</span></td>
+          <td><span class="badge badge-ok">✓ SAMPLE</span></td>
+          <td><button class="btn" disabled style="padding: 3px 8px; font-size: 0.75rem; opacity: 0.5; cursor: not-allowed;" title="Self-test execution not connected">Unavailable</button></td>
+        </tr>
+        <tr>
+          <td><strong style="color: #fff;">/dev/sda</strong></td>
+          <td>WDC WD140EDFZ-11A0VA0 (Sample)<br><span style="font-size: 0.75rem; color: var(--text-muted);">DEMO-SATA-01</span></td>
+          <td>14.0 TB SATA</td>
+          <td><span style="color: var(--cyan); font-weight: 600;">31°C</span></td>
+          <td><span style="color: var(--emerald); font-weight: 600;">97% (POH: 12,450h)</span></td>
+          <td><span class="badge badge-ok">✓ SAMPLE</span></td>
+          <td><button class="btn" disabled style="padding: 3px 8px; font-size: 0.75rem; opacity: 0.5; cursor: not-allowed;" title="Self-test execution not connected">Unavailable</button></td>
+        </tr>
+        <tr>
+          <td><strong style="color: #fff;">/dev/sdb</strong></td>
+          <td>WDC WD140EDFZ-11A0VA0 (Sample)<br><span style="font-size: 0.75rem; color: var(--text-muted);">DEMO-SATA-02</span></td>
+          <td>14.0 TB SATA</td>
+          <td><span style="color: var(--cyan); font-weight: 600;">32°C</span></td>
+          <td><span style="color: var(--emerald); font-weight: 600;">97% (POH: 12,410h)</span></td>
+          <td><span class="badge badge-ok">✓ SAMPLE</span></td>
+          <td><button class="btn" disabled style="padding: 3px 8px; font-size: 0.75rem; opacity: 0.5; cursor: not-allowed;" title="Self-test execution not connected">Unavailable</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>

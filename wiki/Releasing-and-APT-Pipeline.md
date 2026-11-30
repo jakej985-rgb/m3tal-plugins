@@ -7,9 +7,13 @@ This runbook describes how plugins in `m3tal-plugins` are versioned, built, pack
 Release automation runs via `.github/workflows/release-plugins.yml`, driven by **release units** declared in `release-units.json`. A unit is the set of plugin directories that must be versioned, built, and published together:
 
 - `docker` → `m3tal-docker`
-- `compose` → `m3tal-compose`
-- `mesh` → `m3tal-mesh`, `m3tal-mesh-node` (`"cluster": true` also builds `m3tal-plugin-mesh-cluster`)
+- `mesh` → `m3tal-mesh` (`"cluster": true` also builds `m3tal-plugin-mesh-cluster`)
+- `smart` → `m3tal-smart`
 - `samba-nfs` → `m3tal-samba-nfs`
+- `bench` → `m3tal-bench`
+- `traefik` → `m3tal-traefik`
+- `vpn` → `m3tal-vpn`
+- `assistant` → `m3tal-assistant`
 
 > A plugin is only `available` once its Debian package is indexed in `m3tal-apt-key`.
 

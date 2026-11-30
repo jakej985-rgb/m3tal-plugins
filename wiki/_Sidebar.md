@@ -11,20 +11,17 @@
 
 ### Available Plugins
 
-- [Containers (`m3tal-docker`)](Plugin-Docker)
-- [Compose Editor (`m3tal-compose`)](Plugin-Compose)
+- [Containers & Compose (`m3tal-docker`)](Plugin-Docker)
+- [Smart Disk Telemetry (`m3tal-smart`)](Plugin-Smart)
+- [File Shares (`m3tal-samba-nfs`)](Plugin-Samba-NFS)
 - [Mesh Fleet (`m3tal-mesh`)](Plugin-Mesh)
-- [Mesh Node (`m3tal-mesh-node`)](Plugin-Mesh-Node)
+- [System Benchmarks (`m3tal-bench`)](Plugin-Bench)
 
 ### Developing Plugins
 
-- [File Shares (`m3tal-samba-nfs`)](Plugin-Samba-NFS)
-- [Local AI Assistant (`m3tal-ai`)](Plugin-AI)
+- [Local AI Assistant (`m3tal-assistant`)](Plugin-Assistant)
 
 ### Planned Plugins
 
-- [Compose Template DB (`m3tal-stacks`)](Plugin-Stacks)
-- [Smart Disk Telemetry (`m3tal-smart`)](Plugin-Smart)
 - [Traefik Gateway (`m3tal-traefik`)](Plugin-Traefik)
 - [VPN Tunnel (`m3tal-vpn`)](Plugin-VPN)
-- [System Benchmarks (`m3tal-bench`)](Plugin-Bench)

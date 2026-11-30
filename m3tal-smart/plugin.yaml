@@ -1,0 +1,66 @@
+apiVersion: m3tal.io/v1alpha1
+kind: Plugin
+metadata:
+  name: smart-disk
+  version: "0.2.0"
+  title: Smart Disk Telemetry
+  description: Drive health telemetry, NVMe wear life, S.M.A.R.T. self-tests, and
+    temperature history
+  author: jakej985-rgb
+  license: MIT
+  icon: IconDatabase
+  package_name: m3tal-plugin-smart
+spec:
+  command: ./bin/m3tal-smart
+  args: []
+  process_name: m3tal-smart
+  poll_interval: 5s
+  capabilities:
+  - collector
+  - actions
+  - settings
+  - ui_widget
+  - ui_view
+  settings:
+  - id: smart_config
+    title: SMART Polling Configuration
+    description: Configuration options for Smart Disk Telemetry
+    category: general
+    fields:
+    - key: scan_interval
+      label: SMART Scan Cadence
+      type: text
+      default: 60s
+      description: Frequency for polling drive health, wear levels, and NVMe temperatures
+    - key: enable_selftest
+      label: Enable Scheduled Short Self-Tests
+      type: boolean
+      default: false
+      description: Permit automated background short SMART drive diagnostics
+  rpc:
+    protocol: jsonrpc-2.0
+    transport: stdio
+  requirements:
+    binaries:
+    - smartctl
+    - nvme
+    root: false
+  widgets:
+  - id: smart-disk-health
+    title: Drive Health
+    size:
+    - 2
+    - 1
+    type: card
+  ui:
+    entry: ui/dist/index.html
+    route: /storage
+    category: storage
+    category_title: Storage
+    tab_id: smart_disks
+    title: Drives
+    sidebar: true
+    order: 40
+    roles:
+    - admin
+    - viewer

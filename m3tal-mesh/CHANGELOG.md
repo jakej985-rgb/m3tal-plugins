@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.8.0] - 2026-11-29
+
+### 🚀 Changes & Improvements
+- **feat: consolidate plugins and standardize manifests/agents** (`e3f31c6`)
+
+---
+
 ## [0.7.1] - 2026-11-23
 
 ### 🚀 Changes & Improvements
@@ -29,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🚀 Changes & Improvements
 - **feat(mesh): unified mesh aggregator and telemetry broadcaster into single standalone plugin**
+  - **Deprecation notice**: `m3tal-mesh-node` (`m3tal-plugin-mesh-node`) is deprecated and removed as a standalone package; use `m3tal-mesh` with `broadcaster_only_mode: true` for headless broadcaster nodes.
   - Integrated bidirectional auto-pairing via `POST /api/v1/pair`: pairing Machine A to Machine B automatically registers Machine A in Machine B's fleet catalog.
   - Native integration with M3TAL Core API Key Manager (`/var/lib/m3tal/state.db`, `/etc/m3tal/api_keys.json`, `~/.config/m3tal/api_keys.json`, `M3TAL_API_KEY`): validates inbound requests against local keys and queries remote keys for outbound connections.
   - Fixed headless systemd path resolution (`$HOME` undefined) via cascading fallback hierarchy across user and system directories.

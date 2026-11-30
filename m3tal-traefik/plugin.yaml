@@ -1,0 +1,39 @@
+apiVersion: m3tal.io/v1alpha1
+kind: Plugin
+metadata:
+  name: traefik-gateway
+  version: "0.2.0"
+  title: Traefik Gateway
+  description: Traefik reverse proxy, automated TLS certificates, and dynamic routing
+    manager
+  author: jakej985-rgb
+  license: MIT
+  icon: IconRoute
+  package_name: m3tal-plugin-traefik
+spec:
+  command: ./bin/m3tal-traefik
+  args: []
+  process_name: m3tal-traefik
+  poll_interval: 5s
+  capabilities:
+  - collector
+  - actions
+  - settings
+  settings:
+  - id: traefik_config
+    title: Traefik Integration Settings
+    description: Configuration options for Traefik Gateway
+    category: general
+    fields:
+    - key: traefik_api_url
+      label: Traefik API Endpoint
+      type: text
+      default: http://127.0.0.1:8080
+      description: URL for querying Traefik routing rules and SSL certificate status
+  rpc:
+    protocol: jsonrpc-2.0
+    transport: stdio
+  requirements:
+    binaries:
+    - traefik
+    root: false

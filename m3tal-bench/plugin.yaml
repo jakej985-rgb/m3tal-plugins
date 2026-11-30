@@ -1,0 +1,58 @@
+apiVersion: m3tal.io/v1alpha1
+kind: Plugin
+metadata:
+  name: system-bench
+  version: "0.2.0"
+  title: System Benchmarks
+  description: One-click hardware performance benchmarking for multi-threaded CPU,
+    GPU compute, and disk I/O throughput
+  author: jakej985-rgb
+  license: MIT
+  icon: IconGauge
+  package_name: m3tal-plugin-bench
+spec:
+  command: ./bin/m3tal-bench
+  args: []
+  process_name: m3tal-bench
+  poll_interval: 5s
+  capabilities:
+  - collector
+  - actions
+  - settings
+  - ui_view
+  settings:
+  - id: bench_config
+    title: Benchmark Configuration
+    description: Configuration options for System Benchmarks
+    category: general
+    fields:
+    - key: cpu_threads
+      label: Benchmark CPU Threads
+      type: number
+      default: 8
+      description: Number of concurrent threads to dispatch during CPU benchmark runs
+    - key: disk_target
+      label: Disk Benchmark Path
+      type: text
+      default: /tmp
+      description: Target mount directory for I/O throughput stress testing
+  rpc:
+    protocol: jsonrpc-2.0
+    transport: stdio
+  requirements:
+    binaries:
+    - sysbench
+    - fio
+    root: false
+  ui:
+    entry: ui/dist/index.html
+    route: /diagnostics
+    category: diagnostics
+    category_title: Diagnostics
+    tab_id: system_bench
+    title: Benchmarks
+    sidebar: true
+    order: 60
+    roles:
+    - admin
+    - viewer

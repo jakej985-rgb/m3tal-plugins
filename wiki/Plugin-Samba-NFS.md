@@ -1,11 +1,11 @@
 # File Shares (`m3tal-samba-nfs`)
 
-- **Status**: `developing`
+- **Status**: `available`
 - **Directory**: `m3tal-samba-nfs/`
 - **Process Name**: `m3tal-samba-nfs`
-- **Debian Package**: `m3tal-plugin-samba-nfs` *(planned package — not yet published to APT)*
+- **Debian Package**: `m3tal-plugin-samba-nfs`
 - **Release Unit**: `samba-nfs`
-- **UI Route**: `/storage/shares` (`Shares` tab, `samba_nfs_shares`)
+- **UI Route**: `/storage` (`Shares` tab, `samba_nfs_shares`)
 - **Capabilities**: `collector`, `actions`, `ui_view`, `settings`
 
 ## Overview

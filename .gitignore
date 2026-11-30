@@ -18,3 +18,5 @@ node_modules/
 .claude/
 .m3tal-review/
 m3tal-samba-nfs/src/m3tal-samba-nfs
+__pycache__/
+*.pyc

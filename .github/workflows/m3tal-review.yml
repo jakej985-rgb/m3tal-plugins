@@ -1,0 +1,111 @@
+name: m3tal-review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  review:
+    name: m3tal-review PR Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: |
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'issue_comment' &&
+       github.event.issue.pull_request &&
+       github.event.sender.type == 'User' &&
+       contains(github.event.comment.body, '@m3tal-review'))
+    concurrency:
+      group: m3tal-review-${{ github.event.issue.number || github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Checkout m3tal-review
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jakej985-rgb/-m3tal-review-
+          path: _m3tal-review
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26'
+          cache: false
+
+      - name: Build m3tal-review & language binaries
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          cmds=(
+            m3tal-review
+            m3tal-review-cpp
+            m3tal-review-dart
+            m3tal-review-go
+            m3tal-review-jvm
+            m3tal-review-python
+            m3tal-review-repo
+            m3tal-review-rust
+            m3tal-review-shell
+            m3tal-review-ts
+          )
+          (
+            cd _m3tal-review
+            for cmd in "${cmds[@]}"; do
+              CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/bin/${cmd}" "./cmd/${cmd}"
+            done
+          )
+          echo "$RUNNER_TEMP/bin" >> "${GITHUB_PATH}"
+          rm -rf _m3tal-review
+
+      - name: Check App credentials
+        id: app_auth
+        env:
+          APP_ID: ${{ secrets.M3TAL_REVIEW_APP_ID }}
+          APP_KEY: ${{ secrets.M3TAL_REVIEW_APP_PRIVATE_KEY }}
+        run: |
+          if [ -n "${APP_ID}" ] && [ -n "${APP_KEY}" ]; then
+            echo "enabled=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "enabled=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Mint m3tal-review App token
+        id: app_token
+        if: steps.app_auth.outputs.enabled == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.M3TAL_REVIEW_APP_ID }}
+          private-key: ${{ secrets.M3TAL_REVIEW_APP_PRIVATE_KEY }}
+
+      - name: Run Review or Bot Command
+        env:
+          GITHUB_TOKEN: ${{ steps.app_token.outputs.token || secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          BASE_REF: ${{ github.base_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "${EVENT_NAME}" = "issue_comment" ]; then
+            m3tal-review pr-review \
+              --pr="${PR_NUMBER}" \
+              --handle-comment="${COMMENT_BODY}" \
+              --post-gh
+          else
+            m3tal-review pr-review \
+              --base="origin/${BASE_REF}" \
+              --pr="${PR_NUMBER}" \
+              --post-gh
+          fi

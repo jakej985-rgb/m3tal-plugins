@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>System Benchmarks - M3TAL</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card-bg: #161b22;
+      --border: #30363d;
+      --text: #c9d1d9;
+      --text-muted: #8b949e;
+      --emerald: #10b981;
+      --emerald-bg: rgba(16, 185, 129, 0.1);
+      --cyan: #06b6d4;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 24px; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .title-group h1 { font-size: 1.4rem; font-weight: 700; color: #fff; }
+    .subtitle { font-size: 0.85rem; color: var(--text-muted); margin-top: 4px; }
+    .bench-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; margin-bottom: 24px; }
+    .bench-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; }
+    .btn { background: #21262d; border: 1px solid var(--border); color: #fff; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 0.88rem; font-weight: 600; }
+    .btn:hover { background: #30363d; }
+    .btn-run { background: var(--emerald-bg); border-color: rgba(16, 185, 129, 0.3); color: var(--emerald); }
+    .score { font-size: 1.8rem; font-weight: 800; color: #fff; margin: 12px 0 4px 0; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title-group">
+      <h1>⚡ System Hardware Benchmarks <span style="font-size: 0.75rem; padding: 3px 8px; border-radius: 999px; background: rgba(245,158,11,0.12); color: #f59e0b; border: 1px solid rgba(245,158,11,0.35); vertical-align: middle; margin-left: 8px;">DEMO PREVIEW</span></h1>
+      <div class="subtitle">Sample preview — live benchmark execution is not connected in this view</div>
+    </div>
+  </div>
+
+  <div class="bench-grid">
+    <div class="bench-card">
+      <div>
+        <h3 style="color: #fff; font-size: 1.1rem; margin-bottom: 6px;">CPU Multi-Core (Sample)</h3>
+        <p style="color: var(--text-muted); font-size: 0.85rem;">Integer & floating-point stress test across all logical cores.</p>
+        <div class="score">32,840 <span style="font-size: 0.9rem; color: var(--text-muted);">pts (demo)</span></div>
+      </div>
+      <button class="btn btn-run" disabled style="opacity: 0.5; cursor: not-allowed;" title="Live benchmark runner not connected">Unavailable (Demo)</button>
+    </div>
+
+    <div class="bench-card">
+      <div>
+        <h3 style="color: #fff; font-size: 1.1rem; margin-bottom: 6px;">Disk I/O Throughput (Sample)</h3>
+        <p style="color: var(--text-muted); font-size: 0.85rem;">Sequential & 4K random read/write bandwidth via fio.</p>
+        <div class="score">6,420 <span style="font-size: 0.9rem; color: var(--text-muted);">MB/s (demo)</span></div>
+      </div>
+      <button class="btn btn-run" disabled style="opacity: 0.5; cursor: not-allowed;" title="Live benchmark runner not connected">Unavailable (Demo)</button>
+    </div>
+
+    <div class="bench-card">
+      <div>
+        <h3 style="color: #fff; font-size: 1.1rem; margin-bottom: 6px;">GPU Compute Matrix (Sample)</h3>
+        <p style="color: var(--text-muted); font-size: 0.85rem;">Tensor compute & matrix multiplication operations.</p>
+        <div class="score">18.4 <span style="font-size: 0.9rem; color: var(--text-muted);">TFLOPS (demo)</span></div>
+      </div>
+      <button class="btn btn-run" disabled style="opacity: 0.5; cursor: not-allowed;" title="Live benchmark runner not connected">Unavailable (Demo)</button>
+    </div>
+  </div>
+</body>
+</html>

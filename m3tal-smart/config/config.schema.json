@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "m3tal-smartConfig",
+  "type": "object",
+  "properties": {
+    "scan_interval": {
+      "type": "string",
+      "default": "60s"
+    },
+    "enable_selftest": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "additionalProperties": false
+}

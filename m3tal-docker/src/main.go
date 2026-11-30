@@ -14,7 +14,7 @@ import (
 const (
 	CanonicalProcessName = "m3tal-docker"
 	PluginName           = "docker-monitor"
-	PluginVersion        = "0.5.1"
+	PluginVersion        = "0.9.0"
 )
 
 // RPCRequest represents standard JSON-RPC 2.0 request.
@@ -76,9 +76,17 @@ func main() {
 func handleRequest(req *RPCRequest) {
 	switch req.Method {
 	case "m3tal.init":
+		var initParams struct {
+			Config map[string]interface{} `json:"config"`
+		}
+		if len(req.Params) > 0 && json.Unmarshal(req.Params, &initParams) == nil && len(initParams.Config) > 0 {
+			_ = SetPluginSettings(initParams.Config)
+		}
+
 		sendResult(req.ID, map[string]interface{}{
-			"name":    PluginName,
-			"version": PluginVersion,
+			"name":         PluginName,
+			"version":      PluginVersion,
+			"process_name": CanonicalProcessName,
 			"capabilities": []string{
 				"collector",
 				"actions",
@@ -94,11 +102,41 @@ func handleRequest(req *RPCRequest) {
 					"type":  "card",
 				},
 			},
+			"tabs": []map[string]interface{}{
+				{
+					"id":             "docker_containers",
+					"title":          "Fleet",
+					"category":       "containers",
+					"category_title": "Containers",
+					"order":          20,
+					"shortcut":       "f",
+					"description":    "Docker container fleet monitor and lifecycle controls",
+				},
+				{
+					"id":             "compose_editor",
+					"title":          "Compose",
+					"category":       "containers",
+					"category_title": "Containers",
+					"order":          25,
+					"shortcut":       "c",
+					"description":    "Docker Compose visual editor, syntax validator, and stack lifecycle manager",
+				},
+				{
+					"id":             "stacks_templates",
+					"title":          "Templates",
+					"category":       "containers",
+					"category_title": "Containers",
+					"order":          30,
+					"shortcut":       "t",
+					"description":    "Curated database of verified Docker Compose templates and community stacks",
+				},
+			},
 			"settings": []map[string]interface{}{
 				{
 					"id":          "docker_config",
 					"title":       "Docker Host Engine",
-					"description": "Docker daemon socket path, polling cadence, and log viewing preferences",
+					"description": "Docker daemon socket path and monitoring preferences",
+					"category":    "containers",
 					"fields": []map[string]interface{}{
 						{
 							"key":         "docker_host",
@@ -121,78 +159,60 @@ func handleRequest(req *RPCRequest) {
 							"default":     true,
 							"description": "Include exited, created, and paused containers in fleet listings",
 						},
+					},
+				},
+				{
+					"id":          "compose_settings",
+					"title":       "Compose Projects",
+					"description": "Project discovery and new stack storage settings",
+					"category":    "containers",
+					"fields": []map[string]interface{}{
 						{
-							"key":         "poll_interval",
-							"label":       "Metrics Poll Interval",
+							"key":         "compose_dir",
+							"label":       "Search folder",
 							"type":        "text",
-							"default":     "2s",
-							"description": "Interval between background telemetry collections (e.g. 2s, 5s, 10s)",
+							"default":     "~/docker",
+							"description": "Recursively search for Compose projects in this folder.",
+						},
+						{
+							"key":         "new_stack_layout",
+							"label":       "New stack layout",
+							"type":        "select",
+							"default":     "per_stack_folder",
+							"options":     []string{"per_stack_folder", "flat"},
+							"description": "Choose how new stack files are arranged under the search folder.",
+						},
+						{
+							"key":         "backup_on_save",
+							"label":       "Back up before saving",
+							"type":        "boolean",
+							"default":     true,
+							"description": "Keep a .bak copy when replacing an existing Compose file.",
 						},
 					},
 				},
 			},
-			"tabs": []map[string]interface{}{
-				{
-					"id":             "docker_containers",
-					"title":          "Fleet",
-					"category":       "containers",
-					"category_title": "Containers",
-					"shortcut":       "d",
-					"description":    "Docker container telemetry, fleet management, and log viewer",
-					"order":          20,
-				},
-			},
 			"actions": []map[string]interface{}{
-				{
-					"id":          "start_container",
-					"label":       "Start Container",
-					"description": "Start a stopped Docker container",
-					"confirm":     false,
-				},
-				{
-					"id":          "stop_container",
-					"label":       "Stop Container",
-					"description": "Gracefully stop a running Docker container",
-					"confirm":     true,
-				},
-				{
-					"id":          "restart_container",
-					"label":       "Restart Container",
-					"description": "Restart a container",
-					"confirm":     false,
-				},
-				{
-					"id":          "prune_images",
-					"label":       "Prune Images",
-					"description": "Remove unused or dangling Docker images",
-					"confirm":     true,
-				},
-				{
-					"id":          "get_logs",
-					"label":       "Get Logs",
-					"description": "Fetch container logs",
-					"confirm":     false,
-				},
-				{
-					"id":          "inspect_container",
-					"label":       "Inspect Container",
-					"description": "Inspect detailed container configuration, mounts, networks, and environment",
-					"confirm":     false,
-				},
+				{"id": "start_container", "label": "Start Container", "description": "Start a stopped Docker container", "confirm": false},
+				{"id": "stop_container", "label": "Stop Container", "description": "Gracefully stop a running Docker container", "confirm": true},
+				{"id": "restart_container", "label": "Restart Container", "description": "Restart a container", "confirm": false},
+				{"id": "prune_images", "label": "Prune Images", "description": "Remove unused or dangling Docker images", "confirm": true},
+				{"id": "get_logs", "label": "Get Logs", "description": "Fetch container logs", "confirm": false},
+				{"id": "inspect_container", "label": "Inspect Container", "description": "Inspect detailed container configuration, mounts, networks, and environment", "confirm": false},
+				{"id": "compose_up", "label": "Deploy Stack", "description": "Deploy stack in detached mode (docker compose up -d)", "confirm": false},
+				{"id": "compose_down", "label": "Stop Stack", "description": "Stop and remove stack containers (docker compose down)", "confirm": true},
+				{"id": "compose_restart", "label": "Restart Stack", "description": "Restart stack services (docker compose restart)", "confirm": false},
+				{"id": "save_stack", "label": "Save Compose File", "description": "Save YAML content to the stack file", "confirm": false},
+				{"id": "validate_yaml", "label": "Validate YAML", "description": "Validate Compose file syntax", "confirm": false},
+				{"id": "list_templates", "label": "List Templates", "description": "List curated Compose templates", "confirm": false},
+				{"id": "launch_template", "label": "Launch Template", "description": "Create new stack from curated template", "confirm": false},
 			},
 		})
 
 	case "m3tal.collect":
-		containers, err := GetContainers()
-		if err != nil {
-			sendResult(req.ID, map[string]interface{}{
-				"status":  "degraded",
-				"message": err.Error(),
-				"metrics": []map[string]interface{}{},
-				"tables":  []map[string]interface{}{},
-			})
-			return
-		}
+		containers, _ := GetContainers()
+		stacks, _ := ListStacks()
+		templates := ListTemplates()
 
 		running := 0
 		stopped := 0
@@ -212,6 +232,21 @@ func handleRequest(req *RPCRequest) {
 				c.State,
 				c.CPU,
 				c.Memory,
+			})
+		}
+
+		runningStacks := 0
+		stackRows := make([][]string, 0, len(stacks))
+		for _, s := range stacks {
+			if s.Status == "running" {
+				runningStacks++
+			}
+			stackRows = append(stackRows, []string{
+				s.Name,
+				s.Path,
+				fmt.Sprintf("%d/%d", s.RunningCount, s.ServicesCount),
+				s.Status,
+				s.UpdatedAt,
 			})
 		}
 
@@ -239,6 +274,27 @@ func handleRequest(req *RPCRequest) {
 					"category": "docker",
 					"status":   "ok",
 				},
+				{
+					"name":     "stacks_total",
+					"value":    float64(len(stacks)),
+					"unit":     "stacks",
+					"category": "compose",
+					"status":   "ok",
+				},
+				{
+					"name":     "stacks_running",
+					"value":    float64(runningStacks),
+					"unit":     "stacks",
+					"category": "compose",
+					"status":   "ok",
+				},
+				{
+					"name":     "templates_available",
+					"value":    float64(len(templates)),
+					"unit":     "templates",
+					"category": "stacks",
+					"status":   "ok",
+				},
 			},
 			"tables": []map[string]interface{}{
 				{
@@ -247,73 +303,65 @@ func handleRequest(req *RPCRequest) {
 					"headers": []string{"ID", "Name", "Image", "Status", "Ports", "State", "CPU", "Memory"},
 					"rows":    rows,
 				},
+				{
+					"id":      "compose_stacks",
+					"title":   "📦 Compose Stacks",
+					"headers": []string{"Name", "Path", "Services Running", "Status", "Updated"},
+					"rows":    stackRows,
+				},
 			},
 		})
 
 	case "m3tal.action":
 		var params struct {
-			ActionID string                 `json:"action_id"`
-			Target   string                 `json:"target"`
-			Args     map[string]interface{} `json:"args"`
+			ActionID   string                 `json:"action_id"`
+			Target     string                 `json:"target"`
+			Stack      string                 `json:"stack"`
+			Path       string                 `json:"path"`
+			Content    string                 `json:"content"`
+			TemplateID string                 `json:"template_id"`
+			StackName  string                 `json:"stack_name"`
+			Args       map[string]interface{} `json:"args"`
 		}
 		_ = json.Unmarshal(req.Params, &params)
 
+		targetStack := params.Stack
+		if targetStack == "" {
+			targetStack = params.Path
+		}
+		if targetStack == "" {
+			targetStack = params.Target
+		}
+
 		switch params.ActionID {
+		// Docker Container Actions
 		case "start_container":
 			if err := StartContainer(params.Target); err != nil {
-				sendResult(req.ID, map[string]interface{}{
-					"success": false,
-					"message": "Failed to start container",
-					"error":   err.Error(),
-				})
+				sendResult(req.ID, map[string]interface{}{"success": false, "message": "Failed to start container", "error": err.Error()})
 			} else {
-				sendResult(req.ID, map[string]interface{}{
-					"success": true,
-					"message": fmt.Sprintf("Container %s started successfully", params.Target),
-				})
+				sendResult(req.ID, map[string]interface{}{"success": true, "message": fmt.Sprintf("Container %s started successfully", params.Target)})
 			}
 
 		case "stop_container":
 			if err := StopContainer(params.Target); err != nil {
-				sendResult(req.ID, map[string]interface{}{
-					"success": false,
-					"message": "Failed to stop container",
-					"error":   err.Error(),
-				})
+				sendResult(req.ID, map[string]interface{}{"success": false, "message": "Failed to stop container", "error": err.Error()})
 			} else {
-				sendResult(req.ID, map[string]interface{}{
-					"success": true,
-					"message": fmt.Sprintf("Container %s stopped successfully", params.Target),
-				})
+				sendResult(req.ID, map[string]interface{}{"success": true, "message": fmt.Sprintf("Container %s stopped successfully", params.Target)})
 			}
 
 		case "restart_container":
 			if err := RestartContainer(params.Target); err != nil {
-				sendResult(req.ID, map[string]interface{}{
-					"success": false,
-					"message": "Failed to restart container",
-					"error":   err.Error(),
-				})
+				sendResult(req.ID, map[string]interface{}{"success": false, "message": "Failed to restart container", "error": err.Error()})
 			} else {
-				sendResult(req.ID, map[string]interface{}{
-					"success": true,
-					"message": fmt.Sprintf("Container %s restarted successfully", params.Target),
-				})
+				sendResult(req.ID, map[string]interface{}{"success": true, "message": fmt.Sprintf("Container %s restarted successfully", params.Target)})
 			}
 
 		case "prune_images":
 			msg, err := PruneImages()
 			if err != nil {
-				sendResult(req.ID, map[string]interface{}{
-					"success": false,
-					"message": "Failed to prune images",
-					"error":   err.Error(),
-				})
+				sendResult(req.ID, map[string]interface{}{"success": false, "message": "Failed to prune images", "error": err.Error()})
 			} else {
-				sendResult(req.ID, map[string]interface{}{
-					"success": true,
-					"message": msg,
-				})
+				sendResult(req.ID, map[string]interface{}{"success": true, "message": msg})
 			}
 
 		case "get_logs":
@@ -325,41 +373,124 @@ func handleRequest(req *RPCRequest) {
 			}
 			logs, err := GetLogs(params.Target, tail)
 			if err != nil {
-				sendResult(req.ID, map[string]interface{}{
-					"success": false,
-					"message": "Failed to read logs",
-					"error":   err.Error(),
-				})
+				sendResult(req.ID, map[string]interface{}{"success": false, "message": "Failed to read logs", "error": err.Error()})
 			} else {
-				sendResult(req.ID, map[string]interface{}{
-					"success": true,
-					"message": "Logs retrieved",
-					"logs":    logs,
-				})
+				sendResult(req.ID, map[string]interface{}{"success": true, "message": "Logs retrieved", "logs": logs})
 			}
 
 		case "inspect_container":
 			info, err := InspectContainer(params.Target)
 			if err != nil {
+				sendResult(req.ID, map[string]interface{}{"success": false, "message": "Failed to inspect container", "error": err.Error()})
+			} else {
+				sendResult(req.ID, map[string]interface{}{"success": true, "message": "Container inspected", "data": info})
+			}
+
+		// Compose Actions
+		case "compose_up":
+			msg, err := ComposeUp(targetStack)
+			if err != nil {
+				sendResult(req.ID, map[string]interface{}{"success": false, "message": "Deploy failed", "error": err.Error()})
+			} else {
+				sendResult(req.ID, map[string]interface{}{"success": true, "message": msg})
+			}
+
+		case "compose_down":
+			msg, err := ComposeDown(targetStack)
+			if err != nil {
+				sendResult(req.ID, map[string]interface{}{"success": false, "message": "Stop failed", "error": err.Error()})
+			} else {
+				sendResult(req.ID, map[string]interface{}{"success": true, "message": msg})
+			}
+
+		case "compose_restart":
+			msg, err := ComposeRestart(targetStack)
+			if err != nil {
+				sendResult(req.ID, map[string]interface{}{"success": false, "message": "Restart failed", "error": err.Error()})
+			} else {
+				sendResult(req.ID, map[string]interface{}{"success": true, "message": msg})
+			}
+
+		case "save_stack":
+			savedPath, err := SaveStack(targetStack, params.Content)
+			if err != nil {
+				sendResult(req.ID, map[string]interface{}{"success": false, "message": "Save failed", "error": err.Error()})
+			} else {
+				sendResult(req.ID, map[string]interface{}{
+					"success": true,
+					"message": "Stack saved successfully",
+					"path":    savedPath,
+					"id":      stackIDForSave(targetStack, savedPath),
+				})
+			}
+
+		case "validate_yaml":
+			valid, msg, err := ValidateStackContent(targetStack, params.Content)
+			errs := []string{}
+			if err != nil {
+				errs = append(errs, err.Error())
+			} else if msg != "" {
+				errs = append(errs, msg)
+			}
+			sendResult(req.ID, map[string]interface{}{
+				"valid":  valid,
+				"errors": errs,
+			})
+
+		case "get_stack_logs":
+			logs, err := ComposeLogs(targetStack, 100)
+			if err != nil {
+				sendResult(req.ID, map[string]interface{}{"success": false, "message": "Failed to read stack logs", "error": err.Error()})
+			} else {
+				sendResult(req.ID, map[string]interface{}{"success": true, "logs": logs})
+			}
+
+		case "list_stacks", "discover_stacks":
+			stacks, err := ListStacks()
+			if err != nil {
+				sendResult(req.ID, map[string]interface{}{"success": false, "error": err.Error()})
+			} else {
+				sendResult(req.ID, map[string]interface{}{"success": true, "stacks": stacks})
+			}
+
+		// Stacks Template Actions
+		case "list_templates":
+			templates := ListTemplates()
+			sendResult(req.ID, map[string]interface{}{"success": true, "templates": templates})
+
+		case "get_template":
+			tmpl, err := GetTemplate(params.TemplateID)
+			if err != nil {
+				sendResult(req.ID, map[string]interface{}{"success": false, "error": err.Error()})
+			} else {
+				sendResult(req.ID, map[string]interface{}{"success": true, "template": tmpl})
+			}
+
+		case "launch_template":
+			path, err := LaunchTemplate(params.TemplateID, params.StackName)
+			if err != nil {
+				sendResult(req.ID, map[string]interface{}{"success": false, "error": err.Error()})
+			} else {
+				sendResult(req.ID, map[string]interface{}{"success": true, "message": "Template instantiated into stack", "path": path})
+			}
+
+		case "set_settings":
+			settings := params.Args
+			if nested, ok := params.Args["config"].(map[string]interface{}); ok {
+				settings = nested
+			}
+			if err := SetPluginSettings(settings); err != nil {
 				sendResult(req.ID, map[string]interface{}{
 					"success": false,
-					"message": "Failed to inspect container",
+					"message": "Failed to update settings",
 					"error":   err.Error(),
 				})
 			} else {
 				sendResult(req.ID, map[string]interface{}{
 					"success": true,
-					"message": "Container inspected",
-					"data":    info,
+					"message": "Settings updated successfully",
 				})
 			}
-
-		case "set_settings":
-			// Received updated settings payload from Core Settings API
-			sendResult(req.ID, map[string]interface{}{
-				"success": true,
-				"message": "Docker monitor settings updated successfully",
-			})
 
 		default:
 			sendResult(req.ID, map[string]interface{}{

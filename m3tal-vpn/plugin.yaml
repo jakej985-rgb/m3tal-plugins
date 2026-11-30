@@ -1,0 +1,40 @@
+apiVersion: m3tal.io/v1alpha1
+kind: Plugin
+metadata:
+  name: gluetun-vpn
+  version: "0.2.0"
+  title: VPN Tunnel
+  description: WireGuard/OpenVPN tunnel connectivity with container egress routing
+    and leak protection
+  author: jakej985-rgb
+  license: MIT
+  icon: IconShield
+  package_name: m3tal-plugin-vpn
+spec:
+  command: ./bin/m3tal-vpn
+  args: []
+  process_name: m3tal-vpn
+  poll_interval: 5s
+  capabilities:
+  - collector
+  - actions
+  - settings
+  settings:
+  - id: vpn_config
+    title: VPN Tunnel Settings
+    description: Configuration options for VPN Tunnel
+    category: general
+    fields:
+    - key: control_port
+      label: Control Port
+      type: number
+      default: 8000
+      description: Port used for WireGuard/Gluetun status query and health checks
+  rpc:
+    protocol: jsonrpc-2.0
+    transport: stdio
+  requirements:
+    binaries:
+    - wg
+    - ip
+    root: false

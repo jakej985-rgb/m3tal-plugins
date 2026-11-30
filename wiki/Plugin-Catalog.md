@@ -14,17 +14,25 @@ This page summarizes all plugins in `m3tal-plugins`, their current status, Debia
 
 | Folder | Title | Process | Debian Package(s) | Status | Wiki Page |
 |---|---|---|---|---|---|
-| `m3tal-docker` | Containers | `m3tal-docker` | `m3tal-plugin-docker-monitor` | `available` | [[Plugin-Docker]] |
-| `m3tal-compose` | Compose Editor | `m3tal-compose` | `m3tal-plugin-compose` | `available` | [[Plugin-Compose]] |
+| `m3tal-docker` | Containers & Compose | `m3tal-docker` | `m3tal-plugin-docker-monitor` | `available` | [[Plugin-Docker]] |
+| `m3tal-smart` | Smart Disk Telemetry | `m3tal-smart` | `m3tal-plugin-smart` | `available` | [[Plugin-Smart]] |
+| `m3tal-samba-nfs` | File Shares | `m3tal-samba-nfs` | `m3tal-plugin-samba-nfs` | `available` | [[Plugin-Samba-NFS]] |
 | `m3tal-mesh` | Mesh Fleet | `m3tal-mesh` | `m3tal-plugin-mesh`, `m3tal-plugin-mesh-cluster` | `available` | [[Plugin-Mesh]] |
-| `m3tal-mesh-node` | Mesh Node | `m3tal-mesh-node` | `m3tal-plugin-mesh-node` | `available` | [[Plugin-Mesh-Node]] |
-| `m3tal-samba-nfs` | File Shares | `m3tal-samba-nfs` | `m3tal-plugin-samba-nfs` *(planned package)* | `developing` | [[Plugin-Samba-NFS]] |
-| `m3tal-ai` | Local AI Assistant | `m3tal-ai` *(prototype)* | none yet | `developing` | [[Plugin-AI]] |
-| `m3tal-stacks` | Compose Template DB | `m3tal-stacks` | `m3tal-plugin-stacks` *(planned)* | `planned` | [[Plugin-Stacks]] |
-| `m3tal-smart` | Smart Disk Telemetry | `m3tal-smart` | `m3tal-plugin-smart` *(planned)* | `planned` | [[Plugin-Smart]] |
-| `m3tal-traefik` | Traefik Gateway | `m3tal-traefik` | `m3tal-plugin-traefik` *(planned)* | `planned` | [[Plugin-Traefik]] |
-| `m3tal-vpn` | VPN Tunnel | `m3tal-vpn` | `m3tal-plugin-vpn` *(planned)* | `planned` | [[Plugin-VPN]] |
-| `m3tal-bench` | System Benchmarks | `m3tal-bench` | `m3tal-plugin-bench` *(planned)* | `planned` | [[Plugin-Bench]] |
+| `m3tal-traefik` | Traefik Gateway | `m3tal-traefik` | `m3tal-plugin-traefik` *(planned package)* | `planned` | [[Plugin-Traefik]] |
+| `m3tal-vpn` | VPN Tunnel | `m3tal-vpn` | `m3tal-plugin-vpn` *(planned package)* | `planned` | [[Plugin-VPN]] |
+| `m3tal-bench` | System Benchmarks | `m3tal-bench` | `m3tal-plugin-bench` | `available` | [[Plugin-Bench]] |
+| `m3tal-assistant` | Local AI Assistant | `m3tal-assistant` | `m3tal-plugin-assistant` *(unpublished)* | `developing` | [[Plugin-Assistant]] |
+
+## Consolidation Notes
+
+Four former plugins were merged into their workspace neighbours and no longer exist as separate directories or packages:
+
+| Former plugin | Merged into | Notes |
+|---|---|---|
+| `m3tal-compose` | `m3tal-docker` | Compose editor is the `Compose` tab (`compose_editor`) of `/containers`. |
+| `m3tal-stacks` | `m3tal-docker` | Curated templates are the `Templates` tab (`stacks_templates`) of `/containers`. |
+| `m3tal-mesh-node` | `m3tal-mesh` | Headless sender is `broadcaster_only_mode` since `m3tal-mesh` v0.6.0. |
+| `m3tal-ai` | `m3tal-assistant` | Local AI/RAG prototype, tracked as the `assistant` release unit. |
 
 ## Installation
 
