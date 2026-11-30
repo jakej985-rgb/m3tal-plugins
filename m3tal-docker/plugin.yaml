@@ -2,7 +2,7 @@ apiVersion: m3tal.io/v1alpha1
 kind: Plugin
 metadata:
   name: docker-monitor
-  version: "0.10.0"
+  version: "0.10.1"
   title: "Containers & Compose"
   description: "Unified Docker container fleet monitor, Compose visual editor, and curated stack templates"
   author: "jakej985-rgb"

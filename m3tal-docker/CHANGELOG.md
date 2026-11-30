@@ -16,6 +16,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.10.1] - 2026-11-30
+
+### 🚀 Changes & Improvements
+- **fix(pr-81): refuse symlinked stack directories before writing Compose files** (`fd839b0`)
+- **fix(pr-81): keep the init contract and protect editor edits on template launch** (`5a7f5a7`)
+- **fix(pr-81): make Compose/Templates usable, enforce settings and secure templates** (`74f9f86`)
+- **fix(docker-ui): prevent canceled template launch from deploying wrong stack and refresh clean activeStack** (`e29766f`)
+- **fix(pr-81): resolve all 15 review blockers across workflow, docker, smart/bench/assistant UI, samba-nfs, and schemas** (`5f316ef`)
+
+---
+
 ## [0.10.0] - 2026-11-29
 
 ### 🚀 Changes & Improvements
