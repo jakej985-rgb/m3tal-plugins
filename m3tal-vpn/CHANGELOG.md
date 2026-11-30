@@ -21,3 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.1] - 2026-11-30
+
+### 🚀 Changes & Improvements
+- **fix(pr-81): keep the init contract and protect editor edits on template launch** (`5a7f5a7`)
+- **fix(pr-81): make Compose/Templates usable, enforce settings and secure templates** (`74f9f86`)
+
+---
+
