@@ -116,6 +116,36 @@ func TestSaveStackRejectsSymlinkedStackDir(t *testing.T) {
 	}
 }
 
+// TestLaunchTemplateCreatesFirstStackUnderSymlinkedParent covers the compose
+// root itself not existing yet: resolving the root after creating the stack
+// directory must not reject the legitimate first stack.
+func TestLaunchTemplateCreatesFirstStackUnderSymlinkedParent(t *testing.T) {
+	SetComposeMockMode(false)
+	origDir := getBaseComposeDir()
+	target := t.TempDir()
+	link := filepath.Join(t.TempDir(), "docker")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	composeDir := filepath.Join(link, "compose")
+	if err := SetPluginSettings(map[string]interface{}{"compose_dir": composeDir}); err != nil {
+		t.Fatalf("SetPluginSettings failed: %v", err)
+	}
+	defer func() { _ = SetPluginSettings(map[string]interface{}{"compose_dir": origDir}) }()
+
+	got, err := LaunchTemplate("plex", "plex")
+	if err != nil {
+		t.Fatalf("first template launch under a symlinked parent failed: %v", err)
+	}
+	want := canonicalPath(filepath.Join(target, "compose", "plex", "compose.yaml"))
+	if canonicalPath(got) != want {
+		t.Fatalf("launch path mismatch: got %q, want %q", got, want)
+	}
+	if _, err := os.Stat(want); err != nil {
+		t.Fatalf("template stack was not created: %v", err)
+	}
+}
+
 func captureStdout(t *testing.T, run func()) string {
 	t.Helper()
 	reader, writer, err := os.Pipe()
