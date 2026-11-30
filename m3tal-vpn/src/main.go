@@ -62,6 +62,8 @@ func main() {
 }
 
 func runServer(reader io.Reader, writer io.Writer) {
+	initVPNSettings()
+
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for scanner.Scan() {
@@ -105,16 +107,32 @@ func handleInit(writer io.Writer, req *RPCRequest) {
 		"status":       "ok",
 		"capabilities": caps,
 	}
+	if values, err := settingsFromInitParams(req.Params); err != nil {
+		result["status"] = "degraded"
+		result["settings_error"] = err.Error()
+	} else if values != nil {
+		settings, applyErr := validateVPNSettings(currentVPNSettings(), values)
+		if applyErr != nil {
+			result["status"] = "degraded"
+			result["settings_error"] = applyErr.Error()
+		} else {
+			storeVPNSettings(settings)
+		}
+	}
+	result["settings"] = vpnSettingsPayload(currentVPNSettings())
 	sendResult(writer, req.ID, result)
 }
 
 func handleCollect(writer io.Writer, req *RPCRequest) {
+	settings := currentVPNSettings()
 	metrics := map[string]interface{}{
 		"status":    "ok",
 		"timestamp": time.Now().Unix(),
 		"healthy":   true,
 		"telemetry": map[string]interface{}{
-			"process": CanonicalProcessName,
+			"process":      CanonicalProcessName,
+			"control_port": settings.ControlPort,
+			"status_url":   fmt.Sprintf("http://127.0.0.1:%d/v1/publicip/ip", settings.ControlPort),
 		},
 	}
 	sendResult(writer, req.ID, metrics)
@@ -122,17 +140,48 @@ func handleCollect(writer io.Writer, req *RPCRequest) {
 
 func handleAction(writer io.Writer, req *RPCRequest) {
 	var params struct {
-		ActionID string `json:"action_id"`
+		ActionID string                 `json:"action_id"`
+		Args     map[string]interface{} `json:"args"`
+		Config   map[string]interface{} `json:"config"`
 	}
 	if len(req.Params) > 0 {
 		_ = json.Unmarshal(req.Params, &params)
 	}
 
-	result := map[string]interface{}{
-		"action": params.ActionID,
-		"status": "ok",
+	switch params.ActionID {
+	case "get_settings":
+		sendResult(writer, req.ID, map[string]interface{}{
+			"success":  true,
+			"settings": vpnSettingsPayload(currentVPNSettings()),
+		})
+	case "set_settings":
+		values := params.Args
+		if values == nil {
+			values = params.Config
+		}
+		if nested, ok := values["config"].(map[string]interface{}); ok {
+			values = nested
+		}
+		settings, err := validateVPNSettings(currentVPNSettings(), values)
+		if err != nil {
+			sendResult(writer, req.ID, map[string]interface{}{"success": false, "error": err.Error()})
+			return
+		}
+		if err := saveVPNSettings(settings); err != nil {
+			sendResult(writer, req.ID, map[string]interface{}{"success": false, "error": "failed to persist settings: " + err.Error()})
+			return
+		}
+		storeVPNSettings(settings)
+		sendResult(writer, req.ID, map[string]interface{}{
+			"success":  true,
+			"settings": vpnSettingsPayload(settings),
+		})
+	default:
+		sendResult(writer, req.ID, map[string]interface{}{
+			"success": false,
+			"error":   fmt.Sprintf("unsupported action: %s", params.ActionID),
+		})
 	}
-	sendResult(writer, req.ID, result)
 }
 
 func handleShutdown(writer io.Writer, req *RPCRequest) {

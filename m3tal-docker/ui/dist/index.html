@@ -1577,6 +1577,24 @@
       }
     }
 
+    // Core wraps plugin action results in an HTTP envelope ({"data": ...}), and
+    // the action payload can be nested one level deeper under data.payload.
+    // Unwrap that here so callers see the action result itself.
+    function unwrapPluginPayload(body) {
+      let payload = body;
+      if (!payload || typeof payload !== 'object') return payload;
+      if (payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data) && payload.success === undefined) {
+        payload = payload.data;
+      }
+      if (payload && payload.payload && typeof payload.payload === 'object' && !Array.isArray(payload.payload)) {
+        payload = payload.payload;
+      }
+      if (payload && payload.result && typeof payload.result === 'object' && !Array.isArray(payload.result)) {
+        payload = payload.result;
+      }
+      return payload;
+    }
+
     async function callPluginAction(actionId, params = {}) {
       const endpoints = [
         '/api/v2/plugins/docker-monitor/action',
@@ -1590,7 +1608,7 @@
             body: JSON.stringify({ action_id: actionId, ...params })
           });
           if (res.ok) {
-            return await res.json();
+            return unwrapPluginPayload(await res.json());
           }
         } catch (e) {}
       }
@@ -1710,6 +1728,15 @@
     async function deployCurrentStack() {
       const target = activeStack;
       if (!target) return;
+      // New drafts and unsaved editor changes are not on disk yet, and ComposeUp
+      // needs an existing Compose file, so persist those edits first.
+      if (composeEditorDirty || target.is_draft) {
+        const saved = await saveCurrentStackYAML({ quiet: true });
+        if (!saved) {
+          showToast(`Deploy cancelled: could not save '${target.name}'.`, "error");
+          return;
+        }
+      }
       const targetId = target.id || target.name;
       showToast(`Deploying stack '${target.name}'...`, "info");
       const res = await callPluginAction('compose_up', { stack: targetId, path: target.path });
@@ -1769,26 +1796,33 @@
       }
     }
 
-    async function saveCurrentStackYAML() {
+    async function saveCurrentStackYAML({ quiet = false } = {}) {
       const target = activeStack;
-      if (!target) return;
+      if (!target) return false;
       const targetId = target.id || target.name;
-      const content = document.getElementById('compose-yaml-editor').value;
+      const editor = document.getElementById('compose-yaml-editor');
+      const content = editor.value;
       const res = await callPluginAction('save_stack', { stack: targetId, path: target.path, content: content });
       const payload = res && res.result ? res.result : res;
       if (payload && payload.success) {
         target.yaml_content = content;
+        target.is_draft = false;
         if (payload.id) target.id = payload.id;
         if (payload.path) target.path = payload.path;
         if (activeStack === target) {
-          composeEditorDirty = false;
+          // Only clear the dirty flag while the editor still holds the text we
+          // saved; anything typed during the request is still unsaved.
+          if (editor.value === content) {
+            composeEditorDirty = false;
+          }
           document.getElementById('compose-editor-status').innerText = `File: ${target.path || target.name}`;
         }
         renderComposeStacksList();
-        showToast(`Saved Compose file for '${target.name}'.`, "success");
-      } else {
-        showToast("Save failed: " + (payload && payload.error ? payload.error : "Unknown error"), "error");
+        if (!quiet) showToast(`Saved Compose file for '${target.name}'.`, "success");
+        return true;
       }
+      showToast("Save failed: " + (payload && payload.error ? payload.error : "Unknown error"), "error");
+      return false;
     }
 
     async function validateCurrentStackYAML() {
@@ -1817,8 +1851,15 @@
       const name = prompt("Enter new stack name (e.g. redis-cache, web-proxy):");
       if (!name) return;
       const cleanName = name.trim().toLowerCase().replace(/\s+/g, '-');
+      const existing = composeStacks.find(s => s.name === cleanName);
+      if (existing) {
+        selectComposeStack(existing);
+        showToast(`Stack '${cleanName}' already exists; opened it instead.`, "info");
+        return;
+      }
       const newStack = {
         name: cleanName,
+        is_draft: true,
         path: `~/docker/${cleanName}/compose.yaml`,
         services: ["app"],
         services_count: 1,
@@ -1829,7 +1870,7 @@
       };
       composeStacks.unshift(newStack);
       selectComposeStack(newStack);
-      showToast(`Created stack '${cleanName}'. Edit YAML and click Deploy!`, "info");
+      showToast(`Created stack '${cleanName}'. Edit YAML, then click Deploy to save and start it.`, "info");
     }
 
     async function loadTemplates() {
@@ -1888,8 +1929,16 @@
       const tmpl = availableTemplates.find(t => t.id === templateId);
       if (!tmpl) return false;
       const cleanName = tmpl.id;
+      const existing = composeStacks.find(s => s.name === cleanName);
+      if (existing) {
+        switchMainTab('compose');
+        selectComposeStack(existing);
+        showToast(`Stack '${cleanName}' already exists; opened it instead of creating a draft.`, "info");
+        return true;
+      }
       const stack = {
         name: cleanName,
+        is_draft: true,
         path: `~/docker/${cleanName}/compose.yaml`,
         services: [cleanName],
         services_count: 1,
@@ -1912,8 +1961,17 @@
       const res = await callPluginAction('launch_template', { template_id: templateId, stack_name: tmpl.id });
       if (res && (res.success || (res.result && res.result.success))) {
         showToast(`Template '${tmpl.title}' launched successfully!`, "success");
-        if (!openTemplateInCompose(templateId)) return;
-        deployCurrentStack();
+        // Reload so the newly created stack is selected as a saved stack instead
+        // of as an unsaved draft that would need to be written again.
+        await loadComposeStacks();
+        const created = composeStacks.find(s => (res.path && s.path === res.path) || s.name === tmpl.id);
+        if (!created) {
+          showToast(`Created '${tmpl.title}', but it is not visible in the stack list yet.`, "info");
+          return;
+        }
+        switchMainTab('compose');
+        selectComposeStack(created);
+        await deployCurrentStack();
       } else {
         showToast("Launch failed: " + (res ? (res.error || (res.result && res.result.error)) : "Unknown error"), "error");
       }

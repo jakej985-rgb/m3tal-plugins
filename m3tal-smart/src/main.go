@@ -62,6 +62,8 @@ func main() {
 }
 
 func runServer(reader io.Reader, writer io.Writer) {
+	initSmartSettings()
+
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for scanner.Scan() {
@@ -105,16 +107,37 @@ func handleInit(writer io.Writer, req *RPCRequest) {
 		"status":       "ok",
 		"capabilities": caps,
 	}
+	if values, err := settingsFromInitParams(req.Params); err != nil {
+		result["status"] = "degraded"
+		result["settings_error"] = err.Error()
+	} else if values != nil {
+		settings, applyErr := validateSmartSettings(currentSmartSettings(), values)
+		if applyErr != nil {
+			result["status"] = "degraded"
+			result["settings_error"] = applyErr.Error()
+		} else {
+			storeSmartSettings(settings)
+		}
+	}
+	result["settings"] = smartSettingsPayload(currentSmartSettings())
 	sendResult(writer, req.ID, result)
 }
 
 func handleCollect(writer io.Writer, req *RPCRequest) {
+	settings := currentSmartSettings()
+	interval, err := time.ParseDuration(settings.ScanInterval)
+	if err != nil || interval <= 0 {
+		interval = time.Minute
+	}
 	metrics := map[string]interface{}{
 		"status":    "ok",
 		"timestamp": time.Now().Unix(),
 		"healthy":   true,
 		"telemetry": map[string]interface{}{
-			"process": CanonicalProcessName,
+			"process":               CanonicalProcessName,
+			"scan_interval":         settings.ScanInterval,
+			"scan_interval_seconds": interval.Seconds(),
+			"selftest_enabled":      settings.EnableSelftest,
 		},
 	}
 	sendResult(writer, req.ID, metrics)
@@ -122,17 +145,48 @@ func handleCollect(writer io.Writer, req *RPCRequest) {
 
 func handleAction(writer io.Writer, req *RPCRequest) {
 	var params struct {
-		ActionID string `json:"action_id"`
+		ActionID string                 `json:"action_id"`
+		Args     map[string]interface{} `json:"args"`
+		Config   map[string]interface{} `json:"config"`
 	}
 	if len(req.Params) > 0 {
 		_ = json.Unmarshal(req.Params, &params)
 	}
 
-	result := map[string]interface{}{
-		"action": params.ActionID,
-		"status": "ok",
+	switch params.ActionID {
+	case "get_settings":
+		sendResult(writer, req.ID, map[string]interface{}{
+			"success":  true,
+			"settings": smartSettingsPayload(currentSmartSettings()),
+		})
+	case "set_settings":
+		values := params.Args
+		if values == nil {
+			values = params.Config
+		}
+		if nested, ok := values["config"].(map[string]interface{}); ok {
+			values = nested
+		}
+		settings, err := validateSmartSettings(currentSmartSettings(), values)
+		if err != nil {
+			sendResult(writer, req.ID, map[string]interface{}{"success": false, "error": err.Error()})
+			return
+		}
+		if err := saveSmartSettings(settings); err != nil {
+			sendResult(writer, req.ID, map[string]interface{}{"success": false, "error": "failed to persist settings: " + err.Error()})
+			return
+		}
+		storeSmartSettings(settings)
+		sendResult(writer, req.ID, map[string]interface{}{
+			"success":  true,
+			"settings": smartSettingsPayload(settings),
+		})
+	default:
+		sendResult(writer, req.ID, map[string]interface{}{
+			"success": false,
+			"error":   fmt.Sprintf("unsupported action: %s", params.ActionID),
+		})
 	}
-	sendResult(writer, req.ID, result)
 }
 
 func handleShutdown(writer io.Writer, req *RPCRequest) {

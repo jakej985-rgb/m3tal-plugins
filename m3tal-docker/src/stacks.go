@@ -180,9 +180,11 @@ volumes:
 			Category:    "Networking & Proxy",
 			Description: "Leading cloud-native edge router and reverse proxy with auto Let's Encrypt TLS.",
 			Icon:        "globe",
-			Ports:       []string{"80:80", "443:443", "8080:8080"},
-			Volumes:     []string{"/var/run/docker.sock:/var/run/docker.sock:ro", "./traefik.yaml:/traefik.yaml"},
-			Variables:   []string{"CF_API_EMAIL=", "CF_DNS_API_TOKEN="},
+			// The dashboard/API is unauthenticated, so its port is published on the
+			// loopback interface only.
+			Ports:     []string{"80:80", "443:443", "127.0.0.1:8080:8080"},
+			Volumes:   []string{"/var/run/docker.sock:/var/run/docker.sock:ro", "./traefik.yaml:/traefik.yaml"},
+			Variables: []string{"CF_API_EMAIL=", "CF_DNS_API_TOKEN="},
 			YAMLContent: `services:
   traefik:
     image: traefik:v3.0
@@ -197,7 +199,9 @@ volumes:
     ports:
       - "80:80"
       - "443:443"
-      - "8080:8080"
+      # The dashboard/API has no authentication, so keep port 8080 on the host
+      # loopback interface instead of publishing it on every interface.
+      - "127.0.0.1:8080:8080"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
 `,

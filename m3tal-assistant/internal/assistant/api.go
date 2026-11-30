@@ -73,6 +73,12 @@ func (api *CoreAPI) request(ctx context.Context, method, path string) (json.RawM
 	return json.RawMessage(body), nil
 }
 
+// ValidateCoreAPIURL reports whether baseURL is an acceptable M3TAL Core API URL.
+func ValidateCoreAPIURL(baseURL string) error {
+	_, err := validateAPIURL(baseURL)
+	return err
+}
+
 func validateAPIURL(raw string) (*url.URL, error) {
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Hostname() == "" {
