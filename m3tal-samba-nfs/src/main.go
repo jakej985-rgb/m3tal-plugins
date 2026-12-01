@@ -296,7 +296,12 @@ func handleAction(req *RPCRequest) {
 		Args     map[string]interface{} `json:"args"`
 	}
 	if req.Params != nil {
-		_ = json.Unmarshal(req.Params, &params)
+		// Reject the whole request on a decode error: partially decoded values
+		// must never be dispatched as an action.
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			sendError(req.ID, -32602, "Invalid action parameters: "+err.Error())
+			return
+		}
 	}
 	// Flat args fallback: core may pass params without an "args" wrapper.
 	args := params.Args

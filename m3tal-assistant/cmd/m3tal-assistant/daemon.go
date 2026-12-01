@@ -142,7 +142,12 @@ func handleAction(writer io.Writer, req *RPCRequest) {
 		Config   map[string]interface{} `json:"config"`
 	}
 	if len(req.Params) > 0 {
-		_ = json.Unmarshal(req.Params, &params)
+		// Reject the whole request on a decode error: partially decoded values
+		// must never be applied as a settings change.
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			sendError(writer, req.ID, -32602, "Invalid action parameters: "+err.Error())
+			return
+		}
 	}
 
 	switch params.ActionID {

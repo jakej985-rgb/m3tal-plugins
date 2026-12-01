@@ -116,6 +116,28 @@ func TestSaveStackRejectsSymlinkedStackDir(t *testing.T) {
 	}
 }
 
+// TestDockerActionRejectsUndecodableParams covers a request whose typed params
+// cannot be decoded: it must fail with -32602 instead of dispatching a partially
+// decoded action.
+func TestDockerActionRejectsUndecodableParams(t *testing.T) {
+	output := captureStdout(t, func() {
+		handleRequest(&RPCRequest{
+			JSONRPC: "2.0",
+			ID:      1,
+			Method:  "m3tal.action",
+			Params:  json.RawMessage(`{"action_id":"start_container","target":123}`),
+		})
+	})
+
+	var response RPCResponse
+	if err := json.Unmarshal([]byte(strings.TrimSpace(output)), &response); err != nil {
+		t.Fatalf("invalid action response %q: %v", output, err)
+	}
+	if response.Error == nil || response.Error.Code != -32602 {
+		t.Fatalf("undecodable action parameters did not return -32602: %s", output)
+	}
+}
+
 func captureStdout(t *testing.T, run func()) string {
 	t.Helper()
 	reader, writer, err := os.Pipe()

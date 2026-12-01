@@ -50,6 +50,91 @@ func resultError(t *testing.T, result rpcResult) string {
 	return message
 }
 
+// writeBenchSettings persists a raw settings file, creating its directory.
+func writeBenchSettings(t *testing.T, home, payload string) {
+	t.Helper()
+	t.Setenv("HOME", home)
+	path := benchSettingsPath()
+	if path == "" {
+		t.Fatal("settings path is empty")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("create settings directory: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(payload), 0o600); err != nil {
+		t.Fatalf("write settings file: %v", err)
+	}
+}
+
+func TestEnvironmentOverridesSavedSettings(t *testing.T) {
+	t.Setenv("M3TAL_BENCH_DISK_TARGET", "")
+	writeBenchSettings(t, t.TempDir(), `{"cpu_threads":4,"disk_target":"/var/tmp"}`)
+	t.Setenv("M3TAL_BENCH_CPU_THREADS", "3")
+
+	settings := loadBenchSettings()
+	if settings.CPUThreads != 3 {
+		t.Fatalf("environment override lost after load: %#v", settings)
+	}
+	if settings.DiskTarget != "/var/tmp" {
+		t.Fatalf("saved setting dropped by environment override: %#v", settings)
+	}
+}
+
+func TestInvalidSavedSettingsFallBackToDefaults(t *testing.T) {
+	for name, payload := range map[string]string{
+		"undecodable": `{"cpu_threads":`,
+		"invalid":     `{"cpu_threads":0,"disk_target":"relative"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("M3TAL_BENCH_CPU_THREADS", "")
+			t.Setenv("M3TAL_BENCH_DISK_TARGET", "")
+			writeBenchSettings(t, t.TempDir(), payload)
+
+			settings := loadBenchSettings()
+			if settings.CPUThreads != 8 || settings.DiskTarget != "/tmp" {
+				t.Fatalf("invalid saved settings became active: %#v", settings)
+			}
+		})
+	}
+}
+
+func TestUndecodableActionParametersAreRejected(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("M3TAL_BENCH_CPU_THREADS", "")
+	t.Setenv("M3TAL_BENCH_DISK_TARGET", "")
+
+	var writer bytes.Buffer
+	runServer(strings.NewReader(strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"m3tal.action","params":{"action_id":"set_settings","args":"nope"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
+	}, "\n")+"\n"), &writer)
+
+	lines := strings.Split(strings.TrimSpace(writer.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected two responses, got %q", writer.String())
+	}
+	var rejected struct {
+		Error *struct {
+			Code int `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(lines[0]), &rejected); err != nil {
+		t.Fatalf("invalid RPC response %q: %v", lines[0], err)
+	}
+	if rejected.Error == nil || rejected.Error.Code != -32602 {
+		t.Fatalf("undecodable action parameters were not rejected: %s", lines[0])
+	}
+	var response struct {
+		Result rpcResult `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &response); err != nil {
+		t.Fatalf("invalid RPC response %q: %v", lines[1], err)
+	}
+	if settings := resultSettings(t, response.Result); settings["cpu_threads"] != float64(8) {
+		t.Fatalf("rejected request changed settings: %#v", settings)
+	}
+}
+
 func TestSettingsRoundTripAppliesAndPersists(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

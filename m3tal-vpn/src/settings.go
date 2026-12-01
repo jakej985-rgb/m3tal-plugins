@@ -18,7 +18,13 @@ type vpnSettings struct {
 }
 
 func defaultVPNSettings() vpnSettings {
-	settings := vpnSettings{ControlPort: 8000}
+	return vpnSettings{ControlPort: 8000}
+}
+
+// applyVPNEnvironment applies the documented environment overrides. They are
+// applied after the persisted file loads, so an operator can always override
+// saved settings.
+func applyVPNEnvironment(settings vpnSettings) vpnSettings {
 	if value := strings.TrimSpace(os.Getenv("M3TAL_VPN_CONTROL_PORT")); value != "" {
 		if port, err := strconv.Atoi(value); err == nil && port > 0 && port <= 65535 {
 			settings.ControlPort = port
@@ -40,13 +46,24 @@ var (
 	vpnConfig     vpnSettings
 )
 
-// loadVPNSettings reads the persisted settings, falling back to defaults.
+// loadVPNSettings reads the persisted settings. A file that cannot be decoded or
+// that fails validation is ignored, so a hand-edited bad value cannot become
+// active settings; environment overrides are applied last.
 func loadVPNSettings() vpnSettings {
 	settings := defaultVPNSettings()
 	if path := vpnSettingsPath(); path != "" {
 		if data, err := os.ReadFile(path); err == nil {
-			_ = json.Unmarshal(data, &settings)
+			var persisted vpnSettings
+			if err := json.Unmarshal(data, &persisted); err == nil {
+				if err := validateCompleteVPNSettings(persisted); err == nil {
+					settings = persisted
+				}
+			}
 		}
+	}
+	overridden := applyVPNEnvironment(settings)
+	if err := validateCompleteVPNSettings(overridden); err == nil {
+		settings = overridden
 	}
 	return settings
 }
@@ -98,6 +115,15 @@ func validateVPNSettings(current vpnSettings, values map[string]interface{}) (vp
 		settings.ControlPort = port
 	}
 	return settings, nil
+}
+
+// validateCompleteVPNSettings checks a whole settings value, including one loaded
+// from disk.
+func validateCompleteVPNSettings(settings vpnSettings) error {
+	_, err := validateVPNSettings(settings, map[string]interface{}{
+		"control_port": settings.ControlPort,
+	})
+	return err
 }
 
 func saveVPNSettings(settings vpnSettings) error {

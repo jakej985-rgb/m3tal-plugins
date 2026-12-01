@@ -37,6 +37,16 @@ func runActionForTest(t *testing.T, id int, params string) RPCResponse {
 	return response
 }
 
+// TestActionRejectsUndecodableParameters covers a request whose typed params
+// cannot be decoded: it must fail with -32602 instead of dispatching a partially
+// decoded action.
+func TestActionRejectsUndecodableParameters(t *testing.T) {
+	response := runActionForTest(t, 1, `{"action_id":"get_settings","node_id":123}`)
+	if response.Error == nil || response.Error.Code != -32602 {
+		t.Fatalf("undecodable action parameters did not return -32602: %#v", response)
+	}
+}
+
 func TestPairThenForgetActionsPersistFleet(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	remoteNodes = []MeshNode{}
