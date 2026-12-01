@@ -883,6 +883,16 @@ func TestCollectIncludesDiscoverySnapshot(t *testing.T) {
 			t.Fatalf("discovery snapshot is missing %q: %#v", key, snapshot)
 		}
 	}
+	observations, ok := telemetry["observations"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("collect telemetry has no normalized observations: %#v", telemetry)
+	}
+	if observations["model_version"] != ModelVersion || observations["identity_contract"] != IdentityContractVersion {
+		t.Fatalf("observations contract versions = %#v", observations)
+	}
+	if _, ok := observations["health"].(map[string]interface{}); !ok {
+		t.Fatalf("observations have no health snapshot: %#v", observations)
+	}
 	// Real sysfs prints PCI identity as 0x-prefixed hex; no live function may
 	// come back malformed, which is exactly what a bare-hex parser would do.
 	pciEntries, _ := snapshot["pci"].([]interface{})

@@ -22,7 +22,7 @@ requires the other at runtime.
 
 ---
 
-## 2. Task Status (HBA-01 through HBA-04)
+## 2. Task Status (HBA-01 through HBA-05)
 
 - **HBA-01** — declarative manifest (`plugin.yaml`, `m3tal.io/v1alpha1`) with identity,
   capabilities, settings, widget, and UI tab; JSON-RPC 2.0 newline-delimited stdio daemon
@@ -39,9 +39,14 @@ requires the other at runtime.
   link speed/width, observed link changes, raw AER correctable/fatal/nonfatal counters, per-pass
   deltas, and sticky/rising/reset/clean states (see
   [PCIe link and AER monitoring](#pcie-link-and-aer-monitoring-hba-04)).
+- **HBA-05** — versioned collection data model: normalized Controller, PCIe link, SAS port, SAS
+  PHY, storage device, protocol-specific drive health, event, finding and alert models; stable
+  device identities separated from transient Linux paths; independent health domains; and a
+  UI-independent payload mapped into `m3tal.collect` (see
+  [Collection data model](#collection-data-model-hba-05)).
 
-The collection data model (HBA-05), SAS topology and PHY counters (HBA-06), SAS/SCSI drive health,
-events, SQLite history, and the Ops Console views follow in epic #84.
+SAS topology and PHY counters (HBA-06), SAS/SCSI drive health, event collection, SQLite history,
+and the Ops Console views follow in epic #84.
 
 ---
 
@@ -65,10 +70,12 @@ it), `permission_denied`, `malformed`, `unsupported`, `truncated`, and `error`. 
 is never reported as `0` or as an empty string; the collector renders it as
 `unavailable (<state>)`.
 
-**Identity.** A device is identified by its WWID when the kernel exposes one and by its SCSI
-address (`host:channel:target:lun`) otherwise. The kernel name (`/dev/sdb`) is recorded for
-operators but is never an identity, because it moves across boots and hotplug events. PCI and SCSI
-relationships come from sysfs links and host ids, never from device names.
+**Identity.** The discovery snapshot records a display identity from a device's WWID, falling back
+to its SCSI address (`host:channel:target:lun`). The normalized observation model uses the WWID,
+then the serial, as stable identity; kernel names, SCSI addresses and sysfs paths are transient
+there (see [Collection data model](#collection-data-model-hba-05)). A kernel name (`/dev/sdb`) is
+recorded for operators but is never an identity, because it moves across boots and hotplug events.
+PCI and SCSI relationships come from sysfs links and host ids, never from device names.
 
 ### Controller identification (HBA-03)
 
@@ -170,6 +177,60 @@ came back, and `unavailable` when nothing usable was read. An absent subsystem (
 `scsi_host` class on a host without a controller) is `missing`, which is normal and does not
 degrade the pass.
 
+### Collection data model (HBA-05)
+
+`m3tal.collect` carries a normalized payload at `telemetry.observations`, versioned
+`hba-monitor.observations/v1`. It is built from the discovery snapshot, never from a table, header
+or row, so the model is not coupled to any UI structure. The payload also names the Core-owned
+device identity contract it is keyed by (`m3tal.device-identity/v1`); this plugin emits observations
+in that shape and does not redefine it. Plugin identity and version are not duplicated in the
+payload: the release version lives in `plugin.yaml`, and `m3tal.init` remains the handshake's own
+runtime report. The observation contract therefore cannot carry a stale copy. No REST or WebSocket
+API is added — the existing JSON-RPC `m3tal.collect` response is the only transport.
+
+The models are `Controller`, `PCIeLinkState`, `SASPort`, `SASPhy`, `StorageDevice`, `DriveHealth`
+(with separate `sas_scsi`, `ata_smart` and `nvme` sections), `ControllerEvent`,
+`DiagnosticFinding`, `Alert`, `HealthSnapshot` and `ObservationSummary`. SAS port/PHY, event,
+finding and alert records are defined now and stay empty until their collection tasks land, so the
+contract does not change shape later.
+
+**Measurements.** Every value carries `source`, `observed_at`, `availability` and, when applicable,
+`unit` and `error`. Availability distinguishes `ok`, `unknown`, `unavailable`, `unsupported`,
+`permission_denied`, `malformed`, `truncated` and `error`. A valid zero is a numeric `value: 0` with
+`availability: ok`; unavailable evidence omits `value` entirely and is never rendered as zero.
+Textual evidence uses `text` with the same provenance.
+
+**Stable identity.** `identity.stable_id` is a controller SAS address or a device WWID, with a
+device serial as the fallback. Kernel names (`/dev/sdb`), SCSI addresses, PCI addresses and sysfs
+paths live only in `identity.transient`; they are operator evidence and never identity. When no
+stable evidence exists, `stable_id` is empty, `status` is `unresolved` and `correlatable` is false.
+A duplicate SAS address, WWID or serial is reported as `ambiguous` and left non-correlatable rather
+than merged. `key` is an in-payload reference only: it equals the stable ID when resolved and is
+explicitly plugin-local (`hba:controller:local:...`, `hba:device:local:...`) otherwise.
+
+**Correlation.** `CorrelateObservations` groups observations from any plugins by the shared stable
+ID alone. Matching vendor/model/serial become one `resolved` result; conflicting attributes become
+separate `conflicted` results naming the disagreement; unresolved and ambiguous observations stay
+separate. Neither plugin imports or calls the other, so `m3tal-hba-monitor` and `m3tal-smart` can
+correlate a drive without a runtime dependency.
+
+**Health domains.** `HealthSnapshot` reports collector, controller, PCIe, SAS PHY, device, SAS/SCSI,
+ATA SMART and NVMe health separately and deliberately has no aggregate status. A limited PCIe link
+does not become a drive fault, and a missing ATA SMART reading does not change controller health.
+In this phase only the collector and PCIe domains have real health evidence. PCIe availability is
+`ok` only when every sampled link has usable state; any unknown link makes the domain availability
+`unknown`, while a down link still makes the status `degraded`. Controller and device health stay
+`unknown` (with their record counts in the summary) until those probes are collected; presence,
+identity and registry support are not turned into a health verdict. SAS/SCSI health is
+`unknown` until its collector lands, and ATA SMART/NVMe are `unsupported` here because `m3tal-smart`
+owns those probes. The existing `healthy` flag and `hba_pcie_*` metrics keep their HBA-02/HBA-04
+meaning.
+
+Model changes are additive and versioned: fields are not repurposed, and a breaking change bumps
+`ModelVersion` or `IdentityContractVersion`. Tests pin both versions and cover JSON round trips,
+valid zero versus unavailable, path changes, ambiguous and conflicting identities, and the
+collection response contract.
+
 ---
 
 ## 4. IPC Methods
@@ -177,7 +238,7 @@ degrade the pass.
 | Method | Description |
 |---|---|
 | `m3tal.init` | Handshake reporting identity, version, and capabilities; applies Core's startup configuration. |
-| `m3tal.collect` | Runs one discovery pass; returns `status`, `metrics`, `tables` (controllers, PCIe links and attached devices), `telemetry`, and a message. |
+| `m3tal.collect` | Runs discovery; returns status, metrics, UI tables, telemetry with observations, and a message. |
 | `m3tal.action` | Dispatches `get_settings` and `set_settings`. |
 | `m3tal.shutdown` | Stops the sampler, releases resources, and ends the stdio loop. |
 

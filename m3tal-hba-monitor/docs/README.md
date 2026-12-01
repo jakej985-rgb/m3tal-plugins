@@ -14,13 +14,13 @@ PHYs, expanders, and attached drives.
 
 ## Status
 
-HBA-01 scaffold, the HBA-02 discovery engine, HBA-03 controller identification and HBA-04 PCIe
-link/AER monitoring. The daemon implements identity, lifecycle, configuration, a bounded read-only
-sysfs discovery pass (PCI functions, SCSI/SAS hosts, host PHYs and SCSI-attached block devices), an
-LSI/Broadcom adapter registry (SAS2008, SAS2308, SAS3008 plus LSI-branded board models; unknown
-controllers reported as unsupported), per-adapter PCIe capability/negotiation and AER evidence,
-and a collector that reports all of it. SAS PHY counters, SMART passthrough, event correlation and
-history storage arrive in later tasks of epic #84.
+HBA-01 scaffold, the HBA-02 discovery engine, HBA-03 controller identification, HBA-04 PCIe
+link/AER monitoring and HBA-05 collection data model. The daemon implements identity, lifecycle,
+configuration, a bounded read-only sysfs discovery pass (PCI functions, SCSI/SAS hosts, host PHYs
+and SCSI-attached block devices), an LSI/Broadcom adapter registry (SAS2008, SAS2308, SAS3008 plus
+LSI-branded board models; unknown controllers reported as unsupported), per-adapter PCIe
+capability/negotiation and AER evidence, and a collector that reports all of it. SAS PHY counters,
+SMART passthrough, event correlation and history storage arrive in later tasks of epic #84.
 
 ## Discovery
 
@@ -31,8 +31,8 @@ Sources, states, identity rules and bounds are documented in the
   the others.
 - `ok`, `missing`, `permission_denied`, `malformed`, `unsupported`, `truncated` and `error` are
   distinct states, and unavailable values are never rendered as zero.
-- Devices are identified by WWID, falling back to the SCSI address; `/dev/sdX` names are
-  informational only.
+- The discovery snapshot uses a WWID display identity with a SCSI-address fallback. The normalized
+  observation model uses WWID, then serial, and keeps kernel/SCSI/PCI paths transient.
 - Controllers are identified from PCI vendor/device/subsystem IDs. Subsystem IDs only refine a
   device match, never replace it; unknown LSI controllers are reported as unsupported instead of
   being dropped, and non-LSI controllers are left in the PCI snapshot untouched.
@@ -47,6 +47,28 @@ Sources, states, identity rules and bounds are documented in the
 **Permissions.** The plugin runs unprivileged. Most discovery attributes are world-readable; when a
 distribution restricts them, the affected source reports `permission_denied` and the rest of the
 pass still succeeds.
+
+## Data model
+
+The versioned collection payload is documented in the
+[plugin README](../README.md#collection-data-model-hba-05). In short:
+
+- `telemetry.observations` carries `hba-monitor.observations/v1` and names the Core-owned
+  `m3tal.device-identity/v1` contract it is keyed by. The manifest owns the release version and
+  `m3tal.init` keeps its own handshake report; the payload does not embed a copy that can go stale.
+- Controller, PCIe link, SAS port, SAS PHY, storage device, protocol-specific drive health, event,
+  finding, alert and health-snapshot models are normalized; the payload is built from discovery,
+  never from UI tables.
+- Measurements carry source, timestamp and availability. A valid zero is `value: 0` with
+  `availability: ok`; unavailable evidence is never zero.
+- Stable IDs are SAS addresses, WWIDs or serials. Kernel names, SCSI/PCI addresses and sysfs paths
+  are transient references only, and ambiguous or conflicting identities stay separate.
+- Health domains are independent and have no aggregate status: collector, controller, PCIe, SAS
+  PHY, device, SAS/SCSI, ATA SMART and NVMe. Controller and device health stay `unknown` until their
+  probes exist, PCIe availability is unknown if any sampled link lacks usable state, and SAS/SCSI is
+  also unknown in this phase. ATA SMART and NVMe telemetry remain owned by `m3tal-smart`.
+- No REST or WebSocket API is added; the existing JSON-RPC `m3tal.collect` response is the only
+  transport.
 
 ## Packaging
 
