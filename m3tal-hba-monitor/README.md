@@ -22,7 +22,7 @@ requires the other at runtime.
 
 ---
 
-## 2. Task Status (HBA-01, HBA-02)
+## 2. Task Status (HBA-01, HBA-02, HBA-03)
 
 - **HBA-01** — declarative manifest (`plugin.yaml`, `m3tal.io/v1alpha1`) with identity,
   capabilities, settings, widget, and UI tab; JSON-RPC 2.0 newline-delimited stdio daemon
@@ -30,23 +30,30 @@ requires the other at runtime.
   build, test, and IPC smoke-test targets in `Makefile`.
 - **HBA-02** — Linux hardware discovery engine: PCI functions, SCSI/SAS hosts and the block devices
   behind them, with their relationships, per-value availability states, and a bounded read-only
-  pass (see [Discovery](#3-discovery-hba-02)).
+  pass (see [Discovery](#3-discovery-hba-02-hba-03)).
+- **HBA-03** — LSI/Broadcom controller identification: an adapter registry that maps PCI identity
+  onto SAS2008/SAS2308/SAS3008 families and board models, capturing driver, firmware, SAS address
+  and host PHY count. Unknown LSI controllers stay visible as unsupported (see
+  [Controller identification](#controller-identification-hba-03)).
 
-Controller family identification (HBA-03), PCIe link/AER monitoring (HBA-04), the collection data
-model (HBA-05), SAS topology and PHY counters (HBA-06), SAS/SCSI drive health, events, SQLite
-history, and the Ops Console views follow in epic #84.
+PCIe link/AER monitoring (HBA-04), the collection data model (HBA-05), SAS topology and PHY
+counters (HBA-06), SAS/SCSI drive health, events, SQLite history, and the Ops Console views follow
+in epic #84.
 
 ---
 
-## 3. Discovery (HBA-02)
+## 3. Discovery (HBA-02, HBA-03)
 
-`m3tal.collect` runs one bounded, read-only pass over sysfs. Three sources are read in order, and
+`m3tal.collect` runs one bounded, read-only pass over sysfs. Four sources are read in order, and
 each reports its own state:
 
 - **`pci`** — `/sys/bus/pci/devices`: every PCI function with vendor, device and subsystem IDs,
   class, revision, and bound driver.
 - **`scsi_host`** — `/sys/class/scsi_host`: every SCSI/SAS host with its driver (`proc_name`),
-  controller id (`unique_id`), and linked PCI address.
+  controller id (`unique_id`), chip and board names, SAS address, firmware version, and linked PCI
+  address.
+- **`sas_phy`** — `/sys/class/sas_phy`: the host PHYs behind each controller, counted per host.
+  Per-PHY counters and topology are HBA-06; expander PHYs are not host PHYs and are excluded.
 - **`block`** — `/sys/class/block`: every block device reached through a SCSI host, with its WWID,
   vendor, model, revision, serial, and major:minor.
 
@@ -59,6 +66,34 @@ is never reported as `0` or as an empty string; the collector renders it as
 address (`host:channel:target:lun`) otherwise. The kernel name (`/dev/sdb`) is recorded for
 operators but is never an identity, because it moves across boots and hotplug events. PCI and SCSI
 relationships come from sysfs links and host ids, never from device names.
+
+### Controller identification (HBA-03)
+
+Every LSI/Broadcom PCI storage function becomes an adapter entry. Family and model come from PCI
+identity by specificity: an exact vendor/device/subsystem match first, then the device-level family
+entry. Subsystem IDs are never trusted on their own, because one LSI subsystem ships on more than
+one board (`1000:3020` is both the 9211-8i and the 9207-8i).
+
+| Vendor:Device | Subsystem | Family | Model |
+|---|---|---|---|
+| `1000:0072` | `1000:3020` | SAS2008 | 9211-8i |
+| `1000:0086` | `1000:3020` | SAS2308 | 9207-8i |
+| `1000:0087` | — | SAS2308 | unknown |
+| `1000:0097` | `1000:30e0` | SAS3008 | 9300-8i |
+
+A controller whose device ID is not in the registry is still reported, with `family: unknown` and
+`supported: false`; it is never dropped. Other vendors are not claimed as adapters at all — they
+stay in the PCI snapshot. Driver, firmware and product/board strings are independent evidence: an
+unbound controller still identifies, and a missing firmware version does not blank the driver.
+`version_product` and `board_name` are firmware-programmed and OEM-editable, so they only
+corroborate — PCI identity always wins, and a disagreement is recorded as a diagnostic. Firmware
+placeholders (`00.00.00.00`) are reported as unavailable rather than version zero, and SAS
+addresses are validated as `0x` plus 16 hex digits. A PHY count is only reported when the SAS
+class enumerates it; a denied or absent `sas_phy` class is `unavailable (missing)` or
+`unavailable (permission_denied)`, never `0`.
+
+An unidentified controller does not degrade the pass: it is a `supported: false` row, not a source
+failure.
 
 **Bounds.** One pass is capped at 2 s and 2048 records per source, and every attribute read stops
 at 4 KiB. A source that fails (permissions, absent class, malformed data) is recorded and the rest
@@ -76,7 +111,7 @@ degrade the pass.
 | Method | Description |
 |---|---|
 | `m3tal.init` | Handshake reporting identity, version, and capabilities; applies Core's startup configuration. |
-| `m3tal.collect` | Runs one discovery pass; returns `status`, `metrics`, `tables`, `telemetry`, and a message. |
+| `m3tal.collect` | Runs one discovery pass; returns `status`, `metrics`, `tables` (adapters and attached devices), `telemetry`, and a message. |
 | `m3tal.action` | Dispatches `get_settings` and `set_settings`. |
 | `m3tal.shutdown` | Stops the sampler, releases resources, and ends the stdio loop. |
 

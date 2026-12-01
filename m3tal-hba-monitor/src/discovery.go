@@ -14,6 +14,7 @@ import (
 const (
 	pciDevicesDir   = "bus/pci/devices"
 	scsiHostsDir    = "class/scsi_host"
+	sasPhysDir      = "class/sas_phy"
 	blockDevicesDir = "class/block"
 
 	maxDiagnostics = 256
@@ -59,12 +60,19 @@ type PCIDevice struct {
 	Driver          Field  `json:"driver"`
 }
 
-// SCSIHost is one SCSI/SAS host adapter and the PCI device it sits on.
+// SCSIHost is one SCSI/SAS host adapter and the PCI device it sits on. The
+// product, board, SAS address and firmware attributes are driver-reported
+// evidence; PHYs is the number of host PHYs the SAS transport class exposes.
 type SCSIHost struct {
 	Name       string `json:"name"`
 	HostID     int    `json:"host_id"`
 	Driver     Field  `json:"driver"`
 	UniqueID   Field  `json:"unique_id"`
+	Product    Field  `json:"product"`
+	BoardName  Field  `json:"board_name"`
+	SASAddress Field  `json:"sas_address"`
+	Firmware   Field  `json:"firmware"`
+	PHYs       Field  `json:"phys"`
 	PCIAddress string `json:"pci_address,omitempty"`
 	PCIKnown   bool   `json:"pci_known"`
 }
@@ -97,6 +105,7 @@ type DiscoveryResult struct {
 	Sources     []SourceReport `json:"sources"`
 	PCI         []PCIDevice    `json:"pci"`
 	SCSIHosts   []SCSIHost     `json:"scsi_hosts"`
+	Adapters    []Adapter      `json:"adapters"`
 	Devices     []BlockDevice  `json:"block_devices"`
 	Diagnostics []string       `json:"diagnostics,omitempty"`
 }
@@ -115,11 +124,12 @@ type discoveryPass struct {
 	notes    []string
 	pciSeen  map[string]bool
 	hostPCI  map[string]string
+	phys     map[int]int
 }
 
-// discoverHardware runs one pass: PCI functions, SCSI hosts, then the block
-// devices behind those hosts. It never writes and never shells out, and it
-// returns whatever the individual sources managed to read.
+// discoverHardware runs one pass: PCI functions, SCSI hosts, their SAS PHYs, and
+// then the block devices behind those hosts. It never writes and never shells
+// out, and it returns whatever the individual sources managed to read.
 func discoverHardware(reader sysfsReader, now time.Time, platform string) DiscoveryResult {
 	started := time.Now()
 	if platform != "linux" {
@@ -130,6 +140,7 @@ func discoverHardware(reader sysfsReader, now time.Time, platform string) Discov
 			Sources:    unsupportedSources(),
 			PCI:        []PCIDevice{},
 			SCSIHosts:  []SCSIHost{},
+			Adapters:   []Adapter{},
 			Devices:    []BlockDevice{},
 			DurationMS: time.Since(started).Milliseconds(),
 		}
@@ -143,10 +154,14 @@ func discoverHardware(reader sysfsReader, now time.Time, platform string) Discov
 		devices:  []BlockDevice{},
 		pciSeen:  map[string]bool{},
 		hostPCI:  map[string]string{},
+		phys:     map[int]int{},
 	}
 	pass.sources = append(pass.sources, pass.scan("pci", pciDevicesDir, pass.visitPCI))
 	pass.sources = append(pass.sources, pass.scan("scsi_host", scsiHostsDir, pass.visitHost))
+	physReport := pass.scan("sas_phy", sasPhysDir, pass.visitPHY)
+	pass.sources = append(pass.sources, physReport)
 	pass.sources = append(pass.sources, pass.scan("block", blockDevicesDir, pass.visitBlock))
+	pass.attachPHYCounts(physReport)
 
 	sort.Slice(pass.hosts, func(i, j int) bool { return pass.hosts[i].HostID < pass.hosts[j].HostID })
 	sort.Slice(pass.devices, func(i, j int) bool { return pass.devices[i].Identity < pass.devices[j].Identity })
@@ -158,6 +173,7 @@ func discoverHardware(reader sysfsReader, now time.Time, platform string) Discov
 		Sources:     pass.sources,
 		PCI:         pass.pci,
 		SCSIHosts:   pass.hosts,
+		Adapters:    identifyAdapters(pass.pci, pass.hosts, pass.note),
 		Devices:     pass.devices,
 		Diagnostics: pass.notes,
 	}
@@ -242,10 +258,14 @@ func (p *discoveryPass) visitHost(name string) bool {
 	}
 	base := scsiHostsDir + "/" + name
 	host := SCSIHost{
-		Name:     name,
-		HostID:   hostID,
-		Driver:   readField(p.reader, base+"/proc_name", nil),
-		UniqueID: readField(p.reader, base+"/unique_id", nil),
+		Name:       name,
+		HostID:     hostID,
+		Driver:     readField(p.reader, base+"/proc_name", nil),
+		UniqueID:   readField(p.reader, base+"/unique_id", nil),
+		Product:    readField(p.reader, base+"/version_product", nil),
+		BoardName:  readField(p.reader, base+"/board_name", nil),
+		SASAddress: normalizeSASAddress(readField(p.reader, base+"/host_sas_address", nil)),
+		Firmware:   normalizeFirmware(readField(p.reader, base+"/version_fw", nil)),
 	}
 	if target, err := p.reader.Resolve(base + "/device"); err == nil {
 		if address := path.Base(target); p.pciSeen[address] {
@@ -256,6 +276,39 @@ func (p *discoveryPass) visitHost(name string) bool {
 	p.hosts = append(p.hosts, host)
 	p.hostPCI[name] = host.PCIAddress
 	return true
+}
+
+// visitPHY counts one host PHY. Expander PHYs are named phy-<host>:<target>:<phy>
+// and belong to the topology task, so they are skipped rather than counted.
+func (p *discoveryPass) visitPHY(name string) bool {
+	if hostID, ok := hostPHYOf(name); ok {
+		p.phys[hostID]++
+		return true
+	}
+	if !strings.HasPrefix(name, "phy-") {
+		p.note("sas_phy: skipping %q: not a PHY device", name)
+	}
+	return false
+}
+
+// attachPHYCounts records how many host PHYs each host reported. A host with no
+// counted PHY keeps the state of the sas_phy enumeration, so a permission
+// failure is never mistaken for a controller without PHYs.
+func (p *discoveryPass) attachPHYCounts(report SourceReport) {
+	fallback := report.State
+	if fallback == stateOK || fallback == stateTruncated {
+		fallback = stateMissing
+	}
+	if report.State == stateTruncated {
+		p.note("sas_phy: PHY counts may be incomplete")
+	}
+	for index := range p.hosts {
+		if count, ok := p.phys[p.hosts[index].HostID]; ok {
+			p.hosts[index].PHYs = Field{Value: strconv.Itoa(count), State: stateOK}
+			continue
+		}
+		p.hosts[index].PHYs = Field{State: fallback}
+	}
 }
 
 // visitBlock records one block device that is reached through a SCSI host. Host
@@ -343,6 +396,28 @@ func hostNameOf(scsiAddress string) (string, bool) {
 	return "host" + strconv.Itoa(id), true
 }
 
+// hostPHYOf parses the host number out of a host PHY name such as phy-0:3.
+// Names with a target component belong to expander PHYs and are not host PHYs.
+func hostPHYOf(name string) (int, bool) {
+	body, found := strings.CutPrefix(name, "phy-")
+	if !found {
+		return 0, false
+	}
+	parts := strings.Split(body, ":")
+	if len(parts) != 2 {
+		return 0, false
+	}
+	host, err := strconv.Atoi(parts[0])
+	if err != nil || host < 0 {
+		return 0, false
+	}
+	phy, err := strconv.Atoi(parts[1])
+	if err != nil || phy < 0 {
+		return 0, false
+	}
+	return host, true
+}
+
 // discoveryStatus grades a pass by its sources. A pass that read everything it
 // was allowed to is ok; one where some source failed is degraded; one where
 // nothing usable came back is unavailable. An absent subsystem is normal (a
@@ -382,6 +457,7 @@ func unsupportedSources() []SourceReport {
 	for _, source := range []struct{ name, dir string }{
 		{"pci", pciDevicesDir},
 		{"scsi_host", scsiHostsDir},
+		{"sas_phy", sasPhysDir},
 		{"block", blockDevicesDir},
 	} {
 		reports = append(reports, SourceReport{

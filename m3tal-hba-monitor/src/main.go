@@ -254,8 +254,14 @@ func sourceSummary(sources []SourceReport) string {
 
 // discoveryMessage summarizes one pass for the collector message.
 func discoveryMessage(found DiscoveryResult) string {
-	return fmt.Sprintf("Discovered %d SCSI host(s) and %d SCSI-attached block device(s). Sources: %s.",
-		len(found.SCSIHosts), len(found.Devices), sourceSummary(found.Sources))
+	identified := 0
+	for _, adapter := range found.Adapters {
+		if adapter.Supported {
+			identified++
+		}
+	}
+	return fmt.Sprintf("Discovered %d adapter(s) (%d identified), %d SCSI host(s) and %d SCSI-attached block device(s). Sources: %s.",
+		len(found.Adapters), identified, len(found.SCSIHosts), len(found.Devices), sourceSummary(found.Sources))
 }
 
 // hbaCollectMetrics builds the collector metrics, including how much the last
@@ -270,34 +276,62 @@ func hbaCollectMetrics(settings hbaSettings, sample *sampler, found DiscoveryRes
 		hbaMetric("hba_sample_interval_seconds", interval, "seconds"),
 		hbaMetric("hba_retention_days", float64(settings.RetentionDays), "days"),
 		hbaMetric("hba_last_sample_timestamp", lastSampleUnix, "unix"),
-		hbaMetric("hba_controllers_total", float64(len(found.SCSIHosts)), "count"),
+		hbaMetric("hba_controllers_total", float64(len(found.Adapters)), "count"),
+		hbaMetric("hba_scsi_hosts_total", float64(len(found.SCSIHosts)), "count"),
+		hbaMetric("hba_adapters_unknown_total", float64(hbaUnknownAdapters(found.Adapters)), "count"),
 		hbaMetric("hba_devices_total", float64(len(found.Devices)), "count"),
 		hbaMetric("hba_discovery_duration_ms", float64(found.DurationMS), "milliseconds"),
 		hbaMetric("hba_discovery_sources_failed", float64(hbaFailedSources(found.Sources)), "count"),
 	}
 }
 
-// hbaControllerRows renders discovered SCSI hosts as table rows.
-func hbaControllerRows(found DiscoveryResult) [][]string {
+// hbaAdapterRows renders identified adapters as table rows. An unidentified
+// family is still listed, with its status, so unsupported hardware stays
+// discoverable instead of disappearing from the collector.
+func hbaAdapterRows(found DiscoveryResult) [][]string {
 	drives := map[string]int{}
 	for _, device := range found.Devices {
 		drives[device.HostName]++
 	}
-	rows := make([][]string, 0, len(found.SCSIHosts))
-	for _, host := range found.SCSIHosts {
-		address := host.PCIAddress
-		if !host.PCIKnown {
-			address = "not on PCI"
+	rows := make([][]string, 0, len(found.Adapters))
+	for _, adapter := range found.Adapters {
+		driveCount := 0
+		for _, host := range adapter.Hosts {
+			driveCount += drives[host]
+		}
+		hosts := strings.Join(adapter.Hosts, ", ")
+		if hosts == "" {
+			hosts = "none"
+		}
+		status := "unknown family"
+		if adapter.Supported {
+			status = "supported"
 		}
 		rows = append(rows, []string{
-			host.Name,
-			address,
-			fieldText(host.Driver),
-			fieldText(host.UniqueID),
-			strconv.Itoa(drives[host.Name]),
+			adapter.PCIAddress,
+			adapter.Family,
+			adapter.Model,
+			status,
+			hosts,
+			fieldText(adapter.Driver),
+			fieldText(adapter.Firmware),
+			fieldText(adapter.SASAddress),
+			fieldText(adapter.PHYs),
+			strconv.Itoa(driveCount),
 		})
 	}
 	return rows
+}
+
+// hbaUnknownAdapters counts adapters the registry could not identify.
+func hbaUnknownAdapters(adapters []Adapter) int {
+	unknown := 0
+	for _, adapter := range adapters {
+		if !adapter.Supported {
+			unknown++
+		}
+	}
+	return unknown
 }
 
 // hbaDeviceRows renders discovered block devices as table rows. The kernel name
@@ -324,8 +358,8 @@ func hbaCollectTables(found DiscoveryResult) []map[string]interface{} {
 		{
 			"id":      "hba_controllers",
 			"title":   "HBA Controllers",
-			"headers": []string{"Host", "PCI Address", "Driver", "Controller ID", "Drives"},
-			"rows":    hbaControllerRows(found),
+			"headers": []string{"PCI Address", "Family", "Model", "Status", "Host(s)", "Driver", "Firmware", "SAS Address", "PHYs", "Drives"},
+			"rows":    hbaAdapterRows(found),
 		},
 		{
 			"id":      "hba_devices",
