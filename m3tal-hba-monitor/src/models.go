@@ -222,36 +222,73 @@ type PCIeLinkState struct {
 	AER           AERState `json:"aer"`
 }
 
-// SASPort is a normalized SAS port. Topology collection arrives in a later HBA
-// task; the model is defined now so the collection contract does not change
-// shape when it is populated.
+// SASPort is a normalized SAS port. A port is a logical set of one or more
+// PHYs; an expander port has Kind "expander" and references its physical
+// expander through its identity. SASAddress is the single attached endpoint
+// address when exactly one endpoint is exposed. EndpointAmbiguous means no
+// endpoint was chosen.
 type SASPort struct {
+	Key               string         `json:"key"`
+	Identity          DeviceIdentity `json:"identity"`
+	ControllerKey     string         `json:"controller_key"`
+	Kind              string         `json:"kind,omitempty"`
+	ParentPortKey     string         `json:"parent_port_key,omitempty"`
+	EndpointAmbiguous bool           `json:"endpoint_ambiguous,omitempty"`
+	SASAddress        Measurement    `json:"sas_address"`
+	NumPHYs           Measurement    `json:"num_phys"`
+	State             string         `json:"state"`
+	PHYKeys           []string       `json:"phy_keys"`
+	DeviceKeys        []string       `json:"device_keys"`
+	Changed           bool           `json:"changed,omitempty"`
+	PreviousState     string         `json:"previous_state,omitempty"`
+	ChangedAt         string         `json:"changed_at,omitempty"`
+	ObservedAt        string         `json:"observed_at"`
+	Availability      Availability   `json:"availability"`
+}
+
+// SASPhy is one normalized SAS PHY. Identity and Key use the local PHY SAS
+// address when it is available; a PHY without one stays visible with a
+// plugin-local key. Counters are raw observations: missing optional counters
+// are unsupported, never zero.
+type SASPhy struct {
+	Key                string         `json:"key"`
+	Identity           DeviceIdentity `json:"identity"`
+	ControllerKey      string         `json:"controller_key"`
+	Kind               string         `json:"kind,omitempty"`
+	PortKey            string         `json:"port_key,omitempty"`
+	Index              Measurement    `json:"index"`
+	PHYIdentifier      Measurement    `json:"phy_identifier"`
+	SASAddress         Measurement    `json:"sas_address"`
+	AttachedSASAddress Measurement    `json:"attached_sas_address"`
+	NegotiatedRate     Measurement    `json:"negotiated_rate"`
+	InvalidDWORDs      Measurement    `json:"invalid_dwords"`
+	DisparityErrors    Measurement    `json:"disparity_errors"`
+	LossOfSync         Measurement    `json:"loss_of_sync"`
+	ResetProblems      Measurement    `json:"reset_problems"`
+	LinkFailures       Measurement    `json:"link_failures"`
+	LinkState          string         `json:"link_state"`
+	Changed            bool           `json:"changed,omitempty"`
+	PreviousLinkState  string         `json:"previous_link_state,omitempty"`
+	ChangedAt          string         `json:"changed_at,omitempty"`
+	Transient          []TransientRef `json:"transient,omitempty"`
+	ObservedAt         string         `json:"observed_at"`
+	Availability       Availability   `json:"availability"`
+}
+
+// SASEnclosure is best-effort enclosure evidence. Enclosure slot-to-device
+// mapping is completed with drive discovery; an enclosure without readable
+// slot or SAS evidence is still retained as an unavailable record.
+type SASEnclosure struct {
 	Key           string         `json:"key"`
 	Identity      DeviceIdentity `json:"identity"`
 	ControllerKey string         `json:"controller_key"`
 	SASAddress    Measurement    `json:"sas_address"`
+	Slots         Measurement    `json:"slots"`
 	State         string         `json:"state"`
-	PHYKeys       []string       `json:"phy_keys"`
-	DeviceKeys    []string       `json:"device_keys"`
+	Changed       bool           `json:"changed,omitempty"`
+	ChangedAt     string         `json:"changed_at,omitempty"`
 	ObservedAt    string         `json:"observed_at"`
 	Availability  Availability   `json:"availability"`
-}
-
-// SASPhy is a normalized SAS PHY. PHY counters themselves are added by the
-// topology task; this model carries the identity, rate and link state that the
-// collection contract needs now.
-type SASPhy struct {
-	Key                string         `json:"key"`
-	ControllerKey      string         `json:"controller_key"`
-	PortKey            string         `json:"port_key,omitempty"`
-	Index              Measurement    `json:"index"`
-	SASAddress         Measurement    `json:"sas_address"`
-	AttachedSASAddress Measurement    `json:"attached_sas_address"`
-	NegotiatedRate     Measurement    `json:"negotiated_rate"`
-	LinkState          string         `json:"link_state"`
-	Transient          []TransientRef `json:"transient,omitempty"`
-	ObservedAt         string         `json:"observed_at"`
-	Availability       Availability   `json:"availability"`
 }
 
 // SASSCSIHealth carries the health evidence reported through the SAS/SCSI
@@ -388,6 +425,7 @@ type ObservationSummary struct {
 	PCIeLinks      int `json:"pcie_links"`
 	SASPorts       int `json:"sas_ports"`
 	SASPHYs        int `json:"sas_phys"`
+	Enclosures     int `json:"enclosures"`
 	StorageDevices int `json:"storage_devices"`
 	Events         int `json:"events"`
 	Findings       int `json:"findings"`
@@ -406,6 +444,7 @@ type ObservationSet struct {
 	PCIeLinks        []PCIeLinkState     `json:"pcie_links"`
 	SASPorts         []SASPort           `json:"sas_ports"`
 	SASPHYs          []SASPhy            `json:"sas_phys"`
+	Enclosures       []SASEnclosure      `json:"enclosures"`
 	StorageDevices   []StorageDevice     `json:"storage_devices"`
 	Events           []ControllerEvent   `json:"events"`
 	Findings         []DiagnosticFinding `json:"findings"`

@@ -359,8 +359,9 @@ func TestObservationSetMapsDiscovery(t *testing.T) {
 	if set.Summary.Controllers != 1 || set.Summary.PCIeLinks != 1 || set.Summary.StorageDevices != 2 {
 		t.Fatalf("summary = %#v", set.Summary)
 	}
-	if set.Summary.SASPorts != 0 || set.Summary.SASPHYs != 0 || set.Summary.Events != 0 || set.Summary.Findings != 0 {
-		t.Fatalf("unexpected records in uncollected domains: %#v", set.Summary)
+	if set.Summary.SASPorts != 0 || set.Summary.SASPHYs != 2 || set.Summary.Enclosures != 0 ||
+		set.Summary.Events != 0 || set.Summary.Findings != 0 {
+		t.Fatalf("unexpected topology summary: %#v", set.Summary)
 	}
 
 	controller := set.Controllers[0]

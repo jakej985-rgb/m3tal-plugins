@@ -38,12 +38,12 @@ func buildObservationSet(found DiscoveryResult) ObservationSet {
 		devices[index].Key = deviceObservationKey(devices[index].Identity)
 	}
 
-	// SAS topology, events, findings and alerts are later HBA tasks. Empty
-	// slices keep the serialized contract stable instead of omitting the keys.
-	ports := []SASPort{}
-	phys := []SASPhy{}
+	ports, phys, enclosures, topologyFindings := topologyObservations(found, controllerKeys, devices, observedAt)
+
+	// Event and alert collection are later HBA tasks. Empty slices keep the
+	// serialized contract stable instead of omitting the keys.
 	events := []ControllerEvent{}
-	findings := []DiagnosticFinding{}
+	findings := topologyFindings
 	alerts := []Alert{}
 
 	sort.Slice(controllers, func(i, j int) bool { return controllers[i].Key < controllers[j].Key })
@@ -58,6 +58,7 @@ func buildObservationSet(found DiscoveryResult) ObservationSet {
 		PCIeLinks:        links,
 		SASPorts:         ports,
 		SASPHYs:          phys,
+		Enclosures:       enclosures,
 		StorageDevices:   devices,
 		Events:           events,
 		Findings:         findings,
@@ -68,6 +69,7 @@ func buildObservationSet(found DiscoveryResult) ObservationSet {
 			PCIeLinks:      len(links),
 			SASPorts:       len(ports),
 			SASPHYs:        len(phys),
+			Enclosures:     len(enclosures),
 			StorageDevices: len(devices),
 			Events:         len(events),
 			Findings:       len(findings),
@@ -301,11 +303,8 @@ func healthSnapshotFrom(
 		Collector:  collectorHealth(found, observedAt),
 		Controller: controllerHealth(len(controllers), observedAt),
 		PCIe:       pcieHealth(links, observedAt),
-		SASPHY: domainHealth(
-			DomainSASPHY, HealthUnknown, AvailabilityUnknown,
-			"host PHY counters are not collected in this phase", observedAt,
-		),
-		Device: deviceHealth(len(devices), observedAt),
+		SASPHY:     sasPHYHealth(found, observedAt),
+		Device:     deviceHealth(len(devices), observedAt),
 		SASSCSI: domainHealth(
 			DomainSASSCSI, HealthUnknown, AvailabilityUnknown,
 			"SAS/SCSI drive health is not collected in this phase", observedAt,

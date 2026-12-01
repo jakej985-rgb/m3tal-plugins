@@ -98,16 +98,17 @@ type BlockDevice struct {
 
 // DiscoveryResult is one bounded, read-only pass over sysfs.
 type DiscoveryResult struct {
-	Platform    string         `json:"platform"`
-	Timestamp   string         `json:"timestamp"`
-	DurationMS  int64          `json:"duration_ms"`
-	Status      string         `json:"status"`
-	Sources     []SourceReport `json:"sources"`
-	PCI         []PCIDevice    `json:"pci"`
-	SCSIHosts   []SCSIHost     `json:"scsi_hosts"`
-	Adapters    []Adapter      `json:"adapters"`
-	Devices     []BlockDevice  `json:"block_devices"`
-	Diagnostics []string       `json:"diagnostics,omitempty"`
+	Platform    string           `json:"platform"`
+	Timestamp   string           `json:"timestamp"`
+	DurationMS  int64            `json:"duration_ms"`
+	Status      string           `json:"status"`
+	Sources     []SourceReport   `json:"sources"`
+	PCI         []PCIDevice      `json:"pci"`
+	SCSIHosts   []SCSIHost       `json:"scsi_hosts"`
+	Adapters    []Adapter        `json:"adapters"`
+	Devices     []BlockDevice    `json:"block_devices"`
+	Topology    TopologyEvidence `json:"topology"`
+	Diagnostics []string         `json:"diagnostics,omitempty"`
 }
 
 // discoveryPass carries what one pass accumulates, so each source can add
@@ -121,10 +122,14 @@ type discoveryPass struct {
 	pci      []PCIDevice
 	hosts    []SCSIHost
 	devices  []BlockDevice
-	notes    []string
-	pciSeen  map[string]bool
-	hostPCI  map[string]string
-	phys     map[int]int
+	topology TopologyEvidence
+	// topologyTruncated is set when joining or enclosure detail work stops at
+	// the pass deadline or entry cap; it suppresses removal conclusions.
+	topologyTruncated bool
+	notes             []string
+	pciSeen           map[string]bool
+	hostPCI           map[string]string
+	phys              map[int]int
 }
 
 // discoverHardware runs one pass: PCI functions, SCSI hosts, their SAS PHYs, and
@@ -142,6 +147,7 @@ func discoverHardware(reader sysfsReader, now time.Time, platform string) Discov
 			SCSIHosts:  []SCSIHost{},
 			Adapters:   []Adapter{},
 			Devices:    []BlockDevice{},
+			Topology:   emptyTopologyEvidence(),
 			DurationMS: time.Since(started).Milliseconds(),
 		}
 	}
@@ -152,6 +158,7 @@ func discoverHardware(reader sysfsReader, now time.Time, platform string) Discov
 		pci:      []PCIDevice{},
 		hosts:    []SCSIHost{},
 		devices:  []BlockDevice{},
+		topology: emptyTopologyEvidence(),
 		pciSeen:  map[string]bool{},
 		hostPCI:  map[string]string{},
 		phys:     map[int]int{},
@@ -160,8 +167,14 @@ func discoverHardware(reader sysfsReader, now time.Time, platform string) Discov
 	pass.sources = append(pass.sources, pass.scan("scsi_host", scsiHostsDir, pass.visitHost))
 	physReport := pass.scan("sas_phy", sasPhysDir, pass.visitPHY)
 	pass.sources = append(pass.sources, physReport)
+	pass.sources = append(pass.sources, pass.scan("sas_port", sasPortsDir, pass.visitSASPort))
+	pass.sources = append(pass.sources, pass.scan("sas_device", sasDevicesDir, pass.visitSASDevice))
+	pass.sources = append(pass.sources, pass.scan("sas_expander", sasExpandersDir, pass.visitSASExpander))
+	pass.sources = append(pass.sources, pass.scan("enclosure", sasEnclosuresDir, pass.visitEnclosure))
 	pass.sources = append(pass.sources, pass.scan("block", blockDevicesDir, pass.visitBlock))
 	pass.attachPHYCounts(physReport)
+	pass.buildTopology()
+	pass.topology.Complete = topologySourceUsable(pass.sources) && !pass.topologyTruncated
 
 	sort.Slice(pass.hosts, func(i, j int) bool { return pass.hosts[i].HostID < pass.hosts[j].HostID })
 	sort.Slice(pass.devices, func(i, j int) bool { return pass.devices[i].Identity < pass.devices[j].Identity })
@@ -179,6 +192,7 @@ func discoverHardware(reader sysfsReader, now time.Time, platform string) Discov
 		SCSIHosts:   pass.hosts,
 		Adapters:    adapters,
 		Devices:     pass.devices,
+		Topology:    pass.topology,
 		Diagnostics: pass.notes,
 	}
 	result.DurationMS = time.Since(started).Milliseconds()
@@ -190,6 +204,11 @@ func discoverHardware(reader sysfsReader, now time.Time, platform string) Discov
 func (p *discoveryPass) scan(name, dir string, visit func(string) bool) SourceReport {
 	report := SourceReport{Name: name, Path: "/sys/" + dir, State: stateOK}
 	started := time.Now()
+	if time.Now().After(p.deadline) {
+		report.State = stateTruncated
+		report.Detail = "discovery time budget exhausted before the source could be read"
+		return report
+	}
 	names, err := p.reader.ReadDirNames(dir)
 	if err != nil {
 		report.State = stateForError(err)
@@ -291,19 +310,6 @@ func (p *discoveryPass) visitHost(name string) bool {
 	p.hosts = append(p.hosts, host)
 	p.hostPCI[name] = host.PCIAddress
 	return true
-}
-
-// visitPHY counts one host PHY. Expander PHYs are named phy-<host>:<target>:<phy>
-// and belong to the topology task, so they are skipped rather than counted.
-func (p *discoveryPass) visitPHY(name string) bool {
-	if hostID, ok := hostPHYOf(name); ok {
-		p.phys[hostID]++
-		return true
-	}
-	if !strings.HasPrefix(name, "phy-") {
-		p.note("sas_phy: skipping %q: not a PHY device", name)
-	}
-	return false
 }
 
 // attachPHYCounts records how many host PHYs each host reported. A host with no
@@ -473,6 +479,10 @@ func unsupportedSources() []SourceReport {
 		{"pci", pciDevicesDir},
 		{"scsi_host", scsiHostsDir},
 		{"sas_phy", sasPhysDir},
+		{"sas_port", sasPortsDir},
+		{"sas_device", sasDevicesDir},
+		{"sas_expander", sasExpandersDir},
+		{"enclosure", sasEnclosuresDir},
 		{"block", blockDevicesDir},
 	} {
 		reports = append(reports, SourceReport{

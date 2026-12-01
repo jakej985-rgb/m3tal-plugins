@@ -68,9 +68,9 @@ func main() {
 	runServer(os.Stdin, os.Stdout)
 }
 
-// sampler tracks the sampling cadence the daemon advertises. Topology and drive
-// discovery arrive in later tasks; this sampler only records that a collection
-// pass is due, so shutdown has real state to stop.
+// sampler tracks the sampling cadence the daemon advertises. This sampler only
+// records that a collection pass is due, so shutdown has real state to stop;
+// discovery itself runs synchronously in m3tal.collect.
 type sampler struct {
 	stop      chan struct{}
 	reset     chan struct{}
@@ -219,11 +219,17 @@ const sysfsMount = "/sys"
 // snapshotted per pass; only deltas and change annotations depend on this state.
 var pcieHistory = newPCIeTracker()
 
+// topologyHistory holds the process-local PHY/port comparison state. Raw
+// topology evidence is always rebuilt from sysfs; only change annotations and
+// removal findings depend on this state.
+var topologyHistory = newTopologyTracker()
+
 // runDiscovery performs one bounded, read-only pass over sysfs.
 func runDiscovery() DiscoveryResult {
 	now := time.Now()
 	found := discoverHardware(realSysfs{root: sysfsMount}, now, runtime.GOOS)
 	pcieHistory.observe(found.Adapters, now)
+	topologyHistory.observe(&found.Topology, now)
 	return found
 }
 
@@ -268,8 +274,12 @@ func discoveryMessage(found DiscoveryResult) string {
 			identified++
 		}
 	}
-	return fmt.Sprintf("Discovered %d adapter(s) (%d identified), %d SCSI host(s) and %d SCSI-attached block device(s). Sources: %s.",
-		len(found.Adapters), identified, len(found.SCSIHosts), len(found.Devices), sourceSummary(found.Sources))
+	return fmt.Sprintf(
+		"Discovered %d adapter(s) (%d identified), %d SCSI host(s), "+
+			"%d SCSI-attached block device(s), %d SAS port(s) and %d SAS PHY(s). Sources: %s.",
+		len(found.Adapters), identified, len(found.SCSIHosts), len(found.Devices),
+		len(found.Topology.Ports), len(found.Topology.PHYs), sourceSummary(found.Sources),
+	)
 }
 
 // hbaCollectMetrics builds the collector metrics, including how much the last

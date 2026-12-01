@@ -33,8 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`%02d` is a minimum width) up to 255, and unavailable values keep their state.
 - Unknown LSI storage controllers stay discoverable as `supported: false` instead of disappearing
   from the collector; non-LSI controllers are not claimed as adapters.
-- A fourth discovery source, `sas_phy`, counts host PHYs per controller. Expander PHYs are
-  excluded, and a denied enumeration reports `permission_denied` rather than zero PHYs.
+- A fourth discovery source, `sas_phy`, counts host PHYs per controller. The HBA-03 host
+  count excludes expander PHYs (HBA-06 records those separately), and a denied enumeration reports
+  `permission_denied` rather than zero PHYs.
 - HBA-04 PCIe link and AER monitoring for identified adapters: maximum capability and negotiated
   speed/width as independent fields, derived `ok`/`limited`/`down`/`unknown` link state, observed
   link changes, and raw AER correctable/fatal/nonfatal category counts and totals.
@@ -66,10 +67,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   REST or WebSocket API is introduced.
 - Tests for JSON round trips, pinned model/identity versions, valid zero versus unavailable, path
   changes, ambiguous and conflicting identities, and the `m3tal.collect` payload contract.
+- HBA-06 SAS topology and PHY monitoring: read-only `sas_phy`, `sas_port`, `sas_device`,
+  `sas_expander` and `enclosure` sources joined into host/expander PHYs, ports, attached devices,
+  expanders and enclosures. Every PHY, including an unattached one, is retained; attached SAS
+  addresses are derived from the port endpoint.
+- PHY evidence includes `phy_identifier`, parent port, SAS address, negotiated rate, link state,
+  attached SAS address and raw invalid-DWORD, disparity, loss-of-sync, reset and
+  link-failure counters. Missing counters are unsupported/unavailable, never zero; HBA-06 does not
+  apply thresholds or turn counters into a health verdict.
+- Timestamped process-local topology tracking for link, PHY, port, device, expander and enclosure
+  changes and removals; a port that loses its PHYs keeps its own record instead of having its
+  membership rewritten, and a failed/truncated topology source suppresses removal conclusions.
+  Ports with multiple endpoints and SAS devices with multiple SCSI paths are marked ambiguous
+  rather than silently choosing one path.
+- Additive `SASPort`/`SASPhy`/`SASEnclosure` model fields and populated observations. Collector
+  tables and UI views remain in later HBA tasks.
+- Fixture coverage for an eight-PHY SAS2308, empty/active/disabled PHYs, expander and enclosure
+  topology, missing/malformed attributes, link-rate transitions, device moves, duplicate and
+  incomplete SAS addresses, permission denial and partial topology.
 
 ### Changed
 - PCIe enrichment adds at most seven reads per identified adapter under the existing pass budget;
-  `plugin.yaml`, settings, the discovery source list and `hba_controllers` are unchanged.
+  `plugin.yaml` and settings are unchanged.
+- Discovery now reads eight sources in order (`pci`, `scsi_host`, `sas_phy`, `sas_port`,
+  `sas_device`, `sas_expander`, `enclosure`, `block`). The `hba_controllers` host PHY count keeps
+  its HBA-03 meaning and excludes expander PHYs; full PHY topology is reported separately.
+- The SAS PHY health domain now reports observed topology with `unknown` health: raw counters are
+  evidence, not a verdict. The SAS/SCSI drive-health domain remains unknown until its HBA task.
 - `hba_controllers` rows are adapter-centric (PCI address, family, model, status, hosts, driver,
   firmware, SAS address, PHYs, drives) instead of host-centric.
 - `hba_controllers_total` now counts adapters; `hba_scsi_hosts_total` carries the previous
