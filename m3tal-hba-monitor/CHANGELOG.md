@@ -31,3 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Validated and persisted settings for sampling, retention, SMART/event collection, and UI
   preferences.
 - Configuration schema, storage UI entry, overview widget, and plugin maintainer agent.
+
+
+## [0.2.0] - 2026-12-01
+
+### 🚀 Changes & Improvements
+- **feat(hba-monitor): HBA-02 Linux hardware discovery engine (#131)** (`9c53d40`)
+
+---
+
