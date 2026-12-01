@@ -5,7 +5,7 @@
 ## Scope
 
 - Owned here: PCIe/SAS topology, controller and PHY health, SAS/SATA link errors, and SAS/SCSI drive health through the controller.
-- Owned by [`m3tal-smart`](../m3tal-smart/): SATA/ATA SMART and NVMe telemetry. The two plugins are independently installable and do not depend on each other at runtime.
+- Owned by [`m3tal-smart`](../../m3tal-smart/): SATA/ATA SMART and NVMe telemetry. The two plugins are independently installable and do not depend on each other at runtime.
 - Read-only by default: no arbitrary shell commands, no writes to controller firmware or drive configuration.
 
 ## Status

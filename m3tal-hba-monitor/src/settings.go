@@ -34,7 +34,7 @@ const (
 )
 
 func defaultHbaSettings() hbaSettings {
-	settings := hbaSettings{
+	return hbaSettings{
 		SampleInterval:   "30s",
 		RetentionDays:    30,
 		CollectSmart:     true,
@@ -44,6 +44,12 @@ func defaultHbaSettings() hbaSettings {
 		UIRefreshSeconds: 30,
 		UIShowEmptyPhys:  false,
 	}
+}
+
+// applyHbaEnvironment applies the documented environment overrides. They are
+// applied after the persisted file loads, so an operator can always override
+// saved settings.
+func applyHbaEnvironment(settings hbaSettings) hbaSettings {
 	if value := strings.TrimSpace(os.Getenv("M3TAL_HBA_SAMPLE_INTERVAL")); value != "" {
 		if interval, err := time.ParseDuration(value); err == nil && interval > 0 {
 			settings.SampleInterval = interval.String()
@@ -76,13 +82,24 @@ var (
 	hbaConfig     hbaSettings
 )
 
-// loadHbaSettings reads the persisted settings, falling back to defaults.
+// loadHbaSettings reads the persisted settings. A file that cannot be decoded
+// or that fails validation is ignored, so a hand-edited bad value cannot become
+// active settings; environment overrides are applied last.
 func loadHbaSettings() hbaSettings {
 	settings := defaultHbaSettings()
 	if path := hbaSettingsPath(); path != "" {
 		if data, err := os.ReadFile(path); err == nil {
-			_ = json.Unmarshal(data, &settings)
+			var persisted hbaSettings
+			if err := json.Unmarshal(data, &persisted); err == nil {
+				if err := validateCompleteHbaSettings(persisted); err == nil {
+					settings = persisted
+				}
+			}
 		}
+	}
+	overridden := applyHbaEnvironment(settings)
+	if err := validateCompleteHbaSettings(overridden); err == nil {
+		settings = overridden
 	}
 	return settings
 }
@@ -200,18 +217,33 @@ func validateHbaSettings(current hbaSettings, values map[string]interface{}) (hb
 		settings.UIShowEmptyPhys = value
 	}
 
+	return settings, validateCompleteHbaSettings(settings)
+}
+
+// validateCompleteHbaSettings checks a whole settings value, including one
+// loaded from disk.
+func validateCompleteHbaSettings(settings hbaSettings) error {
 	sampleInterval, err := time.ParseDuration(settings.SampleInterval)
 	if err != nil || sampleInterval <= 0 {
-		return settings, fmt.Errorf("sample_interval must be a positive duration such as 30s")
+		return fmt.Errorf("sample_interval must be a positive duration such as 30s")
 	}
 	smartInterval, err := time.ParseDuration(settings.SmartInterval)
 	if err != nil || smartInterval <= 0 {
-		return settings, fmt.Errorf("smart_interval must be a positive duration such as 5m")
+		return fmt.Errorf("smart_interval must be a positive duration such as 5m")
 	}
 	if smartInterval < sampleInterval {
-		return settings, fmt.Errorf("smart_interval (%s) cannot be shorter than sample_interval (%s)", settings.SmartInterval, settings.SampleInterval)
+		return fmt.Errorf("smart_interval (%s) cannot be shorter than sample_interval (%s)", settings.SmartInterval, settings.SampleInterval)
 	}
-	return settings, nil
+	if interval, err := time.ParseDuration(settings.EventInterval); err != nil || interval <= 0 {
+		return fmt.Errorf("event_interval must be a positive duration such as 10s")
+	}
+	if settings.RetentionDays < minRetentionDays || settings.RetentionDays > maxRetentionDays {
+		return fmt.Errorf("retention_days must be an integer between %d and %d", minRetentionDays, maxRetentionDays)
+	}
+	if settings.UIRefreshSeconds < minUIRefreshSeconds || settings.UIRefreshSeconds > maxUIRefreshSeconds {
+		return fmt.Errorf("ui_refresh_seconds must be an integer between %d and %d", minUIRefreshSeconds, maxUIRefreshSeconds)
+	}
+	return nil
 }
 
 func saveHbaSettings(settings hbaSettings) error {

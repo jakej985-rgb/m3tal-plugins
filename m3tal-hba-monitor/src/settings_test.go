@@ -190,3 +190,47 @@ func TestInvalidSettingsAreRejected(t *testing.T) {
 		}
 	}
 }
+
+func TestEnvironmentOverridesWinOverSavedSettings(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	clearHbaEnv(t)
+
+	results := runHbaRPC(t,
+		`{"jsonrpc":"2.0","id":1,"method":"m3tal.init"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"sample_interval":"45s","retention_days":90}}}`,
+	)
+	if results[1]["success"] != true {
+		t.Fatalf("set_settings did not succeed: %#v", results[1])
+	}
+
+	t.Setenv("M3TAL_HBA_SAMPLE_INTERVAL", "20s")
+	initHbaSettings()
+	settings := currentHbaSettings()
+	if settings.SampleInterval != "20s" {
+		t.Fatalf("environment override was not applied after loading saved settings: %#v", settings)
+	}
+	if settings.RetentionDays != 90 {
+		t.Fatalf("saved settings were lost: %#v", settings)
+	}
+}
+
+func TestInvalidSavedSettingsFallBackToDefaults(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	clearHbaEnv(t)
+
+	path := filepath.Join(home, ".config", "m3tal", "plugins", "hba-monitor", "config.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatalf("create config dir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`{"sample_interval":"soon","retention_days":0,"smart_interval":"5m","event_interval":"10s","ui_refresh_seconds":30}`), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	initHbaSettings()
+	settings := currentHbaSettings()
+	if settings.SampleInterval != "30s" || settings.RetentionDays != 30 {
+		t.Fatalf("invalid saved settings became active: %#v", settings)
+	}
+}

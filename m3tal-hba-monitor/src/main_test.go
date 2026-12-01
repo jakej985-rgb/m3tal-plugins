@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestJSONRPCServerLifecycle(t *testing.T) {
@@ -162,5 +163,64 @@ func TestShutdownStopsServing(t *testing.T) {
 
 	if lines := strings.Split(strings.TrimSpace(writer.String()), "\n"); len(lines) != 1 {
 		t.Fatalf("requests after shutdown were served: %v", lines)
+	}
+}
+
+func TestInvalidActionParametersAreRejected(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	input := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"retention_days":90},"config":42}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
+	}, "\n") + "\n"
+
+	var writer bytes.Buffer
+	runServer(strings.NewReader(input), &writer)
+	lines := strings.Split(strings.TrimSpace(writer.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected 2 responses, got %v", lines)
+	}
+
+	var paramsError RPCResponse
+	if err := json.Unmarshal([]byte(lines[0]), &paramsError); err != nil {
+		t.Fatalf("invalid response %q: %v", lines[0], err)
+	}
+	if paramsError.Error == nil || paramsError.Error.Code != -32602 {
+		t.Fatalf("undecodable action parameters did not return -32602: %s", lines[0])
+	}
+
+	var settingsResponse struct {
+		Result hbaRPCResult `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &settingsResponse); err != nil {
+		t.Fatalf("invalid response %q: %v", lines[1], err)
+	}
+	settings := hbaResultSettings(t, settingsResponse.Result)
+	if settings["retention_days"] != float64(30) {
+		t.Fatalf("invalid request changed settings: %#v", settings)
+	}
+}
+
+func TestSamplerPicksUpShorterIntervalAfterReset(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	initHbaSettings()
+	slow := currentHbaSettings()
+	slow.SampleInterval = "1h"
+	storeHbaSettings(slow)
+
+	sample := startSampler()
+	defer sample.close()
+
+	fast := currentHbaSettings()
+	fast.SampleInterval = "10ms"
+	storeHbaSettings(fast)
+	sample.resetInterval()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for sample.lastSample().IsZero() {
+		if time.Now().After(deadline) {
+			t.Fatal("sampler did not apply the shorter interval after reset")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }

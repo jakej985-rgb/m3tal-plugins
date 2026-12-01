@@ -67,6 +67,7 @@ func main() {
 // pass is due, so shutdown has real state to stop.
 type sampler struct {
 	stop      chan struct{}
+	reset     chan struct{}
 	done      chan struct{}
 	closeOnce sync.Once
 	mu        sync.RWMutex
@@ -74,9 +75,18 @@ type sampler struct {
 }
 
 func startSampler() *sampler {
-	s := &sampler{stop: make(chan struct{}), done: make(chan struct{})}
+	s := &sampler{stop: make(chan struct{}), reset: make(chan struct{}, 1), done: make(chan struct{})}
 	go s.loop()
 	return s
+}
+
+// resetInterval wakes the sampler so a changed sample interval takes effect
+// immediately instead of after the previously armed timer fires.
+func (s *sampler) resetInterval() {
+	select {
+	case s.reset <- struct{}{}:
+	default:
+	}
 }
 
 func (s *sampler) loop() {
@@ -91,6 +101,9 @@ func (s *sampler) loop() {
 		case <-s.stop:
 			timer.Stop()
 			return
+		case <-s.reset:
+			timer.Stop()
+			continue
 		case <-timer.C:
 			s.mu.Lock()
 			s.last = time.Now()
@@ -144,11 +157,11 @@ func runServer(reader io.Reader, writer io.Writer) {
 func handleRequest(writer io.Writer, req *RPCRequest, sample *sampler) bool {
 	switch req.Method {
 	case "m3tal.init":
-		handleInit(writer, req)
+		handleInit(writer, req, sample)
 	case "m3tal.collect":
 		handleCollect(writer, req, sample)
 	case "m3tal.action":
-		handleAction(writer, req)
+		handleAction(writer, req, sample)
 	case "m3tal.shutdown":
 		handleShutdown(writer, req, sample)
 		return true
@@ -158,7 +171,7 @@ func handleRequest(writer io.Writer, req *RPCRequest, sample *sampler) bool {
 	return false
 }
 
-func handleInit(writer io.Writer, req *RPCRequest) {
+func handleInit(writer io.Writer, req *RPCRequest, sample *sampler) {
 	result := map[string]interface{}{
 		"name":         PluginName,
 		"version":      PluginVersion,
@@ -176,6 +189,7 @@ func handleInit(writer io.Writer, req *RPCRequest) {
 			result["settings_error"] = applyErr.Error()
 		} else {
 			storeHbaSettings(settings)
+			sample.resetInterval()
 		}
 	}
 	sendResult(writer, req.ID, result)
@@ -243,14 +257,19 @@ func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
 	})
 }
 
-func handleAction(writer io.Writer, req *RPCRequest) {
+func handleAction(writer io.Writer, req *RPCRequest, sample *sampler) {
 	var params struct {
 		ActionID string                 `json:"action_id"`
 		Args     map[string]interface{} `json:"args"`
 		Config   map[string]interface{} `json:"config"`
 	}
 	if len(req.Params) > 0 {
-		_ = json.Unmarshal(req.Params, &params)
+		// Reject the whole request on a decode error: partially decoded values
+		// must never be applied as a settings change.
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			sendError(writer, req.ID, -32602, "Invalid action parameters: "+err.Error())
+			return
+		}
 	}
 
 	switch params.ActionID {
@@ -277,6 +296,7 @@ func handleAction(writer io.Writer, req *RPCRequest) {
 			return
 		}
 		storeHbaSettings(settings)
+		sample.resetInterval()
 		sendResult(writer, req.ID, map[string]interface{}{
 			"success":  true,
 			"settings": hbaSettingsPayload(settings),
