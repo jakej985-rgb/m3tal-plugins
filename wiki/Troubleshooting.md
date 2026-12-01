@@ -37,7 +37,7 @@ curl -fsS http://127.0.0.1:5050/api/v2/plugins | python3 -m json.tool
 
 1. Confirm `spec.command` exists inside the plugin directory and is executable.
 2. Check `journalctl -u m3tal-api` for manifest or startup errors.
-3. Confirm required host binaries exist (`docker`, `smbd`, `testparm`, etc.).
+3. Confirm required host binaries exist (`docker`, `smbd`, `testparm`, `lspci`, `smartctl`, etc.).
 4. Confirm `spec.process_name` is canonical (`m3tal-<name>`).
 5. For root-requiring plugins, verify package/service permissions.
 
@@ -58,11 +58,11 @@ apt-cache madison m3tal-plugin-<name>
 ```
 
 1. Run `sudo apt update` and confirm the APT source points to `https://jakej985-rgb.github.io/m3tal-apt-key`.
-2. Check [[Plugin-Catalog]] to verify the plugin is `available` (not `developing` or `planned`).
+2. Check [Plugin Catalog](Plugin-Catalog) to verify the plugin is `available` (not `developing` or `planned`).
 
 ## Mesh Node Not Appearing
 
-- Confirm `m3tal-plugin-mesh-node` is installed and running.
+- Confirm `m3tal-plugin-mesh` (with `broadcaster_only_mode` on sender nodes) or `m3tal-plugin-mesh-cluster` is installed and running.
 - Confirm TCP port `9321` (or configured port) is reachable and pairing token/password matches.
 - Confirm mDNS is allowed on the LAN if using automatic discovery.
 

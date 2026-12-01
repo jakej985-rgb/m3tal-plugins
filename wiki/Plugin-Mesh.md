@@ -3,38 +3,19 @@
 - **Status**: `available`
 - **Directory**: `m3tal-mesh/`
 - **Process Name**: `m3tal-mesh`
-- **Debian Packages**: `m3tal-plugin-mesh` (reader/dashboard), `m3tal-plugin-mesh-cluster` (full peer bundle)
+- **Debian Packages**: `m3tal-plugin-mesh`, `m3tal-plugin-mesh-cluster`
 - **Release Unit**: `mesh` (`cluster: true`)
-- **UI Route**: `/network` (`Mesh Fleet` tab)
+- **UI Route**: `/network` (`Mesh Fleet` tab, `mesh_fleet`)
 - **Capabilities**: `collector`, `actions`, `ui_view`, `settings`
 
 ## Overview
 
-Federates telemetry across M3TAL nodes on the local network or personal cloud, discovers peers, pairs authenticated nodes (using Core API keys or optional pairing tokens), and renders fleet health.
-
-## Broadcaster Mode
-
-`m3tal-mesh` replaces the deprecated `m3tal-mesh-node` plugin (merged in v0.6.0). Setting `broadcaster_only_mode` turns the plugin into the headless sender previously provided by `m3tal-mesh-node`: it broadcasts CPU, GPU, and disk metrics without polling peers, and exposes the telemetry endpoint consumed by mesh peers.
-
-## Implemented Actions
-
-- `pair_node`
-- `test_node`
-- `update_node`
-- `forget_node`
-- `ping_node`
-- `scan_network`
-- `set_settings`
-- `get_fleet`
-- `get_peers`
-- `get_settings`
-- `get_telemetry`
-- `beacon_ping`
+Multi-node clustering, peer discovery, mutual TLS pairing, telemetry federation, and built-in telemetry broadcasting (`broadcaster_only_mode`). Replaces the deprecated `m3tal-mesh-node` plugin (merged into `m3tal-mesh`).
 
 ## Installation
 
 ```bash
-# Reader/dashboard package
+# Reader/dashboard or broadcaster package
 sudo apt install -y m3tal-plugin-mesh
 
 # Full peer bundle (recommended for a primary node)

@@ -5,22 +5,22 @@
 - **Process Name**: `m3tal-smart`
 - **Debian Package**: `m3tal-plugin-smart`
 - **Release Unit**: `smart`
-- **UI Route**: `/storage` (`Drives` tab, `smart_disks`), widget `smart-disk-health`
+- **UI Route**: `/storage` (`Drives` tab, `smart_disks`)
 - **Capabilities**: `collector`, `actions`, `ui_view`, `ui_widget`, `settings`
-- **Required host binaries**: `smartctl`, `nvme`
 
 ## Overview
 
-SATA/ATA SMART and NVMe health telemetry for M3TAL Core: temperature, media errors, endurance/wear indicators, short self-tests, and health history.
+Drive health telemetry, NVMe wear life, S.M.A.R.T. self-tests, and temperature history for M3TAL Core.
 
-## Protocol Ownership
+> SATA/ATA SMART and NVMe telemetry live in `m3tal-smart`; storage-controller and SAS/PCIe HBA fabric health live in [HBA Monitor (`m3tal-hba-monitor`)](Plugin-HBA-Monitor). Both plugins are independently installable.
 
-This plugin owns SATA/ATA SMART and NVMe drive health only. It does **not** own SAS/SCSI drive health, remains independently installable, and may optionally correlate with HBA Monitor.
+## Installation
 
-## Settings
-
-- `scan_interval` — SMART polling cadence (default `60s`).
-- `enable_selftest` — permit automated background short self-tests (default `false`).
+```bash
+sudo apt update
+sudo apt install -y m3tal-plugin-smart
+sudo systemctl reload-or-restart m3tal-api
+```
 
 ## Development Commands
 

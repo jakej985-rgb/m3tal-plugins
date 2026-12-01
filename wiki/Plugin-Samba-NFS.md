@@ -23,3 +23,11 @@ Graphical Samba (SMB/CIFS) and NFS network share manager with user credential ma
 - `mount_share`, `unmount_share`
 - `restart_services`
 - `get_settings`, `set_settings`
+
+## Installation
+
+```bash
+sudo apt update
+sudo apt install -y m3tal-plugin-samba-nfs
+sudo systemctl reload-or-restart m3tal-api
+```

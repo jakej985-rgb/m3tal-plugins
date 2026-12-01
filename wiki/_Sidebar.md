@@ -19,6 +19,7 @@
 
 ### Developing Plugins
 
+- [HBA Monitor (`m3tal-hba-monitor`)](Plugin-HBA-Monitor)
 - [Local AI Assistant (`m3tal-assistant`)](Plugin-Assistant)
 
 ### Planned Plugins
