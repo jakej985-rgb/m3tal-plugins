@@ -30,6 +30,7 @@ All plugins map cleanly into 5 primary workspace routes:
 | [`m3tal-vpn`](./m3tal-vpn/) | VPN Tunnel | `m3tal-vpn` | `m3tal-plugin-vpn` | planned | 0.1.0 |
 | [`m3tal-bench`](./m3tal-bench/) | System Benchmarks | `m3tal-bench` | `m3tal-plugin-bench` | available | 0.1.0 |
 | [`m3tal-assistant`](./m3tal-assistant/) | Local AI Assistant | `m3tal-assistant` | `m3tal-plugin-assistant` | developing | 0.1.0 |
+| [`m3tal-ops-console`](./m3tal-ops-console/) | Ops Console | `m3tal-ops-console` | `m3tal-plugin-ops-console` | developing | 0.1.0 |
 
 ---
 
@@ -91,3 +92,10 @@ All plugins map cleanly into 5 primary workspace routes:
 - **Route**: `/assistant`
 - **Capabilities**: `collector`, `actions`, `ui_view`, `settings`
 - **What it does**: Local documentation RAG engine, Ollama/local model integration, and safe Core mutation planner.
+
+### Ops Console — `m3tal-ops-console`
+- **Package**: `m3tal-plugin-ops-console`
+- **Route**: `/ops-console`
+- **Capabilities**: `collector`, `actions`, `ui_view`, `settings`
+- **Implemented actions**: `issue_session_ticket`, `health_check`, `revoke_session`, `get_settings`, `set_settings`
+- **What it does**: First-party remote terminal & operations console with a Linux-first Bubblewrap/namespace/seccomp sandbox by default, optional allowlisted workspaces, AES-256-GCM SSH profiles/keys, and a controlled read-only-first Docker troubleshooting adapter. Wired into `release-plugins.yml` as the `ops-console` release unit.

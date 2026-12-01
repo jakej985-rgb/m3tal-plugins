@@ -15,6 +15,9 @@
     "plugins": ["m3tal-mesh"],
     "cluster": true
   },
+  "ops-console": {
+    "plugins": ["m3tal-ops-console"]
+  },
   "samba-nfs": {
     "plugins": ["m3tal-samba-nfs"]
   },

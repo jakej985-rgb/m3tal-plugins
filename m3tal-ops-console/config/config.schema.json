@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "M3tal Ops Console Configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1,
+      "default": 1
+    },
+    "listen_addr": {
+      "type": "string",
+      "default": "127.0.0.1:7685",
+      "description": "HTTP/WebSocket bind address (localhost-first by default)"
+    },
+    "base_path": {
+      "type": "string",
+      "default": "/"
+    },
+    "tls_cert_file": {
+      "type": "string",
+      "default": ""
+    },
+    "tls_key_file": {
+      "type": "string",
+      "default": ""
+    },
+    "allowed_origins": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": []
+    },
+    "default_backend": {
+      "type": "string",
+      "enum": ["native", "docker"],
+      "default": "native"
+    },
+    "network_policy": {
+      "type": "string",
+      "enum": ["none", "restricted", "allowed"],
+      "default": "none"
+    },
+    "default_shell": {
+      "type": "string",
+      "default": "/bin/sh"
+    },
+    "memory_limit_mb": {
+      "type": "integer",
+      "minimum": 64,
+      "maximum": 16384,
+      "default": 512
+    },
+    "cpu_quota_percent": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 1600,
+      "default": 100
+    },
+    "max_pids": {
+      "type": "integer",
+      "minimum": 16,
+      "maximum": 4096,
+      "default": 128
+    },
+    "max_concurrent_sessions": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32,
+      "default": 3
+    },
+    "idle_timeout_minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440,
+      "default": 30
+    },
+    "max_duration_minutes": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 1440,
+      "default": 120
+    },
+    "workspaces": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "root_path", "mode"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+          "name": { "type": "string" },
+          "root_path": { "type": "string" },
+          "mode": { "type": "string", "enum": ["ro", "rw"] },
+          "enabled": { "type": "boolean", "default": true }
+        }
+      }
+    },
+    "ssh_enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "ssh_agent_enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "ssh_agent_forwarding": {
+      "type": "boolean",
+      "default": false
+    },
+    "docker_enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "docker_terminal_enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "docker_lifecycle_enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "docker_exec_enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "docker_host": {
+      "type": "string",
+      "default": "unix:///var/run/docker.sock"
+    },
+    "docker_default_image": {
+      "type": "string",
+      "default": "alpine:3.20"
+    },
+    "docker_allowed_containers": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": []
+    }
+  }
+}
