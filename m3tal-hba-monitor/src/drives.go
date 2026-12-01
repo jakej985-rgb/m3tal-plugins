@@ -436,15 +436,7 @@ func driveIdentifierPlaceholder(value string) bool {
 }
 
 func allZeroDigits(value string) bool {
-	if value == "" {
-		return false
-	}
-	for _, char := range value {
-		if char != '0' {
-			return false
-		}
-	}
-	return true
+	return value != "" && strings.Trim(value, "0") == ""
 }
 
 // capacityBytes turns the kernel's 512-byte sector count into bytes. A present

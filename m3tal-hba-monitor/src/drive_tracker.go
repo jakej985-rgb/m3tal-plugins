@@ -65,15 +65,9 @@ func newDriveTracker() *driveTracker {
 	}
 }
 
-// observe compares one pass with the previous complete one and returns the
-// lifecycle changes. A pass that could not read every drive source, or whose
-// host attachment evidence is uncertain, never concludes that a drive
-// disappeared.
-func (t *driveTracker) observe(devices []BlockDevice, complete bool, now time.Time) []DriveChange {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-
-	observedAt := now.UTC().Format(time.RFC3339)
+// drivePassKeys computes each device's lifecycle key and counts duplicate
+// keys. Devices that are not HBA drives keep an empty key.
+func drivePassKeys(devices []BlockDevice) ([]string, map[string]int) {
 	keys := make([]string, len(devices))
 	counts := map[string]int{}
 	for index := range devices {
@@ -86,6 +80,38 @@ func (t *driveTracker) observe(devices []BlockDevice, complete bool, now time.Ti
 			counts[key]++
 		}
 	}
+	return keys, counts
+}
+
+// markAmbiguousAliasesSeen keeps present entries reachable through an ambiguous
+// alias from looking removed when a drive's identity evidence changes into the
+// duplicate key. Absent entries are left alone: an ambiguous duplicate is not
+// enough evidence for a rediscovery.
+func markAmbiguousAliasesSeen(entries map[string]*driveTracked, seen, ambiguousAliases map[string]bool, pass uint64) {
+	for entryKey, entry := range entries {
+		if !entry.present || seen[entryKey] {
+			continue
+		}
+		for _, alias := range entry.aliases {
+			if ambiguousAliases[alias] {
+				seen[entryKey] = true
+				entry.lastPass = pass
+				break
+			}
+		}
+	}
+}
+
+// observe compares one pass with the previous complete one and returns the
+// lifecycle changes. A pass that could not read every drive source, or whose
+// host attachment evidence is uncertain, never concludes that a drive
+// disappeared.
+func (t *driveTracker) observe(devices []BlockDevice, complete bool, now time.Time) []DriveChange {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	observedAt := now.UTC().Format(time.RFC3339)
+	keys, counts := drivePassKeys(devices)
 
 	if !complete {
 		for index := range devices {
@@ -140,23 +166,7 @@ func (t *driveTracker) observe(devices []BlockDevice, complete bool, now time.Ti
 		}
 		seen[key] = true
 	}
-	// A drive whose identity evidence changed into an ambiguous key is still
-	// physically present. Mark every present entry reachable through an
-	// ambiguous alias as seen this pass, and advance its pass so a later
-	// disappearance is still concluded. Absent entries are left alone: an
-	// ambiguous duplicate is not enough evidence for a rediscovery.
-	for entryKey, entry := range t.entries {
-		if !entry.present || seen[entryKey] {
-			continue
-		}
-		for _, alias := range entry.aliases {
-			if ambiguousAliases[alias] {
-				seen[entryKey] = true
-				entry.lastPass = t.pass
-				break
-			}
-		}
-	}
+	markAmbiguousAliasesSeen(t.entries, seen, ambiguousAliases, t.pass)
 	t.ambiguous = ambiguous
 	changes = append(changes, t.expireMissing(seen, observedAt)...)
 	t.trim()
