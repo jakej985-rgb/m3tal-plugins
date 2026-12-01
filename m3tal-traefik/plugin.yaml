@@ -2,7 +2,7 @@ apiVersion: m3tal.io/v1alpha1
 kind: Plugin
 metadata:
   name: traefik-gateway
-  version: "0.2.1"
+  version: "0.2.2"
   title: Traefik Gateway
   description: Traefik reverse proxy, automated TLS certificates, and dynamic routing
     manager
