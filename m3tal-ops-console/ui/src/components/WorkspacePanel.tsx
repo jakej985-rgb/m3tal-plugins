@@ -176,10 +176,27 @@ export const WorkspacePanel: React.FC<WorkspacePanelProps> = ({ client, onOpenTe
                 <RefreshCw size={13} />
               </button>
               {activeProfile?.mode === 'rw' && (
-                <label className="ops-btn" style={{ cursor: 'pointer' }}>
-                  <Upload size={13} /> Upload
-                  <input type="file" style={{ display: 'none' }} onChange={handleUpload} />
-                </label>
+                <>
+                  <button
+                    className="ops-btn"
+                    type="button"
+                    onClick={() => {
+                      const name = window.prompt('New filename in current directory:');
+                      if (!name || name.includes('/') || name.includes('\\')) return;
+                      const rel = currentPath ? `${currentPath}/${name.trim()}` : name.trim();
+                      setOpenFilePath(rel);
+                      setFileMode('rw');
+                      setFileContent('');
+                      setOriginalContent('');
+                    }}
+                  >
+                    + New File
+                  </button>
+                  <label className="ops-btn" style={{ cursor: 'pointer' }}>
+                    <Upload size={13} /> Upload
+                    <input type="file" style={{ display: 'none' }} onChange={handleUpload} />
+                  </label>
+                </>
               )}
             </div>
 

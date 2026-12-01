@@ -13,6 +13,7 @@ interface TerminalPaneProps {
   session: SessionSummary;
   initialNonce?: string;
   prefs: TerminalPreferences;
+  isActive: boolean;
   onStatusChange: (state: string) => void;
 }
 
@@ -23,6 +24,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   session,
   initialNonce,
   prefs,
+  isActive,
   onStatusChange,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -31,6 +33,8 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const searchRef = useRef<SearchAddon | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const nonceRef = useRef<string | undefined>(initialNonce);
+  const prefsRef = useRef<TerminalPreferences>(prefs);
+  prefsRef.current = prefs;
 
   const [connState, setConnState] = useState<'connecting' | 'connected' | 'disconnected' | 'error'>('connecting');
   const [connErr, setConnErr] = useState<string>('');
@@ -75,6 +79,13 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     sendInputBytes(new TextEncoder().encode(out));
   };
 
+  const sendSignal = (sig: string) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ version: 'm3tal-ops.v1', type: 'signal', signal: sig }));
+    }
+  };
+
   useEffect(() => {
     if (!hostRef.current) return;
 
@@ -116,17 +127,19 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
 
     term.attachCustomKeyEventHandler((ev) => {
       if (ev.type === 'keydown' && ev.ctrlKey && ev.shiftKey) {
-        if (ev.key.toUpperCase() === 'F') {
+        const key = ev.key.toUpperCase();
+        const sc = prefsRef.current.shortcuts;
+        if (key === (sc?.searchKey || 'F').toUpperCase()) {
           ev.preventDefault();
           setShowSearch((prev) => !prev);
           return false;
         }
-        if (ev.key.toUpperCase() === 'C' && term.hasSelection()) {
+        if (key === (sc?.copyKey || 'C').toUpperCase() && term.hasSelection()) {
           ev.preventDefault();
           void navigator.clipboard?.writeText(term.getSelection());
           return false;
         }
-        if (ev.key.toUpperCase() === 'V') {
+        if (key === (sc?.pasteKey || 'V').toUpperCase()) {
           ev.preventDefault();
           void navigator.clipboard?.readText().then((txt) => sendText(txt));
           return false;
@@ -266,6 +279,17 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     fitRef.current?.fit();
   }, [prefs]);
 
+  useEffect(() => {
+    if (isActive) {
+      try {
+        fitRef.current?.fit();
+        termRef.current?.focus();
+      } catch {
+        // ignore
+      }
+    }
+  }, [isActive]);
+
   const handleCopy = () => {
     const sel = termRef.current?.getSelection();
     if (sel) void navigator.clipboard?.writeText(sel);
@@ -298,7 +322,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   ];
 
   return (
-    <div className="ops-terminal-wrap">
+    <div className="ops-terminal-wrap" style={{ display: isActive ? 'flex' : 'none' }}>
       <div
         style={{
           display: 'flex',
@@ -319,7 +343,10 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           {connErr && <span style={{ color: '#fca5a5' }}>{connErr}</span>}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button className="ops-btn" type="button" onClick={() => setShowSearch((s) => !s)} title="Search (Ctrl+Shift+F)">
+          <button className="ops-btn" type="button" onClick={() => sendSignal('SIGINT')} title="Send SIGINT">
+            SIGINT
+          </button>
+          <button className="ops-btn" type="button" onClick={() => setShowSearch((s) => !s)} title={`Search (Ctrl+Shift+${prefs.shortcuts?.searchKey || 'F'})`}>
             <Search size={13} />
           </button>
           <button className="ops-btn" type="button" onClick={handleCopy} title="Copy selection">

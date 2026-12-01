@@ -281,24 +281,7 @@ func (c *Config) ApplySettingsMap(settings map[string]any) error {
 				next.BasePath = strings.TrimSpace(s)
 			}
 		case "allowed_origins":
-			switch val := v.(type) {
-			case string:
-				var out []string
-				for _, part := range strings.Split(val, ",") {
-					if p := strings.TrimSpace(part); p != "" {
-						out = append(out, p)
-					}
-				}
-				next.AllowedOrigins = out
-			case []any:
-				var out []string
-				for _, item := range val {
-					if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
-						out = append(out, strings.TrimSpace(s))
-					}
-				}
-				next.AllowedOrigins = out
-			}
+			next.AllowedOrigins = parseStringList(v)
 		case "default_backend":
 			if s, ok := v.(string); ok {
 				next.DefaultBackend = strings.TrimSpace(s)
@@ -306,6 +289,18 @@ func (c *Config) ApplySettingsMap(settings map[string]any) error {
 		case "network_policy":
 			if s, ok := v.(string); ok {
 				next.NetworkPolicy = strings.TrimSpace(s)
+			}
+		case "default_shell":
+			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+				next.DefaultShell = strings.TrimSpace(s)
+			}
+		case "tls_cert_file":
+			if s, ok := v.(string); ok {
+				next.TLSCertFile = strings.TrimSpace(s)
+			}
+		case "tls_key_file":
+			if s, ok := v.(string); ok {
+				next.TLSKeyFile = strings.TrimSpace(s)
 			}
 		case "memory_limit_mb":
 			if n, ok := toInt(v); ok {
@@ -330,6 +325,12 @@ func (c *Config) ApplySettingsMap(settings map[string]any) error {
 		case "max_duration_minutes":
 			if n, ok := toInt(v); ok {
 				next.MaxDurationMinutes = n
+			}
+		case "workspaces":
+			if wsList, ok := parseWorkspaces(v); ok {
+				next.Workspaces = wsList
+			} else {
+				return errors.New("invalid workspaces configuration")
 			}
 		case "ssh_enabled":
 			if b, ok := v.(bool); ok {
@@ -359,6 +360,12 @@ func (c *Config) ApplySettingsMap(settings map[string]any) error {
 			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
 				next.DockerHost = strings.TrimSpace(s)
 			}
+		case "docker_default_image":
+			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+				next.DockerDefaultImage = strings.TrimSpace(s)
+			}
+		case "docker_allowed_containers":
+			next.DockerAllowedContainers = parseStringList(v)
 		}
 	}
 	if err := next.Validate(); err != nil {
@@ -366,6 +373,53 @@ func (c *Config) ApplySettingsMap(settings map[string]any) error {
 	}
 	*c = next
 	return nil
+}
+
+func parseStringList(v any) []string {
+	var out []string
+	switch val := v.(type) {
+	case string:
+		for _, part := range strings.Split(val, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				out = append(out, p)
+			}
+		}
+	case []string:
+		for _, item := range val {
+			if p := strings.TrimSpace(item); p != "" {
+				out = append(out, p)
+			}
+		}
+	case []any:
+		for _, item := range val {
+			if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+				out = append(out, strings.TrimSpace(s))
+			}
+		}
+	}
+	if out == nil {
+		return []string{}
+	}
+	return out
+}
+
+func parseWorkspaces(v any) ([]WorkspaceProfile, bool) {
+	rawBytes, err := json.Marshal(v)
+	if err != nil {
+		return nil, false
+	}
+	if s, ok := v.(string); ok {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return []WorkspaceProfile{}, true
+		}
+		rawBytes = []byte(s)
+	}
+	var out []WorkspaceProfile
+	if err := json.Unmarshal(rawBytes, &out); err != nil {
+		return nil, false
+	}
+	return out, true
 }
 
 func toInt(v any) (int, bool) {

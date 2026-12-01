@@ -111,11 +111,26 @@ spec:
           type: "boolean"
           default: false
           description: "Allow SSH sessions to explicitly configured and pinned host profiles"
+        - key: "ssh_agent_enabled"
+          label: "Enable External SSH Agent"
+          type: "boolean"
+          default: false
+          description: "Allow using SSH_AUTH_SOCK for agent-backed profiles (forwarding stays disabled)"
         - key: "docker_enabled"
           label: "Enable Docker Operations"
           type: "boolean"
           default: false
           description: "Enable controlled Docker adapter (read-only inventory/logs first)"
+        - key: "docker_terminal_enabled"
+          label: "Enable Docker Sandbox Terminal Backend"
+          type: "boolean"
+          default: false
+          description: "Allow launching isolated Docker terminal containers (requires docker_enabled)"
+        - key: "docker_lifecycle_enabled"
+          label: "Enable Allowlisted Container Lifecycle"
+          type: "boolean"
+          default: false
+          description: "Allow confirmed start/stop/restart on allowlisted containers"
         - key: "docker_host"
           label: "Docker Engine Endpoint"
           type: "text"
@@ -126,6 +141,11 @@ spec:
           type: "boolean"
           default: false
           description: "Allow exec into explicitly allowlisted containers (requires docker_enabled)"
+        - key: "docker_allowed_containers"
+          label: "Allowed Docker Containers"
+          type: "text"
+          default: ""
+          description: "Comma-separated container names/IDs permitted for lifecycle or exec"
 
   rpc:
     protocol: "jsonrpc-2.0"

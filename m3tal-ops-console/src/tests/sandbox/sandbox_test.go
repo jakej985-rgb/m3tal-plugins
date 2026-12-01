@@ -85,10 +85,11 @@ func TestNativeSandboxIsolationAndFailClosed(t *testing.T) {
 		}
 	}()
 
-	// Probe inside sandbox: /etc/shadow denied, docker.sock absent, RO workspace readable, RO write denied.
+	// Probe inside sandbox: /etc/shadow denied, docker.sock absent, RO workspace readable, RO write denied, Seccomp filter active.
 	cmds := strings.Join([]string{
 		"cat /etc/shadow 2>&1 | head -n 1",
 		"ls /var/run/docker.sock 2>&1",
+		"grep -i '^Seccomp:' /proc/self/status",
 		"cat /workspace/proj/hello.txt; echo",
 		"touch /workspace/proj/mut.txt 2>&1",
 		"echo MARKER_A\"\"MARKER_B",
@@ -107,6 +108,9 @@ func TestNativeSandboxIsolationAndFailClosed(t *testing.T) {
 	output := out.String()
 	if !strings.Contains(output, "MARKER_AMARKER_B") {
 		t.Fatalf("sandbox shell did not execute commands cleanly:\n%s", output)
+	}
+	if !strings.Contains(output, "Seccomp:\t2") && !strings.Contains(output, "Seccomp: 2") {
+		t.Fatalf("expected Seccomp filter mode (2) inside sandbox:\n%s", output)
 	}
 	if strings.Contains(output, "root:*:") || strings.Contains(output, "root:$") {
 		t.Fatalf("sandbox leaked host /etc/shadow content:\n%s", output)

@@ -16,6 +16,9 @@ export const SSHPanel: React.FC<SSHPanelProps> = ({ client, sshEnabled, onConnec
   const [err, setErr] = useState('');
 
   const [newKeyName, setNewKeyName] = useState('');
+  const [importKeyName, setImportKeyName] = useState('');
+  const [importKeyPEM, setImportKeyPEM] = useState('');
+  const [importKeyPass, setImportKeyPass] = useState('');
   const [hostPort, setHostPort] = useState('');
   const [hostPubKey, setHostPubKey] = useState('');
 
@@ -23,6 +26,7 @@ export const SSHPanel: React.FC<SSHPanelProps> = ({ client, sshEnabled, onConnec
   const [profHost, setProfHost] = useState('');
   const [profPort, setProfPort] = useState(22);
   const [profUser, setProfUser] = useState('ops');
+  const [profAuthMode, setProfAuthMode] = useState<'key' | 'agent'>('key');
   const [profKeyID, setProfKeyID] = useState('');
 
   const refresh = async () => {
@@ -76,12 +80,18 @@ export const SSHPanel: React.FC<SSHPanelProps> = ({ client, sshEnabled, onConnec
           <input className="ops-input" placeholder="Host / IP" value={profHost} onChange={(e) => setProfHost(e.target.value)} />
           <input className="ops-input" style={{ width: 80 }} type="number" value={profPort} onChange={(e) => setProfPort(Number(e.target.value))} />
           <input className="ops-input" style={{ width: 110 }} placeholder="Username" value={profUser} onChange={(e) => setProfUser(e.target.value)} />
-          <select className="ops-select" value={profKeyID} onChange={(e) => setProfKeyID(e.target.value)}>
-            <option value="">Select Key...</option>
-            {keys.filter((k) => !k.revoked).map((k) => (
-              <option key={k.id} value={k.id}>{k.name}</option>
-            ))}
+          <select className="ops-select" value={profAuthMode} onChange={(e) => setProfAuthMode(e.target.value as 'key' | 'agent')}>
+            <option value="key">Keystore Key</option>
+            <option value="agent">SSH Agent</option>
           </select>
+          {profAuthMode === 'key' && (
+            <select className="ops-select" value={profKeyID} onChange={(e) => setProfKeyID(e.target.value)}>
+              <option value="">Select Key...</option>
+              {keys.filter((k) => !k.revoked).map((k) => (
+                <option key={k.id} value={k.id}>{k.name}</option>
+              ))}
+            </select>
+          )}
           <button
             className="ops-btn ops-btn-primary"
             type="button"
@@ -92,8 +102,8 @@ export const SSHPanel: React.FC<SSHPanelProps> = ({ client, sshEnabled, onConnec
                   host: profHost,
                   port: profPort,
                   username: profUser,
-                  auth_mode: 'key',
-                  key_id: profKeyID,
+                  auth_mode: profAuthMode,
+                  key_id: profAuthMode === 'key' ? profKeyID : undefined,
                   enabled: true,
                 });
                 setProfName('');
@@ -154,6 +164,31 @@ export const SSHPanel: React.FC<SSHPanelProps> = ({ client, sshEnabled, onConnec
               <KeyRound size={13} /> Generate Ed25519
             </button>
           </div>
+          <details style={{ marginBottom: 10 }}>
+            <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--text-secondary)' }}>Import Existing Private Key</summary>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+              <input className="ops-input" placeholder="Key name" value={importKeyName} onChange={(e) => setImportKeyName(e.target.value)} />
+              <textarea className="ops-textarea" rows={3} placeholder="Paste OpenSSH/PEM private key (never stored in browser)" value={importKeyPEM} onChange={(e) => setImportKeyPEM(e.target.value)} />
+              <input className="ops-input" type="password" placeholder="Passphrase (optional)" value={importKeyPass} onChange={(e) => setImportKeyPass(e.target.value)} />
+              <button
+                className="ops-btn"
+                type="button"
+                onClick={async () => {
+                  try {
+                    await client.importSSHKey(importKeyName.trim(), importKeyPEM, importKeyPass);
+                    setImportKeyName('');
+                    setImportKeyPEM('');
+                    setImportKeyPass('');
+                    await refresh();
+                  } catch (e) {
+                    setErr(e instanceof Error ? e.message : 'Key import failed');
+                  }
+                }}
+              >
+                Import & Encrypt Key
+              </button>
+            </div>
+          </details>
           <table className="ops-table">
             <thead>
               <tr><th>Name</th><th>Fingerprint</th><th>Status</th><th>Actions</th></tr>
@@ -201,13 +236,18 @@ export const SSHPanel: React.FC<SSHPanelProps> = ({ client, sshEnabled, onConnec
             </button>
           </div>
           <table className="ops-table">
-            <thead><tr><th>Host</th><th>Algorithm</th><th>Fingerprint</th></tr></thead>
+            <thead><tr><th>Host</th><th>Algorithm</th><th>Fingerprint</th><th></th></tr></thead>
             <tbody>
               {knownHosts.map((kh) => (
                 <tr key={kh.host_port}>
                   <td><code>{kh.host_port}</code></td>
                   <td>{kh.algorithm}</td>
                   <td><code style={{ fontSize: 11 }}>{kh.fingerprint}</code></td>
+                  <td>
+                    <button className="ops-btn ops-btn-danger" type="button" onClick={() => void client.deleteKnownHost(kh.host_port).then(refresh)}>
+                      <Trash2 size={12} />
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>

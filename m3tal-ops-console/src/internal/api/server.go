@@ -90,6 +90,7 @@ func NewServer(deps Dependencies) *Server {
 	mux.HandleFunc("DELETE /api/v1/ssh/keys/{id}", s.withAuthCap(security.CapSSHKeysManage, s.handleSSHRevokeKey))
 	mux.HandleFunc("GET /api/v1/ssh/known-hosts", s.withAuthCap(security.CapSSHConnect, s.handleSSHListKnownHosts))
 	mux.HandleFunc("POST /api/v1/ssh/known-hosts", s.withAuthCap(security.CapSSHKeysManage, s.handleSSHApproveHostKey))
+	mux.HandleFunc("DELETE /api/v1/ssh/known-hosts", s.withAuthCap(security.CapSSHKeysManage, s.handleSSHDeleteKnownHost))
 
 	// Docker Operations (disabled by default; read-only first)
 	mux.HandleFunc("GET /api/v1/docker/containers", s.withAuthCap(security.CapDockerRead, s.handleDockerList))
@@ -581,6 +582,21 @@ func (s *Server) handleSSHApproveHostKey(w http.ResponseWriter, r *http.Request)
 	}
 	s.deps.Audit.Log(security.AuditEvent{Category: "ssh", Action: "known_host.approve", Actor: p.Subject, Target: req.HostPort, Outcome: "allow"})
 	writeJSON(w, http.StatusOK, entry)
+}
+
+func (s *Server) handleSSHDeleteKnownHost(w http.ResponseWriter, r *http.Request) {
+	p := principalFromCtx(r)
+	hostPort := strings.TrimSpace(r.URL.Query().Get("host_port"))
+	if hostPort == "" {
+		writeError(w, http.StatusBadRequest, "MISSING_HOST_PORT", "host_port query parameter is required")
+		return
+	}
+	if err := s.deps.KnownHosts.Remove(hostPort); err != nil {
+		writeError(w, http.StatusInternalServerError, "KNOWN_HOST_DELETE_FAILED", err.Error())
+		return
+	}
+	s.deps.Audit.Log(security.AuditEvent{Category: "ssh", Action: "known_host.remove", Actor: p.Subject, Target: hostPort, Outcome: "allow"})
+	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 }
 
 func (s *Server) handleDockerList(w http.ResponseWriter, r *http.Request) {

@@ -65,11 +65,20 @@ func (n *NativeBackend) CreateSession(ctx context.Context, cfg execution.Session
 		return nil, err
 	}
 
+	// Attach compiled seccomp-bpf filter on FD 3 when supported on current arch.
+	useSeccomp := false
+	if bpf, berr := BuildSeccompBPFFilter(); berr == nil && len(bpf) > 0 {
+		useSeccomp = true
+	}
+
 	// Replace final "<shell> -i" with ulimit-enforced wrapper so memory/PID bounds
 	// are enforced inside the sandbox even without systemd user-scope delegation.
 	bwrapArgs := append([]string{}, spec.BwrapArgs...)
 	if len(bwrapArgs) >= 2 {
 		bwrapArgs = bwrapArgs[:len(bwrapArgs)-2]
+	}
+	if useSeccomp {
+		bwrapArgs = append([]string{"--seccomp", "3"}, bwrapArgs...)
 	}
 	wrapper := BuildUlimitShellWrapper(cfg.MemoryLimitMB, cfg.MaxPIDs, spec.Shell)
 	bwrapArgs = append(bwrapArgs, spec.Shell, "-c", wrapper)
@@ -91,16 +100,18 @@ func (n *NativeBackend) CreateSession(ctx context.Context, cfg execution.Session
 		Metadata: map[string]string{
 			"exec_path":     execPath,
 			"systemd_scope": fmt.Sprintf("%v", scoped),
+			"seccomp":       fmt.Sprintf("%v", useSeccomp),
 			"network":       cfg.NetworkPolicy,
 		},
 	}
 	// Store prepared command args on handle via internal wrapper stream.
 	handle.Stream = &nativePTYStream{
-		execPath: execPath,
-		execArgs: execArgs,
-		cols:     cfg.Cols,
-		rows:     cfg.Rows,
-		tempDir:  spec.TempDir,
+		execPath:   execPath,
+		execArgs:   execArgs,
+		cols:       cfg.Cols,
+		rows:       cfg.Rows,
+		tempDir:    spec.TempDir,
+		useSeccomp: useSeccomp,
 	}
 	return handle, nil
 }
@@ -152,11 +163,12 @@ func (n *NativeBackend) StopSession(_ context.Context, handle *execution.Executi
 }
 
 type nativePTYStream struct {
-	execPath string
-	execArgs []string
-	cols     uint16
-	rows     uint16
-	tempDir  string
+	execPath   string
+	execArgs   []string
+	cols       uint16
+	rows       uint16
+	tempDir    string
+	useSeccomp bool
 
 	mu     sync.Mutex
 	ptmx   *os.File
@@ -185,6 +197,17 @@ func (s *nativePTYStream) start() error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Setsid:  true,
 		Setctty: true,
+	}
+
+	var seccompFile *os.File
+	if s.useSeccomp {
+		f, err := NewSeccompFilterPipe()
+		if err != nil {
+			return fmt.Errorf("create seccomp filter pipe: %w", err)
+		}
+		seccompFile = f
+		cmd.ExtraFiles = []*os.File{seccompFile}
+		defer seccompFile.Close()
 	}
 
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{

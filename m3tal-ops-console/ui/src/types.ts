@@ -7,6 +7,11 @@ export interface TerminalPreferences {
   cursorBlink: boolean;
   scrollback: number;
   showMobileToolbar: 'auto' | 'always' | 'off';
+  shortcuts: {
+    searchKey: string;
+    copyKey: string;
+    pasteKey: string;
+  };
 }
 
 export const DEFAULT_PREFS: TerminalPreferences = {
@@ -16,6 +21,11 @@ export const DEFAULT_PREFS: TerminalPreferences = {
   cursorBlink: true,
   scrollback: 5000,
   showMobileToolbar: 'auto',
+  shortcuts: {
+    searchKey: 'F',
+    copyKey: 'C',
+    pasteKey: 'V',
+  },
 };
 
 export interface Principal {

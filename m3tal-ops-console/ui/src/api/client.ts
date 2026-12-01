@@ -246,6 +246,10 @@ export class OpsAPIClient {
   approveHostKey(host_port: string, public_key: string) {
     return this.request<KnownHostEntry>('POST', '/api/v1/ssh/known-hosts', { host_port, public_key });
   }
+  deleteKnownHost(host_port: string) {
+    const q = new URLSearchParams({ host_port }).toString();
+    return this.request<{ deleted: boolean }>('DELETE', `/api/v1/ssh/known-hosts?${q}`);
+  }
 
   // Docker
   async listDockerContainers(): Promise<DockerContainer[]> {

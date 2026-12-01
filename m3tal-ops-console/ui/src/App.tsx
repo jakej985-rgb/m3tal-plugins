@@ -207,8 +207,6 @@ export const App: React.FC = () => {
     );
   }
 
-  const activeSession = sessions.find((s) => s.id === activeSessionID) || null;
-
   return (
     <div className="ops-shell">
       <header className="ops-topbar">
@@ -282,19 +280,22 @@ export const App: React.FC = () => {
               </button>
             </div>
 
-            {activeSession ? (
-              <TerminalPane
-                key={activeSession.id}
-                client={client}
-                session={activeSession}
-                initialNonce={nonces[activeSession.id]}
-                prefs={prefs}
-                onStatusChange={(st) => {
-                  setSessions((prev) =>
-                    prev.map((x) => (x.id === activeSession.id ? { ...x, state: st as SessionSummary['state'] } : x)),
-                  );
-                }}
-              />
+            {sessions.length > 0 ? (
+              sessions.map((s) => (
+                <TerminalPane
+                  key={s.id}
+                  client={client}
+                  session={s}
+                  initialNonce={nonces[s.id]}
+                  prefs={prefs}
+                  isActive={s.id === activeSessionID}
+                  onStatusChange={(st) => {
+                    setSessions((prev) =>
+                      prev.map((x) => (x.id === s.id ? { ...x, state: st as SessionSummary['state'] } : x)),
+                    );
+                  }}
+                />
+              ))
             ) : (
               <div className="ops-panel" style={{ alignItems: 'center', justifyContent: 'center' }}>
                 <div className="ops-card" style={{ maxWidth: 460, textAlign: 'center' }}>
@@ -413,6 +414,20 @@ export const App: React.FC = () => {
                 <option value="off">Hidden</option>
               </select>
             </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, fontSize: 12 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                Search (Ctrl+Shift+)
+                <input className="ops-input" maxLength={1} value={prefs.shortcuts?.searchKey || 'F'} onChange={(e) => setPrefs({ ...prefs, shortcuts: { ...(prefs.shortcuts || DEFAULT_PREFS.shortcuts), searchKey: e.target.value.toUpperCase() } })} />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                Copy (Ctrl+Shift+)
+                <input className="ops-input" maxLength={1} value={prefs.shortcuts?.copyKey || 'C'} onChange={(e) => setPrefs({ ...prefs, shortcuts: { ...(prefs.shortcuts || DEFAULT_PREFS.shortcuts), copyKey: e.target.value.toUpperCase() } })} />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                Paste (Ctrl+Shift+)
+                <input className="ops-input" maxLength={1} value={prefs.shortcuts?.pasteKey || 'V'} onChange={(e) => setPrefs({ ...prefs, shortcuts: { ...(prefs.shortcuts || DEFAULT_PREFS.shortcuts), pasteKey: e.target.value.toUpperCase() } })} />
+              </label>
+            </div>
           </div>
         </div>
       )}
