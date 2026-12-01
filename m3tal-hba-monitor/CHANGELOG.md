@@ -73,6 +73,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.4.0] - 2026-12-01
+
+### 🚀 Changes & Improvements
+- **feat(hba-monitor): HBA-04 PCIe link and AER monitoring (#133)** (`351a9dc`)
+
+---
+
 ## [0.3.0] - 2026-12-01
 
 ### 🚀 Changes & Improvements
