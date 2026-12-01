@@ -323,7 +323,14 @@ func handleRequest(req *RPCRequest) {
 			StackName  string                 `json:"stack_name"`
 			Args       map[string]interface{} `json:"args"`
 		}
-		_ = json.Unmarshal(req.Params, &params)
+		if len(req.Params) > 0 {
+			// Reject the whole request on a decode error: partially decoded values
+			// must never be dispatched as an action.
+			if err := json.Unmarshal(req.Params, &params); err != nil {
+				sendError(req.ID, -32602, "Invalid action parameters: "+err.Error())
+				return
+			}
+		}
 
 		targetStack := params.Stack
 		if targetStack == "" {

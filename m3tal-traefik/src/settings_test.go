@@ -50,6 +50,85 @@ func resultError(t *testing.T, result rpcResult) string {
 	return message
 }
 
+// writeTraefikSettings persists a raw settings file, creating its directory.
+func writeTraefikSettings(t *testing.T, home, payload string) {
+	t.Helper()
+	t.Setenv("HOME", home)
+	path := traefikSettingsPath()
+	if path == "" {
+		t.Fatal("settings path is empty")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("create settings directory: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(payload), 0o600); err != nil {
+		t.Fatalf("write settings file: %v", err)
+	}
+}
+
+func TestEnvironmentOverridesSavedSettings(t *testing.T) {
+	writeTraefikSettings(t, t.TempDir(), `{"traefik_api_url":"http://127.0.0.1:9000"}`)
+	t.Setenv("M3TAL_TRAEFIK_API_URL", "http://127.0.0.1:7000")
+
+	settings := loadTraefikSettings()
+	if settings.APIURL != "http://127.0.0.1:7000" {
+		t.Fatalf("environment override lost after load: %#v", settings)
+	}
+}
+
+func TestInvalidSavedSettingsFallBackToDefaults(t *testing.T) {
+	for name, payload := range map[string]string{
+		"undecodable": `{"traefik_api_url":`,
+		"invalid":     `{"traefik_api_url":"ftp://127.0.0.1:8080"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("M3TAL_TRAEFIK_API_URL", "")
+			writeTraefikSettings(t, t.TempDir(), payload)
+
+			settings := loadTraefikSettings()
+			if settings.APIURL != "http://127.0.0.1:8080" {
+				t.Fatalf("invalid saved settings became active: %#v", settings)
+			}
+		})
+	}
+}
+
+func TestUndecodableActionParametersAreRejected(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("M3TAL_TRAEFIK_API_URL", "")
+
+	var writer bytes.Buffer
+	runServer(strings.NewReader(strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"m3tal.action","params":{"action_id":"set_settings","args":"nope"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
+	}, "\n")+"\n"), &writer)
+
+	lines := strings.Split(strings.TrimSpace(writer.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected two responses, got %q", writer.String())
+	}
+	var rejected struct {
+		Error *struct {
+			Code int `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(lines[0]), &rejected); err != nil {
+		t.Fatalf("invalid RPC response %q: %v", lines[0], err)
+	}
+	if rejected.Error == nil || rejected.Error.Code != -32602 {
+		t.Fatalf("undecodable action parameters were not rejected: %s", lines[0])
+	}
+	var response struct {
+		Result rpcResult `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &response); err != nil {
+		t.Fatalf("invalid RPC response %q: %v", lines[1], err)
+	}
+	if settings := resultSettings(t, response.Result); settings["traefik_api_url"] != "http://127.0.0.1:8080" {
+		t.Fatalf("rejected request changed settings: %#v", settings)
+	}
+}
+
 func TestSettingsRoundTripAppliesAndPersists(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

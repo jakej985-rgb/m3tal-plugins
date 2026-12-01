@@ -19,7 +19,13 @@ type smartSettings struct {
 }
 
 func defaultSmartSettings() smartSettings {
-	settings := smartSettings{ScanInterval: "60s", EnableSelftest: false}
+	return smartSettings{ScanInterval: "60s", EnableSelftest: false}
+}
+
+// applySmartEnvironment applies the documented environment overrides. They are
+// applied after the persisted file loads, so an operator can always override
+// saved settings.
+func applySmartEnvironment(settings smartSettings) smartSettings {
 	if value := strings.TrimSpace(os.Getenv("M3TAL_SMART_SCAN_INTERVAL")); value != "" {
 		if interval, err := time.ParseDuration(value); err == nil && interval > 0 {
 			settings.ScanInterval = interval.String()
@@ -44,15 +50,40 @@ var (
 	smartConfig     smartSettings
 )
 
-// loadSmartSettings reads the persisted settings, falling back to defaults.
+// loadSmartSettings reads the persisted settings. A file that cannot be decoded
+// or that fails validation is ignored, so a hand-edited bad value cannot become
+// active settings; environment overrides are applied last.
 func loadSmartSettings() smartSettings {
 	settings := defaultSmartSettings()
-	if path := smartSettingsPath(); path != "" {
-		if data, err := os.ReadFile(path); err == nil {
-			_ = json.Unmarshal(data, &settings)
-		}
+	if persisted, ok := readPersistedSmartSettings(smartSettingsPath()); ok {
+		settings = persisted
+	}
+	overridden := applySmartEnvironment(settings)
+	if err := validateCompleteSmartSettings(overridden); err == nil {
+		settings = overridden
 	}
 	return settings
+}
+
+// readPersistedSmartSettings reads the persisted settings file and reports
+// whether it holds usable settings. A missing, undecodable, or invalid file
+// reports false so the caller keeps its current value.
+func readPersistedSmartSettings(path string) (smartSettings, bool) {
+	if path == "" {
+		return smartSettings{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return smartSettings{}, false
+	}
+	var persisted smartSettings
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		return smartSettings{}, false
+	}
+	if err := validateCompleteSmartSettings(persisted); err != nil {
+		return smartSettings{}, false
+	}
+	return persisted, true
 }
 
 // initSmartSettings (re)loads the persisted settings into daemon state.
@@ -96,6 +127,16 @@ func validateSmartSettings(current smartSettings, values map[string]interface{})
 		settings.EnableSelftest = value
 	}
 	return settings, nil
+}
+
+// validateCompleteSmartSettings checks a whole settings value, including one
+// loaded from disk.
+func validateCompleteSmartSettings(settings smartSettings) error {
+	_, err := validateSmartSettings(settings, map[string]interface{}{
+		"scan_interval":   settings.ScanInterval,
+		"enable_selftest": settings.EnableSelftest,
+	})
+	return err
 }
 
 func saveSmartSettings(settings smartSettings) error {

@@ -50,6 +50,91 @@ func resultError(t *testing.T, result rpcResult) string {
 	return message
 }
 
+// writeSmartSettings persists a raw settings file, creating its directory.
+func writeSmartSettings(t *testing.T, home, payload string) {
+	t.Helper()
+	t.Setenv("HOME", home)
+	path := smartSettingsPath()
+	if path == "" {
+		t.Fatal("settings path is empty")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("create settings directory: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(payload), 0o600); err != nil {
+		t.Fatalf("write settings file: %v", err)
+	}
+}
+
+func TestEnvironmentOverridesSavedSettings(t *testing.T) {
+	t.Setenv("M3TAL_SMART_ENABLE_SELFTEST", "")
+	writeSmartSettings(t, t.TempDir(), `{"scan_interval":"5m","enable_selftest":true}`)
+	t.Setenv("M3TAL_SMART_SCAN_INTERVAL", "15s")
+
+	settings := loadSmartSettings()
+	if settings.ScanInterval != "15s" {
+		t.Fatalf("environment override lost after load: %q", settings.ScanInterval)
+	}
+	if !settings.EnableSelftest {
+		t.Fatalf("saved setting dropped by environment override: %#v", settings)
+	}
+}
+
+func TestInvalidSavedSettingsFallBackToDefaults(t *testing.T) {
+	for name, payload := range map[string]string{
+		"undecodable": `{"scan_interval":`,
+		"invalid":     `{"scan_interval":"not-a-duration","enable_selftest":true}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("M3TAL_SMART_SCAN_INTERVAL", "")
+			t.Setenv("M3TAL_SMART_ENABLE_SELFTEST", "")
+			writeSmartSettings(t, t.TempDir(), payload)
+
+			settings := loadSmartSettings()
+			if settings.ScanInterval != "60s" || settings.EnableSelftest {
+				t.Fatalf("invalid saved settings became active: %#v", settings)
+			}
+		})
+	}
+}
+
+func TestUndecodableActionParametersAreRejected(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("M3TAL_SMART_SCAN_INTERVAL", "")
+	t.Setenv("M3TAL_SMART_ENABLE_SELFTEST", "")
+
+	var writer bytes.Buffer
+	runServer(strings.NewReader(strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"m3tal.action","params":{"action_id":"set_settings","args":"nope"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
+	}, "\n")+"\n"), &writer)
+
+	lines := strings.Split(strings.TrimSpace(writer.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected two responses, got %q", writer.String())
+	}
+	var rejected struct {
+		Error *struct {
+			Code int `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(lines[0]), &rejected); err != nil {
+		t.Fatalf("invalid RPC response %q: %v", lines[0], err)
+	}
+	if rejected.Error == nil || rejected.Error.Code != -32602 {
+		t.Fatalf("undecodable action parameters were not rejected: %s", lines[0])
+	}
+	var response struct {
+		Result rpcResult `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &response); err != nil {
+		t.Fatalf("invalid RPC response %q: %v", lines[1], err)
+	}
+	if settings := resultSettings(t, response.Result); settings["scan_interval"] != "60s" {
+		t.Fatalf("rejected request changed settings: %#v", settings)
+	}
+}
+
 func TestSettingsRoundTripAppliesAndPersists(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

@@ -21,10 +21,16 @@ type assistantSettings struct {
 }
 
 func defaultAssistantSettings() assistantSettings {
-	settings := assistantSettings{
+	return assistantSettings{
 		LLMURL: "http://127.0.0.1:8080",
 		APIURL: "http://localhost:5050",
 	}
+}
+
+// applyAssistantEnvironment applies the documented environment overrides. They
+// are applied after the persisted file loads, so an operator can always override
+// saved settings.
+func applyAssistantEnvironment(settings assistantSettings) assistantSettings {
 	if value := strings.TrimSpace(os.Getenv("M3TAL_LLM_URL")); value != "" {
 		settings.LLMURL = strings.TrimRight(value, "/")
 	}
@@ -47,15 +53,40 @@ var (
 	assistantConfig     assistantSettings
 )
 
-// loadAssistantSettings reads the persisted settings, falling back to defaults.
+// loadAssistantSettings reads the persisted settings. A file that cannot be
+// decoded or that fails validation is ignored, so a hand-edited bad value cannot
+// become active settings; environment overrides are applied last.
 func loadAssistantSettings() assistantSettings {
 	settings := defaultAssistantSettings()
-	if path := assistantSettingsPath(); path != "" {
-		if data, err := os.ReadFile(path); err == nil {
-			_ = json.Unmarshal(data, &settings)
-		}
+	if persisted, ok := readPersistedAssistantSettings(assistantSettingsPath()); ok {
+		settings = persisted
+	}
+	overridden := applyAssistantEnvironment(settings)
+	if err := validateCompleteAssistantSettings(overridden); err == nil {
+		settings = overridden
 	}
 	return settings
+}
+
+// readPersistedAssistantSettings reads the persisted settings file and reports
+// whether it holds usable settings. A missing, undecodable, or invalid file
+// reports false so the caller keeps its current value.
+func readPersistedAssistantSettings(path string) (assistantSettings, bool) {
+	if path == "" {
+		return assistantSettings{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return assistantSettings{}, false
+	}
+	var persisted assistantSettings
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		return assistantSettings{}, false
+	}
+	if err := validateCompleteAssistantSettings(persisted); err != nil {
+		return assistantSettings{}, false
+	}
+	return persisted, true
 }
 
 // initAssistantSettings (re)loads the persisted settings into daemon state.
@@ -108,6 +139,16 @@ func validateAssistantSettings(current assistantSettings, values map[string]inte
 		settings.APIURL = strings.TrimRight(target, "/")
 	}
 	return settings, nil
+}
+
+// validateCompleteAssistantSettings checks a whole settings value, including one
+// loaded from disk.
+func validateCompleteAssistantSettings(settings assistantSettings) error {
+	_, err := validateAssistantSettings(settings, map[string]interface{}{
+		"llm_url": settings.LLMURL,
+		"api_url": settings.APIURL,
+	})
+	return err
 }
 
 func saveAssistantSettings(settings assistantSettings) error {

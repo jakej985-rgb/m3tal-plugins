@@ -518,7 +518,12 @@ func handleAction(req *RPCRequest) {
 	}
 
 	if req.Params != nil {
-		_ = json.Unmarshal(req.Params, &raw)
+		// Reject the whole request on a decode error: partially decoded values
+		// must never be dispatched as an action.
+		if err := json.Unmarshal(req.Params, &raw); err != nil {
+			sendError(req.ID, -32602, "Invalid action parameters", err.Error())
+			return
+		}
 	}
 
 	action := raw.ActionID

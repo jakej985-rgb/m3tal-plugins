@@ -18,7 +18,13 @@ type traefikSettings struct {
 }
 
 func defaultTraefikSettings() traefikSettings {
-	settings := traefikSettings{APIURL: "http://127.0.0.1:8080"}
+	return traefikSettings{APIURL: "http://127.0.0.1:8080"}
+}
+
+// applyTraefikEnvironment applies the documented environment overrides. They are
+// applied after the persisted file loads, so an operator can always override
+// saved settings.
+func applyTraefikEnvironment(settings traefikSettings) traefikSettings {
 	if value := strings.TrimSpace(os.Getenv("M3TAL_TRAEFIK_API_URL")); value != "" {
 		settings.APIURL = strings.TrimRight(value, "/")
 	}
@@ -38,15 +44,40 @@ var (
 	traefikConfig     traefikSettings
 )
 
-// loadTraefikSettings reads the persisted settings, falling back to defaults.
+// loadTraefikSettings reads the persisted settings. A file that cannot be
+// decoded or that fails validation is ignored, so a hand-edited bad value cannot
+// become active settings; environment overrides are applied last.
 func loadTraefikSettings() traefikSettings {
 	settings := defaultTraefikSettings()
-	if path := traefikSettingsPath(); path != "" {
-		if data, err := os.ReadFile(path); err == nil {
-			_ = json.Unmarshal(data, &settings)
-		}
+	if persisted, ok := readPersistedTraefikSettings(traefikSettingsPath()); ok {
+		settings = persisted
+	}
+	overridden := applyTraefikEnvironment(settings)
+	if err := validateCompleteTraefikSettings(overridden); err == nil {
+		settings = overridden
 	}
 	return settings
+}
+
+// readPersistedTraefikSettings reads the persisted settings file and reports
+// whether it holds usable settings. A missing, undecodable, or invalid file
+// reports false so the caller keeps its current value.
+func readPersistedTraefikSettings(path string) (traefikSettings, bool) {
+	if path == "" {
+		return traefikSettings{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return traefikSettings{}, false
+	}
+	var persisted traefikSettings
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		return traefikSettings{}, false
+	}
+	if err := validateCompleteTraefikSettings(persisted); err != nil {
+		return traefikSettings{}, false
+	}
+	return persisted, true
 }
 
 // initTraefikSettings (re)loads the persisted settings into daemon state.
@@ -86,6 +117,15 @@ func validateTraefikSettings(current traefikSettings, values map[string]interfac
 		settings.APIURL = strings.TrimRight(parsed.String(), "/")
 	}
 	return settings, nil
+}
+
+// validateCompleteTraefikSettings checks a whole settings value, including one
+// loaded from disk.
+func validateCompleteTraefikSettings(settings traefikSettings) error {
+	_, err := validateTraefikSettings(settings, map[string]interface{}{
+		"traefik_api_url": settings.APIURL,
+	})
+	return err
 }
 
 func saveTraefikSettings(settings traefikSettings) error {

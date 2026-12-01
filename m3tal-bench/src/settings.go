@@ -19,7 +19,13 @@ type benchSettings struct {
 }
 
 func defaultBenchSettings() benchSettings {
-	settings := benchSettings{CPUThreads: 8, DiskTarget: "/tmp"}
+	return benchSettings{CPUThreads: 8, DiskTarget: "/tmp"}
+}
+
+// applyBenchEnvironment applies the documented environment overrides. They are
+// applied after the persisted file loads, so an operator can always override
+// saved settings.
+func applyBenchEnvironment(settings benchSettings) benchSettings {
 	if value := strings.TrimSpace(os.Getenv("M3TAL_BENCH_CPU_THREADS")); value != "" {
 		if threads, err := strconv.Atoi(value); err == nil && threads > 0 {
 			settings.CPUThreads = threads
@@ -44,15 +50,40 @@ var (
 	benchConfig     benchSettings
 )
 
-// loadBenchSettings reads the persisted settings, falling back to defaults.
+// loadBenchSettings reads the persisted settings. A file that cannot be decoded
+// or that fails validation is ignored, so a hand-edited bad value cannot become
+// active settings; environment overrides are applied last.
 func loadBenchSettings() benchSettings {
 	settings := defaultBenchSettings()
-	if path := benchSettingsPath(); path != "" {
-		if data, err := os.ReadFile(path); err == nil {
-			_ = json.Unmarshal(data, &settings)
-		}
+	if persisted, ok := readPersistedBenchSettings(benchSettingsPath()); ok {
+		settings = persisted
+	}
+	overridden := applyBenchEnvironment(settings)
+	if err := validateCompleteBenchSettings(overridden); err == nil {
+		settings = overridden
 	}
 	return settings
+}
+
+// readPersistedBenchSettings reads the persisted settings file and reports
+// whether it holds usable settings. A missing, undecodable, or invalid file
+// reports false so the caller keeps its current value.
+func readPersistedBenchSettings(path string) (benchSettings, bool) {
+	if path == "" {
+		return benchSettings{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return benchSettings{}, false
+	}
+	var persisted benchSettings
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		return benchSettings{}, false
+	}
+	if err := validateCompleteBenchSettings(persisted); err != nil {
+		return benchSettings{}, false
+	}
+	return persisted, true
 }
 
 // initBenchSettings (re)loads the persisted settings into daemon state.
@@ -113,6 +144,16 @@ func validateBenchSettings(current benchSettings, values map[string]interface{})
 		settings.DiskTarget = filepath.Clean(target)
 	}
 	return settings, nil
+}
+
+// validateCompleteBenchSettings checks a whole settings value, including one
+// loaded from disk.
+func validateCompleteBenchSettings(settings benchSettings) error {
+	_, err := validateBenchSettings(settings, map[string]interface{}{
+		"cpu_threads": settings.CPUThreads,
+		"disk_target": settings.DiskTarget,
+	})
+	return err
 }
 
 func saveBenchSettings(settings benchSettings) error {
