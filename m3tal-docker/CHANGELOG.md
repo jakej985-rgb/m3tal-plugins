@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.10.3] - 2026-12-01
+
+### 🚀 Changes & Improvements
+- **fix(plugins): harden settings loading and action decoding across daemons (#129)** (`8bfbcaf`)
+
+---
+
 ## [0.10.2] - 2026-12-01
 
 ### 🚀 Changes & Improvements
