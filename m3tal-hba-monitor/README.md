@@ -269,8 +269,11 @@ name or model match. A motherboard SATA (`ahci`), NVMe, USB or virtio path stays
 link, but it is excluded from `storage_devices`, the drive table, the drive counts and the drive
 lifecycle. An optical or tape SCSI block device (`sr0`, `st0`) is `attachment: non_disk` and is
 excluded the same way: a readable SCSI type must be `0` (direct-access disk), with the `sd` kernel
-name used only when the type attribute is unavailable. If a host's PCI link cannot be read, or
-points at a PCI function missing from the PCI snapshot, its devices are `attachment: unknown`, the
+name used only when the type attribute is unavailable. A block-class partition (`sda1`) is not an
+independent drive: it has no SCSI device link of its own and is skipped without making the pass
+uncertain. If a host's PCI link cannot be read, points at a PCI function missing from the PCI
+snapshot, or carries PCI identity attributes (vendor/class) that cannot prove it is not a monitored
+controller, its devices are `attachment: unknown`, the
 pass sets `attachment_uncertain` and its status becomes `degraded`; they are never misattributed to
 a motherboard path and the lifecycle does not conclude removals from that pass. An LSI storage
 controller whose model is not in the registry is still an HBA path, so its drives stay visible
@@ -313,7 +316,9 @@ timestamps. A pass whose `pci`, `scsi_host`, `sas_device` or `block` source fail
 truncated, or whose host PCI attachment is uncertain, never concludes that a drive disappeared; it
 still advances last-seen evidence without advancing the complete-pass sequence. Two drives sharing
 one stable identity are ambiguous: their lifecycles are not merged, and add/remove reports for
-that key are suppressed until the identity is unique again. The tracker keeps WWID/SAS/serial
+that key are suppressed while the duplicate is present. Once the identity is unique again —
+including when no drive carries it — lifecycle conclusions resume, so a later disappearance is
+still reported. The tracker keeps WWID/SAS/serial
 aliases, so one of those identifiers appearing or disappearing migrates the lifecycle to the new
 primary key instead of reporting a removal plus an addition; local paths are deliberately not
 aliases, so a replacement drive is never merged by its transient path. The table is bounded and

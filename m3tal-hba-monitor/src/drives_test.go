@@ -709,6 +709,51 @@ func TestDriveDuplicateIdentityDoesNotFabricateLifecycle(t *testing.T) {
 	}
 }
 
+// TestDriveAmbiguousPassDoesNotStallLaterRemoval covers a drive that is unique,
+// then ambiguous, then gone. Ambiguity suppresses lifecycle reports while it
+// lasts, but it must not leave the tracker unable to conclude that the identity
+// disappeared.
+func TestDriveAmbiguousPassDoesNotStallLaterRemoval(t *testing.T) {
+	tracker, _, _ := baselineOneDrive(t)
+
+	ambiguous := oneDriveFixture("sdb")
+	addDuplicateWWIDDrive(ambiguous, "sdc", "0:0:1:0")
+	at := fixtureTime().Add(time.Minute)
+	found := discoverHardware(ambiguous, at, "linux")
+	if changes := tracker.observe(found.Devices, true, at); len(changes) != 0 {
+		t.Fatalf("ambiguous pass fabricated lifecycle changes: %#v", changes)
+	}
+
+	removed := removeDrivePass(t, tracker, fixtureTime().Add(2*time.Minute))
+	requireDriveRemoval(t, removed.DriveChanges, "device:wwid:5000c500a1b2c3d4")
+}
+
+// TestDriveIdentityChangeIntoAmbiguousKeyDoesNotFabricateRemoval covers a drive
+// that loses its WWID while another drive appears with the same serial. The two
+// now share one key, but the original drive is still present: it must not be
+// reported removed until the identity actually disappears.
+func TestDriveIdentityChangeIntoAmbiguousKeyDoesNotFabricateRemoval(t *testing.T) {
+	tracker, _, _ := baselineOneDrive(t)
+	now := fixtureTime()
+
+	f := oneDriveFixture("sdb")
+	delete(f.files, blockDevicesDir+"/sdb/wwid")
+	addDriveRecord(f, driveRecord{
+		KernelName: "sdc", SCSIAddress: "0:0:1:0", Vendor: "SEAGATE",
+		Model: "ST4000NM0035", Serial: "SN-sdb", WWID: "", Size: "1000",
+	})
+	at := now.Add(time.Minute)
+	found := discoverHardware(f, at, "linux")
+	if len(hbaStorageDevices(found)) != 2 {
+		t.Fatalf("expected two HBA drives: %#v", found.Devices)
+	}
+	changes := tracker.observe(found.Devices, true, at)
+	requireNoDriveChange(t, changes, driveChangeRemoved)
+
+	removed := removeDrivePass(t, tracker, at.Add(time.Minute))
+	requireDriveRemoval(t, removed.DriveChanges, "device:wwid:5000c500a1b2c3d4")
+}
+
 // TestDriveIncompletePassAdvancesLastSeen proves a degraded pass still updates
 // last-seen evidence without concluding presence or advancing the complete-pass
 // sequence.
@@ -1032,6 +1077,120 @@ func TestDriveUncertainAttachmentFromMissingHostAndBlockLink(t *testing.T) {
 				t.Fatalf("uncertain pass reached the HBA table: %#v", rows)
 			}
 		})
+	}
+}
+
+// baselineTracker starts a lifecycle on a first complete pass and fails if that
+// baseline reports any change.
+func baselineTracker(t *testing.T, found DiscoveryResult, at time.Time) *driveTracker {
+	t.Helper()
+	tracker := newDriveTracker()
+	if changes := tracker.observe(found.Devices, true, at); len(changes) != 0 {
+		t.Fatalf("baseline produced changes: %#v", changes)
+	}
+	return tracker
+}
+
+// TestDriveUnreadablePCIEvidenceDoesNotConcludeRemoval proves that unreadable
+// or malformed PCI identity attributes cannot turn a monitored HBA's drives
+// into non-HBA removals. A readable non-LSI identity still proves non-HBA.
+func TestDriveUnreadablePCIEvidenceDoesNotConcludeRemoval(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*fixtureSysfs)
+	}{
+		{"malformed vendor", func(f *fixtureSysfs) { f.file(pciDevicesDir+"/0000:03:00.0/vendor", "zzzz\n") }},
+		{"missing vendor", func(f *fixtureSysfs) { delete(f.files, pciDevicesDir+"/0000:03:00.0/vendor") }},
+		{"denied vendor", func(f *fixtureSysfs) { f.deny(pciDevicesDir + "/0000:03:00.0/vendor") }},
+		{"missing class", func(f *fixtureSysfs) { delete(f.files, pciDevicesDir+"/0000:03:00.0/class") }},
+		{"malformed class", func(f *fixtureSysfs) { f.file(pciDevicesDir+"/0000:03:00.0/class", "zzzz\n") }},
+		{"denied class", func(f *fixtureSysfs) { f.deny(pciDevicesDir + "/0000:03:00.0/class") }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			at := fixtureTime().Add(time.Minute)
+			tracker := baselineTracker(t, discoverHardware(driveFixture(), fixtureTime(), "linux"), fixtureTime())
+			f := driveFixture()
+			tc.mutate(f)
+			found := discoverHardware(f, at, "linux")
+			verifyUncertainPCIAttachment(t, found)
+			if changes := tracker.observe(found.Devices, drivePassComplete(found), at); len(changes) != 0 {
+				t.Fatalf("uncertain PCI identity concluded lifecycle changes: %#v", changes)
+			}
+			back := discoverHardware(driveFixture(), at.Add(time.Minute), "linux")
+			if changes := tracker.observe(back.Devices, drivePassComplete(back), at.Add(time.Minute)); len(changes) != 0 {
+				t.Fatalf("restored PCI identity fabricated lifecycle changes: %#v", changes)
+			}
+		})
+	}
+
+	t.Run("readable non-LSI vendor stays non-HBA", func(t *testing.T) {
+		requireNonHBADiscovery(t, func(f *fixtureSysfs) {
+			f.file(pciDevicesDir+"/0000:03:00.0/vendor", "0x8086\n")
+			delete(f.files, pciDevicesDir+"/0000:03:00.0/class")
+		})
+	})
+}
+
+// TestDriveReadableNonStorageClassProvesNonHBA keeps a readable NIC class from
+// becoming uncertain just because the vendor attribute is unreadable: class
+// evidence alone proves the function is not a storage controller.
+func TestDriveReadableNonStorageClassProvesNonHBA(t *testing.T) {
+	t.Run("denied vendor", func(t *testing.T) {
+		requireNonHBADiscovery(t, func(f *fixtureSysfs) {
+			f.file(pciDevicesDir+"/0000:03:00.0/class", "0x020000\n")
+			f.deny(pciDevicesDir + "/0000:03:00.0/vendor")
+		})
+	})
+	t.Run("malformed vendor", func(t *testing.T) {
+		requireNonHBADiscovery(t, func(f *fixtureSysfs) {
+			f.file(pciDevicesDir+"/0000:03:00.0/class", "0x020000\n")
+			f.file(pciDevicesDir+"/0000:03:00.0/vendor", "zzzz\n")
+		})
+	})
+}
+
+// requireNonHBADiscovery applies mutate to a fresh drive fixture and asserts
+// that discovery proves every drive non-HBA without an uncertain pass.
+func requireNonHBADiscovery(t *testing.T, mutate func(*fixtureSysfs)) {
+	t.Helper()
+	f := driveFixture()
+	mutate(f)
+	found := discoverHardware(f, fixtureTime(), "linux")
+	if found.AttachmentUncertain || !drivePassComplete(found) {
+		t.Fatalf("non-HBA evidence left the pass uncertain: %#v", found)
+	}
+	requireNonHBADrives(t, found)
+}
+
+func requireNonHBADrives(t *testing.T, found DiscoveryResult) {
+	t.Helper()
+	requireDriveAttachment(t, found, driveAttachmentNonHBA, attachmentBasisHostNotAdapter)
+}
+
+func verifyUncertainPCIAttachment(t *testing.T, found DiscoveryResult) {
+	t.Helper()
+	if len(found.Adapters) != 0 {
+		t.Fatalf("mutated PCI identity still identified an adapter: %#v", found.Adapters)
+	}
+	if !found.AttachmentUncertain || drivePassComplete(found) || found.Status != discoveryDegraded {
+		t.Fatalf("unreadable PCI identity did not degrade the pass: %#v", found)
+	}
+	if drives := hbaStorageDevices(found); len(drives) != 0 {
+		t.Fatalf("uncertain drives reached the HBA set: %#v", drives)
+	}
+	requireDriveAttachment(t, found, driveAttachmentUnknown, attachmentBasisHostPCIUnavailable)
+}
+
+// requireDriveAttachment asserts that both fixture drives carry the expected
+// attachment class and basis.
+func requireDriveAttachment(t *testing.T, found DiscoveryResult, attachment, basis string) {
+	t.Helper()
+	for _, kernelName := range []string{"sdb", "sdc"} {
+		raw := driveByKernel(t, found, kernelName)
+		if raw.Attachment != attachment || raw.AttachmentBasis != basis {
+			t.Fatalf("%s attachment = %#v", kernelName, raw.DriveEvidence)
+		}
 	}
 }
 

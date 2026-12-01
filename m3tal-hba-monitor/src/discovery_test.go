@@ -55,8 +55,10 @@ func (f *fixtureSysfs) dir(name string) *fixtureSysfs {
 	return f
 }
 
-// link adds a symlink whose target is resolved relative to its directory, the
-// way sysfs writes them.
+// link adds a symlink whose target is resolved relative to its logical fixture
+// directory. Real sysfs resolves links inside a class entry against the
+// physical directory the class symlink points at; the real-reader tests model
+// that layout on disk.
 func (f *fixtureSysfs) link(name, target string) *fixtureSysfs {
 	f.links[name] = target
 	f.register(path.Dir(name), path.Base(name))
@@ -267,6 +269,223 @@ func TestRealSysfsReadsAFixtureTreeOnDisk(t *testing.T) {
 	}
 	if _, err := reader.Resolve(base + "/driver_outside"); err == nil {
 		t.Fatal("Resolve accepted a link outside the sysfs root")
+	}
+
+	// A class entry is itself a symlink. Links inside the physical directory it
+	// points at are relative to that directory, not to the /class path used to
+	// reach them, so the resolver must follow the class entry first.
+	physical := "devices/pci0000:00/0000:00:02.0/virtio1/block/vda"
+	if err := os.MkdirAll(filepath.Join(root, physical), 0o755); err != nil {
+		t.Fatalf("create physical class target: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, blockDevicesDir), 0o755); err != nil {
+		t.Fatalf("create block class: %v", err)
+	}
+	if err := os.Symlink("../../"+physical, filepath.Join(root, blockDevicesDir, "vda")); err != nil {
+		t.Fatalf("create class symlink: %v", err)
+	}
+	if err := os.Symlink("../..", filepath.Join(root, physical, "device")); err != nil {
+		t.Fatalf("create physical device link: %v", err)
+	}
+	if target, err := reader.Resolve(blockDevicesDir + "/vda/device"); err != nil ||
+		target != "devices/pci0000:00/0000:00:02.0/virtio1" {
+		t.Fatalf("Resolve class device link = %q, %v", target, err)
+	}
+}
+
+// Realistic sysfs tree constants keep the tree builder and the assertions on
+// the same PCI addresses.
+const (
+	realisticHBAPCI  = "0000:03:00.0"
+	realisticAHCIPCI = "0000:00:1f.2"
+)
+
+// treeDir, treeFile and treeLink write a real on-disk sysfs-shaped tree. The
+// class entries are symlinks into devices/, matching the kernel layout.
+func treeDir(t *testing.T, root, name string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
+		t.Fatalf("create %s: %v", name, err)
+	}
+}
+
+func treeFile(t *testing.T, root, name, value string) {
+	t.Helper()
+	treeDir(t, root, path.Dir(name))
+	if err := os.WriteFile(filepath.Join(root, name), []byte(value), 0o644); err != nil {
+		t.Fatalf("write %s: %v", name, err)
+	}
+}
+
+func treeLink(t *testing.T, root, name, target string) {
+	t.Helper()
+	treeDir(t, root, path.Dir(name))
+	if err := os.Symlink(target, filepath.Join(root, name)); err != nil {
+		t.Skipf("cannot create symlinks here: %v", err)
+	}
+}
+
+// buildRealisticSysfsTree builds the layout the kernel actually presents:
+// /sys/class entries are symlinks into /sys/devices, and the device links
+// inside those physical directories are relative to the physical directory
+// rather than to the class path used to reach them.
+func buildRealisticSysfsTree(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	buildRealisticPCI(t, root)
+	buildRealisticSASDrive(t, root)
+	buildRealisticAHCIDrive(t, root)
+	return root
+}
+
+func buildRealisticPCI(t *testing.T, root string) {
+	t.Helper()
+	hbaPhysical := "devices/pci0000:00/" + realisticHBAPCI
+	ahciPhysical := "devices/pci0000:00/" + realisticAHCIPCI
+	treeDir(t, root, hbaPhysical)
+	treeDir(t, root, ahciPhysical)
+	treeDir(t, root, "bus/pci/drivers/mpt3sas")
+	treeLink(t, root, pciDevicesDir+"/"+realisticHBAPCI, "../../../"+hbaPhysical)
+	treeLink(t, root, pciDevicesDir+"/"+realisticAHCIPCI, "../../../"+ahciPhysical)
+
+	// SAS2308 controller evidence exposed in the 0x-prefixed kernel form.
+	for name, value := range map[string]string{
+		"vendor": "0x1000\n", "device": "0x0086\n",
+		"subsystem_vendor": "0x1000\n", "subsystem_device": "0x3020\n",
+		"class": "0x010700\n", "revision": "0x05\n",
+	} {
+		treeFile(t, root, hbaPhysical+"/"+name, value)
+	}
+	treeLink(t, root, hbaPhysical+"/driver", "../../../bus/pci/drivers/mpt3sas")
+
+	// A valid AHCI function the adapter registry does not claim.
+	treeFile(t, root, ahciPhysical+"/vendor", "0x8086\n")
+	treeFile(t, root, ahciPhysical+"/device", "0xa382\n")
+	treeFile(t, root, ahciPhysical+"/class", "0x010601\n")
+	treeFile(t, root, ahciPhysical+"/revision", "0x10\n")
+}
+
+func buildRealisticSASDrive(t *testing.T, root string) {
+	t.Helper()
+	host := "devices/pci0000:00/" + realisticHBAPCI + "/host0"
+	treeDir(t, root, host)
+	for name, value := range map[string]string{
+		"proc_name": "mpt3sas\n", "unique_id": "5 6c92bf000048d31\n",
+		"version_product": "LSISAS2308\n", "board_name": "LSI2308-IT\n",
+		"host_sas_address": "0x56c92bf000048d31\n", "version_fw": "20.00.06.00\n",
+	} {
+		treeFile(t, root, host+"/"+name, value)
+	}
+	// A SAS host hangs directly off its PCI function.
+	treeLink(t, root, host+"/device", "..")
+	treeLink(t, root, scsiHostsDir+"/host0", "../../"+host)
+
+	scsi := host + "/target0:0:0/0:0:0:0"
+	for name, value := range map[string]string{
+		"type": "0\n", "vendor": "SEAGATE\n", "model": "ST4000NM0035\n",
+		"rev": "0005\n", "serial": "Z1Z2ABCD\n",
+	} {
+		treeFile(t, root, scsi+"/"+name, value)
+	}
+	block := scsi + "/block/sdb"
+	treeFile(t, root, block+"/dev", "8:16\n")
+	treeFile(t, root, block+"/size", "7814037168\n")
+	treeFile(t, root, block+"/wwid", "5000c500a1b2c3d4\n")
+	treeLink(t, root, block+"/device", "../..")
+	treeFile(t, root, block+"/sdb1/partition", "1\n")
+	treeFile(t, root, block+"/sdb1/dev", "8:17\n")
+	treeFile(t, root, block+"/sdb1/size", "100\n")
+	treeLink(t, root, blockDevicesDir+"/sdb", "../../"+block)
+	treeLink(t, root, blockDevicesDir+"/sdb1", "../../"+block+"/sdb1")
+}
+
+func buildRealisticAHCIDrive(t *testing.T, root string) {
+	t.Helper()
+	host := "devices/pci0000:00/" + realisticAHCIPCI + "/ata1/host1"
+	treeDir(t, root, host)
+	treeFile(t, root, host+"/proc_name", "ahci\n")
+	treeFile(t, root, host+"/unique_id", "0\n")
+	// The device link resolves to the ATA port; its PCI parent is the
+	// function, so host attachment has to walk up.
+	treeLink(t, root, host+"/device", "..")
+	treeLink(t, root, scsiHostsDir+"/host1", "../../"+host)
+	scsi := host + "/target1:0:0/1:0:0:0"
+	for name, value := range map[string]string{
+		"type": "0\n", "vendor": "ATA\n", "model": "WDC WD40EFRX\n",
+		"rev": "0A82\n", "serial": "WD-1\n",
+	} {
+		treeFile(t, root, scsi+"/"+name, value)
+	}
+	block := scsi + "/block/sda"
+	treeFile(t, root, block+"/dev", "8:0\n")
+	treeFile(t, root, block+"/size", "7814037168\n")
+	treeLink(t, root, block+"/device", "../..")
+	treeLink(t, root, blockDevicesDir+"/sda", "../../"+block)
+}
+
+// TestRealSysfsDiscoversARealisticClassTree exercises discovery against the
+// real reader and on-disk symlinks, including a partition and an AHCI host that
+// must not degrade the pass or reach HBA drive attribution.
+func TestRealSysfsDiscoversARealisticClassTree(t *testing.T) {
+	result := discoverHardware(realSysfs{root: buildRealisticSysfsTree(t)}, fixtureTime(), "linux")
+	if result.Status != discoveryOK {
+		t.Fatalf("status = %q (sources %#v, diagnostics %#v)", result.Status, result.Sources, result.Diagnostics)
+	}
+	if result.AttachmentUncertain || !drivePassComplete(result) {
+		t.Fatalf("realistic class tree marked attachment uncertain: %#v", result)
+	}
+	if len(result.Adapters) != 1 || result.Adapters[0].PCIAddress != realisticHBAPCI {
+		t.Fatalf("adapters = %#v", result.Adapters)
+	}
+	verifyRealisticHostLinks(t, result)
+	verifyRealisticSASDrive(t, result)
+	verifyRealisticAHCIDrive(t, result)
+	for _, device := range result.Devices {
+		if device.KernelName == "sdb1" {
+			t.Fatalf("partition reached the raw device snapshot: %#v", device)
+		}
+	}
+	drives := requireStorageDeviceCount(t, buildObservationSet(result), 1)
+	if drives[0].LinuxPath != "/dev/sdb" {
+		t.Fatalf("normalized drive = %#v", drives[0])
+	}
+	requireNumberMeasurement(t, drives[0].Capacity, 4000787030016, "bytes")
+}
+
+func verifyRealisticHostLinks(t *testing.T, result DiscoveryResult) {
+	t.Helper()
+	pciByHost := map[string]string{}
+	for _, host := range result.SCSIHosts {
+		pciByHost[host.Name] = host.PCIAddress
+	}
+	if pciByHost["host0"] != realisticHBAPCI || pciByHost["host1"] != realisticAHCIPCI {
+		t.Fatalf("host PCI links = %#v", pciByHost)
+	}
+}
+
+func verifyRealisticSASDrive(t *testing.T, result DiscoveryResult) {
+	t.Helper()
+	sas := driveByKernel(t, result, "sdb")
+	if sas.Attachment != driveAttachmentHBA || sas.SCSIAddress != "0:0:0:0" {
+		t.Fatalf("SAS drive attachment = %#v", sas)
+	}
+	if sas.HostName != "host0" || sas.PCIAddress != realisticHBAPCI {
+		t.Fatalf("SAS drive host = %#v", sas)
+	}
+	if sas.Vendor.Value != "SEAGATE" || sas.Model.Value != "ST4000NM0035" ||
+		sas.Serial.Value != "Z1Z2ABCD" || sas.DeviceType.Value != "0" {
+		t.Fatalf("SAS drive evidence = %#v", sas)
+	}
+	if sas.WWID.Value != "5000c500a1b2c3d4" || sas.Identity != "5000c500a1b2c3d4" {
+		t.Fatalf("SAS drive identity = %#v", sas)
+	}
+}
+
+func verifyRealisticAHCIDrive(t *testing.T, result DiscoveryResult) {
+	t.Helper()
+	ahci := driveByKernel(t, result, "sda")
+	if ahci.Attachment != driveAttachmentNonHBA || ahci.Vendor.Value != "ATA" || ahci.Serial.Value != "WD-1" {
+		t.Fatalf("AHCI drive evidence = %#v", ahci)
 	}
 }
 

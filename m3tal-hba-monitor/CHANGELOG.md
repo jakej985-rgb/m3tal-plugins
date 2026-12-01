@@ -92,8 +92,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   direct-access SCSI disk (type `0`, or the `sd` driver when type is unavailable) and its SCSI host
   sits on a PCI function the adapter registry claims. Motherboard SATA, NVMe, USB and virtio paths
   remain raw `non_hba` block evidence; optical and tape devices remain raw `non_disk` evidence, and
-  an unreadable or unresolved host PCI link yields raw `unknown` attachment plus
-  `attachment_uncertain` on the pass, and the pass status becomes `degraded`. None reaches the
+  an unreadable or unresolved host PCI link, or a PCI identity that cannot rule out a monitored
+  controller, yields raw `unknown` attachment plus `attachment_uncertain` on the pass, and the pass
+  status becomes `degraded`. A block-class
+  partition is not a drive and is skipped without marking the pass uncertain. None reaches the
   normalized drive model, drive table, drive counts or drive lifecycle.
 - Drive identity prefers the WWID. SATA then prefers the drive serial over the expander-assigned
   SAS address, which can change on a port move; SAS and unknown protocols prefer a joined SAS
@@ -109,8 +111,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `drive_path_changed`, with previous/current Linux paths and first/last-seen timestamps. A failed
   or truncated `pci`, `scsi_host`, `sas_device` or `block` source, or an uncertain host PCI
   attachment, suppresses removal conclusions but still advances last-seen evidence. Duplicate
-  stable identities suppress add/remove reports
-  until the key is unique, and WWID/SAS/serial aliases migrate lifecycle history when identity
+  stable identities suppress add/remove reports while the duplicate is present, and a later
+  disappearance of the identity is still reported. WWID/SAS/serial aliases migrate lifecycle
+  history when identity
   evidence appears or disappears; transient local paths are never aliases. The table is bounded,
   and a daemon restart starts a new baseline.
 - Explicit per-drive health ownership: SAS/SCSI for `m3tal-hba-monitor`; ATA SMART for
@@ -124,9 +127,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `previous_linux_path`, `rediscovered`, `health_ownership`) and drive-domain shift findings.
 - Fixture coverage for SAS and SATA drives, canonical WWID forms, `/dev/sdX` renumbering, same
   model with different serials, missing and placeholder identifiers, hotplug/add/removal/
-  rediscovery, duplicate stable identities, incomplete sources, motherboard-vs-HBA and
-  optical-vs-disk paths, SAS-address identity, SATA serial identity across SAS-address changes,
-  missing hosts and unreadable block links, port association and bounded lifecycle state.
+  rediscovery, duplicate stable identities and an identity changing into a duplicate key,
+  incomplete sources, motherboard-vs-HBA and optical-vs-disk paths, SAS-address identity, SATA
+  serial identity across SAS-address changes, missing hosts, unreadable block links and PCI
+  identity, realistic class-symlink trees with partitions and AHCI hosts, port association and
+  bounded lifecycle state.
 
 ### Changed
 - PCIe enrichment adds at most seven reads per identified adapter under the existing pass budget;

@@ -100,6 +100,7 @@ func (t *driveTracker) observe(devices []BlockDevice, complete bool, now time.Ti
 	changes := []DriveChange{}
 	seen := map[string]bool{}
 	ambiguous := map[string]bool{}
+	ambiguousAliases := map[string]bool{}
 	for index := range devices {
 		key := keys[index]
 		if key == "" {
@@ -110,9 +111,20 @@ func (t *driveTracker) observe(devices []BlockDevice, complete bool, now time.Ti
 			// A duplicate stable identity is ambiguous evidence. Annotate any
 			// known history but never merge the two drives' lifecycles. The key
 			// still counts as seen, so an existing entry is not expired while
-			// the drives are visibly present.
+			// the drives are visibly present. Resolving by alias also keeps a
+			// drive whose identity evidence changed into the duplicate key from
+			// looking removed. A present entry advances its pass so a later
+			// disappearance is still concluded instead of stalling.
 			ambiguous[key] = true
-			annotateDrive(device, t.entries[key], observedAt)
+			aliases := driveIdentityAliases(*device)
+			entry, _ := t.resolveEntry(key, aliases)
+			annotateDrive(device, entry, observedAt)
+			if exact := t.entries[key]; exact != nil && exact.present {
+				exact.lastPass = t.pass
+			}
+			for _, alias := range aliases {
+				ambiguousAliases[alias] = true
+			}
 			seen[key] = true
 			continue
 		}
@@ -127,6 +139,23 @@ func (t *driveTracker) observe(devices []BlockDevice, complete bool, now time.Ti
 			changes = append(changes, change)
 		}
 		seen[key] = true
+	}
+	// A drive whose identity evidence changed into an ambiguous key is still
+	// physically present. Mark every present entry reachable through an
+	// ambiguous alias as seen this pass, and advance its pass so a later
+	// disappearance is still concluded. Absent entries are left alone: an
+	// ambiguous duplicate is not enough evidence for a rediscovery.
+	for entryKey, entry := range t.entries {
+		if !entry.present || seen[entryKey] {
+			continue
+		}
+		for _, alias := range entry.aliases {
+			if ambiguousAliases[alias] {
+				seen[entryKey] = true
+				entry.lastPass = t.pass
+				break
+			}
+		}
 	}
 	t.ambiguous = ambiguous
 	changes = append(changes, t.expireMissing(seen, observedAt)...)

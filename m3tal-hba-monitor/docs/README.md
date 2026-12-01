@@ -42,9 +42,11 @@ Sources, states, identity rules and bounds are documented in the
 - HBA drives are exactly the direct-access disk block devices whose SCSI host links to a storage
   controller the adapter registry claims. The SCSI type attribute must be `0`, with the `sd` kernel
   name used only when the type is unavailable. Motherboard SATA, NVMe, USB and virtio paths stay raw
-  `non_hba` evidence; optical and tape block devices stay raw `non_disk` evidence. A host whose PCI
-  link is unreadable or missing from the PCI snapshot yields raw `unknown` attachment, marks the
-  pass `attachment_uncertain` and degrades its status. None of these is ever attributed to an HBA
+  `non_hba` evidence; optical and tape block devices stay raw `non_disk` evidence. Block-class
+  partitions (`sda1`) are not independent drives and are skipped without marking the pass
+    uncertain. A host whose PCI link is unreadable or missing from the PCI snapshot, or whose PCI
+  identity cannot rule out a monitored controller, yields raw `unknown` attachment, marks the pass
+  `attachment_uncertain` and degrades its status. None of these is ever attributed to an HBA
   or counted as an HBA
   drive. Protocol follows explicit evidence only (`ATA` vendor = SATA, valid SAS endpoint = SAS,
   otherwise unknown), and a renumbered `/dev/sdX` keeps one stable drive key while recording the
@@ -54,7 +56,9 @@ Sources, states, identity rules and bounds are documented in the
   `block` source, or an uncertain host PCI attachment, suppresses disappearance conclusions but
   still advances last-seen evidence. Two
   drives sharing one stable identity are ambiguous and their add/remove reports are suppressed
-  until the key is unique. WWID/SAS/serial aliases migrate a lifecycle to the new primary key when
+  while the duplicate is present; once the key is unique again, including when no drive carries
+  it, a later disappearance is still reported. WWID/SAS/serial aliases migrate a lifecycle to the
+  new primary key when
   identity evidence appears or disappears, while transient local paths are never aliases. Missing
   identifiers stay unresolved and non-correlatable instead of becoming a fake stable identity.
 - WWNs are canonicalized to one lowercase body, so `0x…`, `naa.…` and `eui.…` spellings of the

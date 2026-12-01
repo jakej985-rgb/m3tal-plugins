@@ -318,6 +318,39 @@ func (p *discoveryPass) visitPCI(address string) bool {
 	return true
 }
 
+// hostPCIState records how a host's resolved sysfs parent relates to the PCI
+// snapshot.
+type hostPCIState int
+
+const (
+	hostPCINone hostPCIState = iota
+	hostPCIKnown
+	hostPCIMissing
+)
+
+// hostPCIAddress walks from a host's resolved parent toward the sysfs root to
+// find the PCI function it sits on. A SCSI host can hang directly off the PCI
+// function (mpt3sas) or off a transport port or ATA link below it (libata), so
+// the immediate parent's basename is not enough. The nearest PCI-looking
+// ancestor wins; one absent from the snapshot leaves attachment uncertain,
+// while a host with no PCI ancestor at all (iSCSI, loopback) is not an HBA.
+func (p *discoveryPass) hostPCIAddress(target string) (string, hostPCIState) {
+	current := path.Clean(target)
+	for {
+		if base := path.Base(current); isPCIAddress(base) {
+			if p.pciSeen[base] {
+				return base, hostPCIKnown
+			}
+			return base, hostPCIMissing
+		}
+		parent := path.Dir(current)
+		if parent == current {
+			return "", hostPCINone
+		}
+		current = parent
+	}
+}
+
 // visitHost records one SCSI host and links it to its PCI device when the host
 // sits on one.
 func (p *discoveryPass) visitHost(name string) bool {
@@ -340,11 +373,12 @@ func (p *discoveryPass) visitHost(name string) bool {
 	target, err := p.reader.Resolve(base + "/device")
 	switch {
 	case err == nil:
-		address := path.Base(target)
-		if p.pciSeen[address] {
+		address, state := p.hostPCIAddress(target)
+		switch state {
+		case hostPCIKnown:
 			host.PCIAddress = address
 			host.PCIKnown = true
-		} else {
+		case hostPCIMissing:
 			host.PCIUncertain = true
 			p.attachmentUncertain = true
 			p.note(
@@ -388,6 +422,12 @@ func (p *discoveryPass) attachPHYCounts(report SourceReport) {
 // and PCI links come from the SCSI address and the host table, never from the
 // kernel device name.
 func (p *discoveryPass) visitBlock(kernelName string) bool {
+	// The block class lists partitions beside their whole disks. A partition
+	// has no SCSI device link, is not an independent drive, and must neither
+	// mark the pass uncertain nor add diagnostic noise.
+	if isSCSIPartitionName(kernelName) {
+		return false
+	}
 	scsiDir, err := p.reader.Resolve(blockDevicesDir + "/" + kernelName + "/device")
 	if err != nil {
 		if isSCSIDiskName(kernelName) {

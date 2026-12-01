@@ -16,12 +16,13 @@ const (
 	driveAttachmentNonDisk = "non_disk"
 	driveAttachmentUnknown = "unknown"
 
-	attachmentBasisAdapter        = "adapter_pci"
-	attachmentBasisHostNotAdapter = "host_not_an_adapter"
-	attachmentBasisHostWithoutPCI = "host_without_pci"
-	attachmentBasisHostUnresolved = "host_unresolved"
-	attachmentBasisHostUncertain  = "host_pci_uncertain"
-	attachmentBasisNotADisk       = "not_a_scsi_disk"
+	attachmentBasisAdapter            = "adapter_pci"
+	attachmentBasisHostNotAdapter     = "host_not_an_adapter"
+	attachmentBasisHostWithoutPCI     = "host_without_pci"
+	attachmentBasisHostUnresolved     = "host_unresolved"
+	attachmentBasisHostUncertain      = "host_pci_uncertain"
+	attachmentBasisHostPCIUnavailable = "host_pci_identity_unavailable"
+	attachmentBasisNotADisk           = "not_a_scsi_disk"
 )
 
 // Drive protocol evidence. Protocol is never guessed from a model string: an
@@ -79,12 +80,16 @@ func (p *discoveryPass) classifyBlockDevices(adapters []Adapter) {
 	for _, host := range p.hosts {
 		hosts[host.Name] = host
 	}
+	pciByAddress := make(map[string]PCIDevice, len(p.pci))
+	for _, device := range p.pci {
+		pciByAddress[device.Address] = device
+	}
 	sasEvidence := p.sasEvidenceBySCSI()
 
 	tally := driveAttachmentTally{}
 	for index := range p.devices {
 		device := &p.devices[index]
-		applyDriveAttachment(device, hosts, adapterPCI)
+		applyDriveAttachment(device, hosts, adapterPCI, pciByAddress)
 		if device.Attachment == driveAttachmentUnknown {
 			p.attachmentUncertain = true
 		}
@@ -116,7 +121,12 @@ func (p *discoveryPass) classifyBlockDevices(adapters []Adapter) {
 // applyDriveAttachment requires both a resolved SCSI host and an adapter entry
 // for the host's PCI function. That is topology evidence; a kernel name or a
 // matching drive model would not be.
-func applyDriveAttachment(device *BlockDevice, hosts map[string]SCSIHost, adapterPCI map[string]bool) {
+func applyDriveAttachment(
+	device *BlockDevice,
+	hosts map[string]SCSIHost,
+	adapterPCI map[string]bool,
+	pciByAddress map[string]PCIDevice,
+) {
 	if !isSCSIDiskDevice(device) {
 		device.Attachment, device.AttachmentBasis = driveAttachmentNonDisk, attachmentBasisNotADisk
 		return
@@ -129,11 +139,35 @@ func applyDriveAttachment(device *BlockDevice, hosts map[string]SCSIHost, adapte
 		device.Attachment, device.AttachmentBasis = driveAttachmentUnknown, attachmentBasisHostUncertain
 	case !host.PCIKnown || host.PCIAddress == "":
 		device.Attachment, device.AttachmentBasis = driveAttachmentNonHBA, attachmentBasisHostWithoutPCI
-	case !adapterPCI[host.PCIAddress]:
-		device.Attachment, device.AttachmentBasis = driveAttachmentNonHBA, attachmentBasisHostNotAdapter
-	default:
+	case adapterPCI[host.PCIAddress]:
 		device.Attachment, device.AttachmentBasis = driveAttachmentHBA, attachmentBasisAdapter
+	default:
+		// The host's PCI function is present but no adapter claimed it. Only a
+		// readable identity that rules out a monitored controller proves this is
+		// a non-HBA path; unreadable or malformed vendor/class evidence leaves
+		// attachment unknown so lifecycle removal stays suppressed.
+		pci, found := pciByAddress[host.PCIAddress]
+		if !found || !pciIdentityProvesNonHBA(pci) {
+			device.Attachment, device.AttachmentBasis = driveAttachmentUnknown, attachmentBasisHostPCIUnavailable
+			return
+		}
+		device.Attachment, device.AttachmentBasis = driveAttachmentNonHBA, attachmentBasisHostNotAdapter
 	}
+}
+
+// pciIdentityProvesNonHBA reports whether a PCI function's readable identity
+// proves it cannot be a controller this plugin tracks. A readable non-storage
+// class proves a non-HBA path regardless of vendor, and a readable non-LSI
+// vendor proves it for any class. Class or vendor evidence that is unavailable
+// leaves the answer open, so a possible adapter stays uncertain.
+func pciIdentityProvesNonHBA(device PCIDevice) bool {
+	if device.Class.Available() && !monitoredStorageClass(device.Class) {
+		return true
+	}
+	if !device.Vendor.Available() {
+		return false
+	}
+	return device.Vendor.Value != lsiVendorID
 }
 
 // isSCSIDiskDevice keeps optical, tape and other SCSI block devices out of drive
@@ -147,8 +181,42 @@ func isSCSIDiskDevice(device *BlockDevice) bool {
 	return isSCSIDiskName(device.KernelName)
 }
 
+// splitSCSIName separates an sd kernel name into its disk-letter prefix and any
+// partition suffix: sdaa12 becomes (sdaa, 12). Non-sd names report ok false.
+func splitSCSIName(kernelName string) (letters, suffix string, ok bool) {
+	body, ok := strings.CutPrefix(kernelName, "sd")
+	if !ok {
+		return "", "", false
+	}
+	index := 0
+	for index < len(body) && body[index] >= 'a' && body[index] <= 'z' {
+		index++
+	}
+	return body[:index], body[index:], true
+}
+
+// isSCSIDiskName reports whether a kernel name is a whole SCSI disk (sda,
+// sdaa). The block class also lists partitions (sda1); those are not drives and
+// have no SCSI device link, so digits must not be accepted here.
 func isSCSIDiskName(kernelName string) bool {
-	return strings.HasPrefix(kernelName, "sd")
+	letters, suffix, ok := splitSCSIName(kernelName)
+	return ok && letters != "" && suffix == ""
+}
+
+// isSCSIPartitionName reports whether a kernel name is a partition of an SCSI
+// disk (sda1, sdaa12). Partitions appear in the block class but have no device
+// link and must be skipped without marking attachment uncertain.
+func isSCSIPartitionName(kernelName string) bool {
+	letters, suffix, ok := splitSCSIName(kernelName)
+	if !ok || letters == "" || suffix == "" {
+		return false
+	}
+	for _, char := range suffix {
+		if char < '0' || char > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // isHBADrive is the single attachment test used by the model, table, metrics and
