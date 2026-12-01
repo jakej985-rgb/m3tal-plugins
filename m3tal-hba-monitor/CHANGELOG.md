@@ -85,6 +85,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixture coverage for an eight-PHY SAS2308, empty/active/disabled PHYs, expander and enclosure
   topology, missing/malformed attributes, link-rate transitions, device moves, duplicate and
   incomplete SAS addresses, permission denial and partial topology.
+- HBA-07 drive discovery and stable identity mapping: SAS/SATA devices reached through a monitored
+  controller, with vendor, model, serial, WWN, SAS address, capacity, firmware, protocol, Linux
+  path, SCSI address, controller/port links and first/last seen.
+- HBA-versus-non-HBA attachment from controller topology: a drive is attributed only when it is a
+  direct-access SCSI disk (type `0`, or the `sd` driver when type is unavailable) and its SCSI host
+  sits on a PCI function the adapter registry claims. Motherboard SATA, NVMe, USB and virtio paths
+  remain raw `non_hba` block evidence; optical and tape devices remain raw `non_disk` evidence, and
+  an unreadable or unresolved host PCI link yields raw `unknown` attachment plus
+  `attachment_uncertain` on the pass, and the pass status becomes `degraded`. None reaches the
+  normalized drive model, drive table, drive counts or drive lifecycle.
+- Drive identity prefers the WWID. SATA then prefers the drive serial over the expander-assigned
+  SAS address, which can change on a port move; SAS and unknown protocols prefer a joined SAS
+  address, then the serial. WWNs are
+  canonicalized to one lowercase body across `0x`, `naa.`, `eui.`, `t10.` and `ata-` spellings;
+  non-hex `naa.`/`eui.` bodies are malformed. Placeholder and all-zero identifiers are missing
+  evidence; a drive without any identifier stays unresolved, non-correlatable and keyed only by a
+  plugin-local transient reference. `/dev/sdX` renumbering keeps one stable drive, records the path
+  change and never duplicates the drive.
+- Conservative protocol evidence: an `ATA` SCSI vendor is SATA, a valid SAS endpoint is SAS, and
+  anything else stays unknown. A model string is never used to guess a protocol.
+- Process-local drive lifecycle tracking: `drive_added`, `drive_removed`, `drive_rediscovered` and
+  `drive_path_changed`, with previous/current Linux paths and first/last-seen timestamps. A failed
+  or truncated `pci`, `scsi_host`, `sas_device` or `block` source, or an uncertain host PCI
+  attachment, suppresses removal conclusions but still advances last-seen evidence. Duplicate
+  stable identities suppress add/remove reports
+  until the key is unique, and WWID/SAS/serial aliases migrate lifecycle history when identity
+  evidence appears or disappears; transient local paths are never aliases. The table is bounded,
+  and a daemon restart starts a new baseline.
+- Explicit per-drive health ownership: SAS/SCSI for `m3tal-hba-monitor`; ATA SMART for
+  `smart-disk` on SATA, unresolved for an unknown protocol, not applicable to SAS; NVMe not
+  applicable. HBA-07 collects no drive health and neither imports, invokes nor requires
+  `m3tal-smart`, so an HBA-attached SATA drive is still discovered and placed in topology when it
+  is absent. Existing v1 `DriveHealth` source/reason tokens stay `m3tal-smart`; only the new
+  `health_ownership` field uses the `smart-disk` plugin name.
+- Additive drive model fields (`attachment`, `protocol`, `linux_path`, `scsi_address`, `wwn`,
+  `sas_address`, `capacity`, `firmware`, `port_keys`, `first_seen`, `last_seen`, `path_changed`,
+  `previous_linux_path`, `rediscovered`, `health_ownership`) and drive-domain shift findings.
+- Fixture coverage for SAS and SATA drives, canonical WWID forms, `/dev/sdX` renumbering, same
+  model with different serials, missing and placeholder identifiers, hotplug/add/removal/
+  rediscovery, duplicate stable identities, incomplete sources, motherboard-vs-HBA and
+  optical-vs-disk paths, SAS-address identity, SATA serial identity across SAS-address changes,
+  missing hosts and unreadable block links, port association and bounded lifecycle state.
 
 ### Changed
 - PCIe enrichment adds at most seven reads per identified adapter under the existing pass budget;
@@ -98,6 +140,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   firmware, SAS address, PHYs, drives) instead of host-centric.
 - `hba_controllers_total` now counts adapters; `hba_scsi_hosts_total` carries the previous
   SCSI-host count, and `hba_adapters_unknown_total` counts unidentified controllers.
+- `hba_devices_total` now counts HBA-attached drives only. New additive metrics
+  `hba_drive_protocol_sas_total`, `hba_drive_protocol_sata_total`,
+  `hba_drive_protocol_unknown_total`, `hba_non_hba_block_devices_total`,
+  `hba_non_disk_block_devices_total` and `hba_unknown_attachment_block_devices_total` make the
+  split explicit; the `hba_devices` table is now titled
+  `HBA-Attached Drives` and includes the stable identity and basis, Linux path, protocol, WWN, SAS
+  address, capacity, SCSI address, controller and first/last seen.
+- The raw `block_devices` snapshot still carries every SCSI-attached block device and adds its
+  attachment class/basis, size, protocol/basis, SAS address and lifecycle annotations; `plugin.yaml`
+  and settings are unchanged.
 
 ## [0.1.0] - 2026-12-01
 

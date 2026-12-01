@@ -7,22 +7,24 @@ PHYs, expanders, and attached drives.
 
 - Owned here: PCIe/SAS topology, controller and PHY health, SAS/SATA link errors, and SAS/SCSI
   drive health through the controller.
-- Owned by [`m3tal-smart`](../../m3tal-smart/): SATA/ATA SMART and NVMe telemetry. The two plugins
-  are independently installable and do not depend on each other at runtime.
+- Owned by [`smart-disk`](../../m3tal-smart/) (process `m3tal-smart`): SATA/ATA SMART and NVMe
+  telemetry. The two plugins are independently installable and do not depend on each other at
+  runtime.
 - Read-only by default: no arbitrary shell commands, no writes to controller firmware or drive
   configuration.
 
 ## Status
 
 HBA-01 scaffold, HBA-02 discovery, HBA-03 controller identification, HBA-04 PCIe link/AER
-monitoring, HBA-05 collection data model and HBA-06 SAS topology/PHY monitoring. The daemon
-implements identity, lifecycle, configuration, a bounded read-only sysfs discovery pass (PCI
-functions, SCSI/SAS hosts, PHYs, ports, end devices, expanders, enclosures and SCSI-attached block
-devices), an LSI/Broadcom adapter registry (SAS2008, SAS2308, SAS3008 plus LSI-branded board
-models; unknown controllers reported as unsupported), per-adapter PCIe capability/negotiation and
-AER evidence, full SAS topology and raw PHY counter evidence, and a collector that reports all of
-it. SMART passthrough, event correlation, drive health and history storage arrive in later tasks of
-epic #84.
+monitoring, HBA-05 collection data model, HBA-06 SAS topology/PHY monitoring and HBA-07 drive
+discovery/stable identity mapping. The daemon implements identity, lifecycle, configuration, a
+bounded read-only sysfs discovery pass (PCI functions, SCSI/SAS hosts, PHYs, ports, end devices,
+expanders, enclosures and SCSI-attached block devices), an LSI/Broadcom adapter registry (SAS2008,
+SAS2308, SAS3008 plus LSI-branded board models; unknown controllers reported as unsupported),
+per-adapter PCIe capability/negotiation and AER evidence, full SAS topology and raw PHY counter
+evidence, HBA-attached drive identity/attachment/protocol/lifecycle evidence, and a collector that
+reports all of it. SMART passthrough, event correlation, drive health and history storage arrive in
+later tasks of epic #84.
 
 ## Discovery
 
@@ -33,8 +35,30 @@ Sources, states, identity rules and bounds are documented in the
   are read independently; one may fail without cancelling the others.
 - `ok`, `missing`, `permission_denied`, `malformed`, `unsupported`, `truncated` and `error` are
   distinct states, and unavailable values are never rendered as zero.
-- The discovery snapshot uses a WWID display identity with a SCSI-address fallback. The normalized
-  observation model uses WWID, then serial, and keeps kernel/SCSI/PCI paths transient.
+- The discovery snapshot uses a WWID display identity, then a joined SAS address, with a
+  SCSI-address fallback. The normalized observation model uses WWID; SATA then prefers its serial
+  over the expander-assigned SAS address, while SAS/unknown protocols prefer SAS address then
+  serial. Linux/kernel/SCSI/PCI paths stay transient.
+- HBA drives are exactly the direct-access disk block devices whose SCSI host links to a storage
+  controller the adapter registry claims. The SCSI type attribute must be `0`, with the `sd` kernel
+  name used only when the type is unavailable. Motherboard SATA, NVMe, USB and virtio paths stay raw
+  `non_hba` evidence; optical and tape block devices stay raw `non_disk` evidence. A host whose PCI
+  link is unreadable or missing from the PCI snapshot yields raw `unknown` attachment, marks the
+  pass `attachment_uncertain` and degrades its status. None of these is ever attributed to an HBA
+  or counted as an HBA
+  drive. Protocol follows explicit evidence only (`ATA` vendor = SATA, valid SAS endpoint = SAS,
+  otherwise unknown), and a renumbered `/dev/sdX` keeps one stable drive key while recording the
+  path change. A SATA drive's serial, not its expander-assigned SAS address, is its stable key.
+- Drive lifecycle is process-local: complete passes add, remove, rediscover and path-change drives
+  with first/last-seen timestamps. A failed or truncated `pci`, `scsi_host`, `sas_device` or
+  `block` source, or an uncertain host PCI attachment, suppresses disappearance conclusions but
+  still advances last-seen evidence. Two
+  drives sharing one stable identity are ambiguous and their add/remove reports are suppressed
+  until the key is unique. WWID/SAS/serial aliases migrate a lifecycle to the new primary key when
+  identity evidence appears or disappears, while transient local paths are never aliases. Missing
+  identifiers stay unresolved and non-correlatable instead of becoming a fake stable identity.
+- WWNs are canonicalized to one lowercase body, so `0x…`, `naa.…` and `eui.…` spellings of the
+  same identifier do not create different stable IDs; non-hex `naa.`/`eui.` bodies are malformed.
 - Controllers are identified from PCI vendor/device/subsystem IDs. Subsystem IDs only refine a
   device match, never replace it; unknown LSI controllers are reported as unsupported instead of
   being dropped, and non-LSI controllers are left in the PCI snapshot untouched.
@@ -64,19 +88,26 @@ The versioned collection payload is documented in the
   `m3tal.device-identity/v1` contract it is keyed by. The manifest owns the release version and
   `m3tal.init` keeps its own handshake report; the payload does not embed a copy that can go stale.
 - Controller, PCIe link, SAS port, SAS PHY, SAS enclosure, storage device, protocol-specific drive
-  health, event, finding, alert and health-snapshot models are normalized; the payload is built
-  from discovery, never from UI tables. HBA-06 populates ports, PHYs and enclosures from the SAS
-  sysfs classes.
+  health, health ownership, event, finding, alert and health-snapshot models are normalized; the
+  payload is built from discovery, never from UI tables. HBA-06 populates ports, PHYs and
+  enclosures from the SAS sysfs classes, and HBA-07 populates storage devices with their identity,
+  attachment, protocol, capacity, controller/port links and lifecycle annotations.
 - Measurements carry source, timestamp and availability. A valid zero is `value: 0` with
   `availability: ok`; unavailable evidence is never zero.
-- Stable IDs are SAS addresses, WWIDs or serials. Kernel names, SCSI/PCI addresses and sysfs paths
-  are transient references only, and ambiguous or conflicting identities stay separate.
+- Stable IDs are SAS addresses, WWIDs or serials. Linux/kernel names, SCSI/PCI addresses and sysfs
+  paths are transient references only, and ambiguous or conflicting identities stay separate.
+- Each storage device names its protocol health ownership: SAS/SCSI belongs to `m3tal-hba-monitor`;
+  ATA SMART belongs to `smart-disk` (the `m3tal-smart` process) for SATA and is unresolved for an
+  unknown protocol; it is not applicable to SAS, and NVMe is not applicable. No drive health is
+  collected here, and `m3tal-smart` is neither required nor invoked. Existing v1 `DriveHealth`
+  source/reason fields keep the `m3tal-smart` process token; only `health_ownership` uses
+  `smart-disk`.
 - Health domains are independent and have no aggregate status: collector, controller, PCIe, SAS
   PHY, device, SAS/SCSI, ATA SMART and NVMe. Controller and device health stay `unknown` until their
   probes exist, PCIe availability is unknown if any sampled link lacks usable state, and SAS/SCSI is
   also unknown in this phase. SAS PHY health stays `unknown` because raw counters do not produce a
   verdict; its availability is unknown if any observed PHY lacks a usable link state. ATA SMART and
-  NVMe telemetry remain owned by `m3tal-smart`.
+  NVMe telemetry belong to `smart-disk` (the `m3tal-smart` process).
 - No REST or WebSocket API is added; the existing JSON-RPC `m3tal.collect` response is the only
   transport.
 

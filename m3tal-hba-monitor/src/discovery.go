@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"sort"
 	"strconv"
@@ -64,51 +66,73 @@ type PCIDevice struct {
 // product, board, SAS address and firmware attributes are driver-reported
 // evidence; PHYs is the number of host PHYs the SAS transport class exposes.
 type SCSIHost struct {
-	Name       string `json:"name"`
-	HostID     int    `json:"host_id"`
-	Driver     Field  `json:"driver"`
-	UniqueID   Field  `json:"unique_id"`
-	Product    Field  `json:"product"`
-	BoardName  Field  `json:"board_name"`
-	SASAddress Field  `json:"sas_address"`
-	Firmware   Field  `json:"firmware"`
-	PHYs       Field  `json:"phys"`
-	PCIAddress string `json:"pci_address,omitempty"`
-	PCIKnown   bool   `json:"pci_known"`
+	Name         string `json:"name"`
+	HostID       int    `json:"host_id"`
+	Driver       Field  `json:"driver"`
+	UniqueID     Field  `json:"unique_id"`
+	Product      Field  `json:"product"`
+	BoardName    Field  `json:"board_name"`
+	SASAddress   Field  `json:"sas_address"`
+	Firmware     Field  `json:"firmware"`
+	PHYs         Field  `json:"phys"`
+	PCIAddress   string `json:"pci_address,omitempty"`
+	PCIKnown     bool   `json:"pci_known"`
+	PCIUncertain bool   `json:"pci_uncertain,omitempty"`
 }
 
 // BlockDevice is one block device reached through a SCSI host. Identity is the
-// WWID when the kernel exposes one and the SCSI address otherwise. KernelName
-// is recorded for operators but is never an identity: /dev/sdX names move
-// across boots and hotplug events.
+// WWID when the kernel exposes one, a joined SAS address when topology supplies
+// one, and the SCSI address otherwise. KernelName is recorded for operators but
+// is never an identity: /dev/sdX names move across boots and hotplug events.
+// Attachment records whether the SCSI host is on a monitored HBA; every
+// SCSI-attached block device stays in the snapshot, but only HBA drives reach
+// the normalized drive observations.
 type BlockDevice struct {
 	Identity      string `json:"identity"`
 	IdentityBasis string `json:"identity_basis"`
 	KernelName    string `json:"kernel_name"`
 	Dev           Field  `json:"dev"`
+	Size          Field  `json:"size"`
 	SCSIAddress   string `json:"scsi_address"`
+	DeviceType    Field  `json:"device_type,omitempty"`
 	HostName      string `json:"host"`
 	PCIAddress    string `json:"pci_address,omitempty"`
-	WWID          Field  `json:"wwid"`
-	Vendor        Field  `json:"vendor"`
-	Model         Field  `json:"model"`
-	Revision      Field  `json:"revision"`
-	Serial        Field  `json:"serial"`
+	DriveEvidence
+	WWID               Field  `json:"wwid"`
+	WWIDSource         string `json:"wwid_source,omitempty"`
+	SASAddress         Field  `json:"sas_address,omitempty"`
+	Vendor             Field  `json:"vendor"`
+	Model              Field  `json:"model"`
+	Revision           Field  `json:"revision"`
+	Serial             Field  `json:"serial"`
+	FirstSeen          string `json:"first_seen,omitempty"`
+	LastSeen           string `json:"last_seen,omitempty"`
+	PathChanged        bool   `json:"path_changed,omitempty"`
+	PreviousKernelName string `json:"previous_kernel_name,omitempty"`
+	Rediscovered       bool   `json:"rediscovered,omitempty"`
 }
 
 // DiscoveryResult is one bounded, read-only pass over sysfs.
 type DiscoveryResult struct {
-	Platform    string           `json:"platform"`
-	Timestamp   string           `json:"timestamp"`
-	DurationMS  int64            `json:"duration_ms"`
-	Status      string           `json:"status"`
-	Sources     []SourceReport   `json:"sources"`
-	PCI         []PCIDevice      `json:"pci"`
-	SCSIHosts   []SCSIHost       `json:"scsi_hosts"`
-	Adapters    []Adapter        `json:"adapters"`
-	Devices     []BlockDevice    `json:"block_devices"`
-	Topology    TopologyEvidence `json:"topology"`
-	Diagnostics []string         `json:"diagnostics,omitempty"`
+	Platform   string           `json:"platform"`
+	Timestamp  string           `json:"timestamp"`
+	DurationMS int64            `json:"duration_ms"`
+	Status     string           `json:"status"`
+	Sources    []SourceReport   `json:"sources"`
+	PCI        []PCIDevice      `json:"pci"`
+	SCSIHosts  []SCSIHost       `json:"scsi_hosts"`
+	Adapters   []Adapter        `json:"adapters"`
+	Devices    []BlockDevice    `json:"block_devices"`
+	Topology   TopologyEvidence `json:"topology"`
+	// AttachmentUncertain records that at least one SCSI host could not prove
+	// its PCI link is absent (as opposed to unreadable or missing from the PCI
+	// snapshot). Drive lifecycle conclusions are suppressed for such a pass.
+	AttachmentUncertain bool `json:"attachment_uncertain,omitempty"`
+	// DriveChanges records process-local lifecycle transitions for HBA drives:
+	// appearance, disappearance, rediscovery and a Linux path change under the
+	// same stable identity.
+	DriveChanges []DriveChange `json:"drive_changes,omitempty"`
+	Diagnostics  []string      `json:"diagnostics,omitempty"`
 }
 
 // discoveryPass carries what one pass accumulates, so each source can add
@@ -126,10 +150,14 @@ type discoveryPass struct {
 	// topologyTruncated is set when joining or enclosure detail work stops at
 	// the pass deadline or entry cap; it suppresses removal conclusions.
 	topologyTruncated bool
-	notes             []string
-	pciSeen           map[string]bool
-	hostPCI           map[string]string
-	phys              map[int]int
+	// attachmentUncertain is set when a host's PCI link cannot be read or a
+	// host points at a PCI function missing from the PCI snapshot. Such a pass
+	// must not conclude that a drive disappeared.
+	attachmentUncertain bool
+	notes               []string
+	pciSeen             map[string]bool
+	hostPCI             map[string]string
+	phys                map[int]int
 }
 
 // discoverHardware runs one pass: PCI functions, SCSI hosts, their SAS PHYs, and
@@ -183,17 +211,25 @@ func discoverHardware(reader sysfsReader, now time.Time, platform string) Discov
 	// conflict notes to the pass, and diagnostics must include them.
 	adapters := identifyAdapters(pass.pci, pass.hosts, pass.note)
 	pass.capturePCIe(adapters)
+	// Attachment and SAS protocol evidence depend on both the adapter set and
+	// the topology join, so they are resolved once those exist.
+	pass.classifyBlockDevices(adapters)
+	status := discoveryStatus(pass.sources)
+	if pass.attachmentUncertain && status == discoveryOK {
+		status = discoveryDegraded
+	}
 	result := DiscoveryResult{
-		Platform:    platform,
-		Timestamp:   now.UTC().Format(time.RFC3339),
-		Status:      discoveryStatus(pass.sources),
-		Sources:     pass.sources,
-		PCI:         pass.pci,
-		SCSIHosts:   pass.hosts,
-		Adapters:    adapters,
-		Devices:     pass.devices,
-		Topology:    pass.topology,
-		Diagnostics: pass.notes,
+		Platform:            platform,
+		Timestamp:           now.UTC().Format(time.RFC3339),
+		Status:              status,
+		Sources:             pass.sources,
+		PCI:                 pass.pci,
+		SCSIHosts:           pass.hosts,
+		Adapters:            adapters,
+		Devices:             pass.devices,
+		Topology:            pass.topology,
+		AttachmentUncertain: pass.attachmentUncertain,
+		Diagnostics:         pass.notes,
 	}
 	result.DurationMS = time.Since(started).Milliseconds()
 	return result
@@ -301,11 +337,27 @@ func (p *discoveryPass) visitHost(name string) bool {
 		SASAddress: normalizeSASAddress(readField(p.reader, base+"/host_sas_address", nil)),
 		Firmware:   normalizeFirmware(readField(p.reader, base+"/version_fw", nil)),
 	}
-	if target, err := p.reader.Resolve(base + "/device"); err == nil {
-		if address := path.Base(target); p.pciSeen[address] {
+	target, err := p.reader.Resolve(base + "/device")
+	switch {
+	case err == nil:
+		address := path.Base(target)
+		if p.pciSeen[address] {
 			host.PCIAddress = address
 			host.PCIKnown = true
+		} else {
+			host.PCIUncertain = true
+			p.attachmentUncertain = true
+			p.note(
+				"scsi_host/%s: PCI function %s is missing from the PCI snapshot; attachment is uncertain",
+				name, address,
+			)
 		}
+	case errors.Is(err, fs.ErrNotExist):
+		// A host without a PCI link (iSCSI, loopback) is genuinely not an HBA.
+	default:
+		host.PCIUncertain = true
+		p.attachmentUncertain = true
+		p.note("scsi_host/%s: PCI link unreadable (%s); attachment is uncertain", name, stateForError(err))
 	}
 	p.hosts = append(p.hosts, host)
 	p.hostPCI[name] = host.PCIAddress
@@ -338,31 +390,39 @@ func (p *discoveryPass) attachPHYCounts(report SourceReport) {
 func (p *discoveryPass) visitBlock(kernelName string) bool {
 	scsiDir, err := p.reader.Resolve(blockDevicesDir + "/" + kernelName + "/device")
 	if err != nil {
+		if isSCSIDiskName(kernelName) {
+			p.attachmentUncertain = true
+		}
 		p.note("block/%s: no SCSI device link (%s), not HBA-attached", kernelName, stateForError(err))
 		return false
 	}
 	scsiAddress := path.Base(scsiDir)
 	hostName, ok := hostNameOf(scsiAddress)
 	if !ok {
+		if isSCSIDiskName(kernelName) {
+			p.attachmentUncertain = true
+		}
 		p.note("block/%s: unparseable SCSI address %q", kernelName, scsiAddress)
 		return false
 	}
+	wwid, wwidSource := readBlockWWID(p.reader, kernelName)
 	device := BlockDevice{
 		KernelName:  kernelName,
 		SCSIAddress: scsiAddress,
+		DeviceType:  readField(p.reader, scsiDir+"/type", nil),
 		HostName:    hostName,
 		PCIAddress:  p.hostPCI[hostName],
 		Dev:         readField(p.reader, blockDevicesDir+"/"+kernelName+"/dev", nil),
+		Size:        readIntegerField(p.reader, blockDevicesDir+"/"+kernelName+"/size"),
 		Vendor:      readField(p.reader, scsiDir+"/vendor", nil),
 		Model:       readField(p.reader, scsiDir+"/model", nil),
 		Revision:    readField(p.reader, scsiDir+"/rev", nil),
-		Serial:      readField(p.reader, scsiDir+"/serial", nil),
-		WWID:        readBlockWWID(p.reader, kernelName),
+		Serial:      normalizeDriveSerial(readField(p.reader, scsiDir+"/serial", nil)),
+		WWID:        normalizeWWN(wwid),
+		WWIDSource:  wwidSource,
+		SASAddress:  Field{State: stateMissing},
 	}
-	device.Identity, device.IdentityBasis = scsiAddress, "scsi_address"
-	if device.WWID.Available() {
-		device.Identity, device.IdentityBasis = device.WWID.Value, "wwid"
-	}
+	device.Identity, device.IdentityBasis = blockDisplayIdentity(device)
 	p.devices = append(p.devices, device)
 	return true
 }
@@ -377,13 +437,19 @@ func readDriver(reader sysfsReader, base string) Field {
 }
 
 // readBlockWWID reads the device WWID, preferring the block-level attribute and
-// falling back to the one on the SCSI device.
-func readBlockWWID(reader sysfsReader, kernelName string) Field {
-	wwid := readField(reader, blockDevicesDir+"/"+kernelName+"/wwid", nil)
+// falling back to the one on the SCSI device. It also returns the attribute it
+// actually read, so the normalized measurement does not claim the wrong source.
+func readBlockWWID(reader sysfsReader, kernelName string) (Field, string) {
+	primary := blockDevicesDir + "/" + kernelName + "/wwid"
+	wwid := readField(reader, primary, nil)
 	if wwid.Available() {
-		return wwid
+		return wwid, "sysfs:/sys/" + primary
 	}
-	return readField(reader, blockDevicesDir+"/"+kernelName+"/device/wwid", nil)
+	fallback := blockDevicesDir + "/" + kernelName + "/device/wwid"
+	if fallbackValue := readField(reader, fallback, nil); fallbackValue.Available() {
+		return fallbackValue, "sysfs:/sys/" + fallback
+	}
+	return wwid, "sysfs:/sys/" + primary
 }
 
 // isPCIAddress reports whether value looks like a sysfs PCI function name.

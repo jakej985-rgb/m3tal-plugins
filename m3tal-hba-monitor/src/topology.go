@@ -708,29 +708,16 @@ func readIntegerField(reader sysfsReader, name string) Field {
 // compare topology with the previous pass. A missing class is a normal empty
 // subsystem; a denied, errored or truncated source is not evidence of removal.
 func topologySourceUsable(sources []SourceReport) bool {
-	for _, source := range sources {
-		if !topologySourceName(source.Name) {
-			continue
-		}
-		if !topologySourceReadable(source.State) {
+	return sourcesReadable(sources, "sas_phy", "sas_port", "sas_device", "sas_expander", "enclosure")
+}
+
+// sourcesReadable accepts only states that prove a source was read or is
+// genuinely absent. Unknown future states must not authorize removals.
+func sourcesReadable(sources []SourceReport, names ...string) bool {
+	for _, name := range names {
+		if state := sourceState(sources, name); state != stateOK && state != stateMissing {
 			return false
 		}
 	}
-	// Every relevant source is readable or absent, so removals are meaningful.
 	return true
-}
-
-// topologySourceReadable accepts only states that prove the source was read or
-// is genuinely absent. Unknown future states must not authorize removals.
-func topologySourceReadable(state string) bool {
-	return state == stateOK || state == stateMissing
-}
-
-func topologySourceName(name string) bool {
-	switch name {
-	case "sas_phy", "sas_port", "sas_device", "sas_expander", "enclosure":
-		return true
-	default:
-		return false
-	}
 }
