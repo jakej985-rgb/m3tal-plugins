@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "m3tal-hba-monitorConfig",
+  "type": "object",
+  "properties": {
+    "sample_interval": {
+      "type": "string",
+      "default": "30s"
+    },
+    "retention_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650,
+      "default": 30
+    },
+    "collect_smart": {
+      "type": "boolean",
+      "default": true
+    },
+    "smart_interval": {
+      "type": "string",
+      "default": "5m"
+    },
+    "collect_events": {
+      "type": "boolean",
+      "default": true
+    },
+    "event_interval": {
+      "type": "string",
+      "default": "10s"
+    },
+    "ui_refresh_seconds": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 3600,
+      "default": 30
+    },
+    "ui_show_empty_phys": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "additionalProperties": false
+}
