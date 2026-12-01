@@ -370,13 +370,13 @@ func hbaCollectTables(found DiscoveryResult) []map[string]interface{} {
 	}
 }
 
-func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
-	settings := currentHbaSettings()
-	found := runDiscovery()
+// collectResponse builds the m3tal.collect result. It is separate from the
+// handler so the whole response contract — health, message, metrics, tables and
+// adapter JSON — can be assembled from a fixture pass without real sysfs.
+func collectResponse(settings hbaSettings, sample *sampler, found DiscoveryResult) map[string]interface{} {
 	telemetry := hbaSettingsPayload(settings)
 	telemetry["discovery"] = found
-
-	sendResult(writer, req.ID, map[string]interface{}{
+	return map[string]interface{}{
 		"status":    "ok",
 		"timestamp": time.Now().Unix(),
 		"healthy":   found.Status == discoveryOK,
@@ -384,7 +384,13 @@ func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
 		"tables":    hbaCollectTables(found),
 		"telemetry": telemetry,
 		"message":   discoveryMessage(found),
-	})
+	}
+}
+
+func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
+	settings := currentHbaSettings()
+	found := runDiscovery()
+	sendResult(writer, req.ID, collectResponse(settings, sample, found))
 }
 
 func handleAction(writer io.Writer, req *RPCRequest, sample *sampler) {

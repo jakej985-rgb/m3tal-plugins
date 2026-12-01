@@ -135,6 +135,16 @@ func identifyAdapters(pci []PCIDevice, hosts []SCSIHost, note noteFunc) []Adapte
 			adapter.SASAddress = first.SASAddress
 			adapter.Firmware = first.Firmware
 			adapter.PHYs = summarizePHYs(attached)
+			// A sum over only the hosts that enumerated PHYs is still useful, but
+			// the row must not present a partial count as a complete one.
+			if adapter.PHYs.Available() {
+				for _, host := range attached {
+					if !host.PHYs.Available() {
+						note("adapter %s: PHY count covers only the hosts that enumerated host PHYs", device.Address)
+						break
+					}
+				}
+			}
 			// Only a controller whose PCI identity selected a family can disagree
 			// with the firmware string; an unknown device has no family to conflict
 			// with, and the registry is the authority either way.

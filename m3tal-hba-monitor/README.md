@@ -92,7 +92,8 @@ addresses are validated as `0x` plus 16 hex digits. PCI identity attributes are 
 kernel's `0x`-prefixed sysfs form (`0x1000`) and stored as bare lowercase hex, so identification
 sees the same values the kernel prints. A PHY count is only reported when the SAS
 class enumerates it; a denied or absent `sas_phy` class is `unavailable (missing)` or
-`unavailable (permission_denied)`, never `0`.
+`unavailable (permission_denied)`, never `0`. When only some of an adapter's hosts enumerate
+PHYs, the known subtotal is reported and a diagnostic says the count is partial.
 
 An unidentified controller does not degrade the pass: it is a `supported: false` row, not a source
 failure.

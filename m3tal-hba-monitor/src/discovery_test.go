@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -655,6 +656,42 @@ func TestDiscoveryNormalizesAdapterEvidence(t *testing.T) {
 	}
 }
 
+// TestReadPCIHexNormalizesKernelValues pins the capture boundary: the kernel
+// prefix is optional and case-insensitive, while a value that is not exactly
+// the expected number of hex digits stays malformed instead of being guessed at.
+func TestReadPCIHexNormalizesKernelValues(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+		value string
+		state string
+	}{
+		{"kernel prefix", "0x8086\n", "8086", stateOK},
+		{"uppercase prefix", "0X8086\n", "8086", stateOK},
+		{"bare value", "8086\n", "8086", stateOK},
+		{"padded", " 0x8086 \n", "8086", stateOK},
+		{"uppercase digits", "0xABCD\n", "abcd", stateOK},
+		{"prefix only", "0x\n", "", stateMalformed},
+		{"short", "0x808\n", "", stateMalformed},
+		{"long", "0x80860\n", "", stateMalformed},
+		{"not hex", "0xzzzz\n", "", stateMalformed},
+		{"missing", "", "", stateMissing},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			f := newFixture()
+			name := pciDevicesDir + "/0000:03:00.0/vendor"
+			f.file(name, testCase.input)
+
+			got := readPCIHex(f, name, 4)
+
+			if got.Value != testCase.value || got.State != testCase.state {
+				t.Fatalf("readPCIHex = %#v, want value %q state %q", got, testCase.value, testCase.state)
+			}
+		})
+	}
+}
+
 // TestDiscoveryRecordsAdapterFamilyConflict proves the firmware string cannot
 // change the family but is never silently dropped: the disagreement reaches the
 // result diagnostics, which also pins the identification-before-diagnostics
@@ -724,6 +761,72 @@ func TestCollectorReportsAdapterMetricsAndHealth(t *testing.T) {
 	}
 }
 
+// TestCollectResponseKeepsUnknownAdaptersHealthy pins the assembled collect
+// response from a fixture: an unsupported controller is still a healthy pass,
+// its row is present, and the adapter JSON the UI/history will consume carries
+// the documented keys.
+func TestCollectResponseKeepsUnknownAdaptersHealthy(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	initHbaSettings()
+	sample := startSampler()
+	defer sample.close()
+
+	unknown := sasFixture()
+	unknown.file(pciDevicesDir+"/0000:03:00.0/device", "0x005b\n")
+	found := discoverHardware(unknown, fixtureTime(), "linux")
+
+	response := collectResponse(currentHbaSettings(), sample, found)
+	if response["status"] != "ok" || response["healthy"] != true {
+		t.Fatalf("collect response health = %#v", response)
+	}
+	message, _ := response["message"].(string)
+	if !strings.Contains(message, "0 identified") {
+		t.Fatalf("collect message = %q", message)
+	}
+	tables, ok := response["tables"].([]map[string]interface{})
+	if !ok || len(tables) != 2 {
+		t.Fatalf("collect tables = %#v", response["tables"])
+	}
+	rows, ok := tables[0]["rows"].([][]string)
+	if !ok || len(rows) != 1 || rows[0][3] != "unknown family" {
+		t.Fatalf("adapter rows = %#v", tables[0]["rows"])
+	}
+
+	encoded, err := json.Marshal(response)
+	if err != nil {
+		t.Fatalf("marshal collect response: %v", err)
+	}
+	var decoded map[string]interface{}
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("unmarshal collect response: %v", err)
+	}
+	telemetry, _ := decoded["telemetry"].(map[string]interface{})
+	snapshot, _ := telemetry["discovery"].(map[string]interface{})
+	adapters, ok := snapshot["adapters"].([]interface{})
+	if !ok || len(adapters) != 1 {
+		t.Fatalf("adapter JSON = %#v", snapshot["adapters"])
+	}
+	adapter, _ := adapters[0].(map[string]interface{})
+	if adapter["pci_address"] != "0000:03:00.0" || adapter["family"] != "unknown" ||
+		adapter["model"] != "unknown" || adapter["supported"] != false {
+		t.Fatalf("adapter JSON identity = %#v", adapter)
+	}
+	if adapter["vendor_id"] != "1000" || adapter["device_id"] != "005b" {
+		t.Fatalf("adapter JSON PCI keys = %#v", adapter)
+	}
+	sasAddress, _ := adapter["sas_address"].(map[string]interface{})
+	if sasAddress["value"] != "0x56c92bf000048d31" || sasAddress["state"] != "ok" {
+		t.Fatalf("adapter JSON SAS address = %#v", adapter["sas_address"])
+	}
+	if _, ok := adapter["phys"].(map[string]interface{}); !ok {
+		t.Fatalf("adapter JSON has no PHY field: %#v", adapter)
+	}
+	hosts, _ := adapter["hosts"].([]interface{})
+	if len(hosts) != 1 || hosts[0] != "host0" {
+		t.Fatalf("adapter JSON hosts = %#v", adapter["hosts"])
+	}
+}
+
 // metricValues indexes collector metrics by name for assertions.
 func metricValues(metrics []map[string]interface{}) map[string]float64 {
 	values := make(map[string]float64, len(metrics))
@@ -768,7 +871,7 @@ func TestCollectIncludesDiscoverySnapshot(t *testing.T) {
 		if !ok {
 			t.Fatalf("pci entry is not an object: %#v", raw)
 		}
-		for _, key := range []string{"vendor", "device", "class", "revision"} {
+		for _, key := range []string{"vendor", "device", "subsystem_vendor", "subsystem_device", "class", "revision"} {
 			field, ok := device[key].(map[string]interface{})
 			if !ok {
 				t.Fatalf("pci %v is missing %q: %#v", device["address"], key, device)

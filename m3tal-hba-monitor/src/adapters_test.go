@@ -325,6 +325,27 @@ func TestAdaptersSummarizeHostPHYs(t *testing.T) {
 	}
 }
 
+func TestAdaptersNotePartialPHYCounts(t *testing.T) {
+	var notes []string
+	host0 := hostAdapter("host0", 0, "0000:03:00.0")
+	host0.PHYs = attr("8")
+	host1 := hostAdapter("host1", 1, "0000:03:00.0")
+	host1.PHYs = Field{State: statePermissionDenied}
+
+	adapter := identifyAdapters(
+		[]PCIDevice{pciAdapter("0000:03:00.0", "0086", "1000", "3020", "010700")},
+		[]SCSIHost{host0, host1},
+		echoNotes(&notes),
+	)[0]
+
+	if adapter.PHYs.Value != "8" || adapter.PHYs.State != stateOK {
+		t.Fatalf("partial PHY subtotal = %#v, want 8 ok", adapter.PHYs)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "PHY count") {
+		t.Fatalf("a partial PHY count must be flagged: %#v", notes)
+	}
+}
+
 func TestNormalizeSASAddress(t *testing.T) {
 	cases := []struct {
 		name  string
