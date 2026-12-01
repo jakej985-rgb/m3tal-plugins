@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.10.2] - 2026-12-01
+
+### 🚀 Changes & Improvements
+- **fix(docker): create the first stack under a symlinked compose parent** (`c1ee29c`)
+
+---
+
 ## [0.10.1] - 2026-11-30
 
 ### 🚀 Changes & Improvements
