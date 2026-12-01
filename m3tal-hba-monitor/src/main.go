@@ -198,6 +198,17 @@ func handleInit(writer io.Writer, req *RPCRequest, sample *sampler) {
 	sendResult(writer, req.ID, result)
 }
 
+// hbaMetric builds one collector metric in the shape Core expects.
+func hbaMetric(name string, value interface{}, unit string) map[string]interface{} {
+	return map[string]interface{}{
+		"name":     name,
+		"value":    value,
+		"unit":     unit,
+		"category": "hba",
+		"status":   "ok",
+	}
+}
+
 func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
 	settings := currentHbaSettings()
 	payload := hbaSettingsPayload(settings)
@@ -213,27 +224,9 @@ func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
 		"timestamp": time.Now().Unix(),
 		"healthy":   true,
 		"metrics": []map[string]interface{}{
-			{
-				"name":     "hba_sample_interval_seconds",
-				"value":    payload["sample_interval_seconds"],
-				"unit":     "seconds",
-				"category": "hba",
-				"status":   "ok",
-			},
-			{
-				"name":     "hba_retention_days",
-				"value":    float64(settings.RetentionDays),
-				"unit":     "days",
-				"category": "hba",
-				"status":   "ok",
-			},
-			{
-				"name":     "hba_last_sample_timestamp",
-				"value":    lastSampleUnix,
-				"unit":     "unix",
-				"category": "hba",
-				"status":   "ok",
-			},
+			hbaMetric("hba_sample_interval_seconds", payload["sample_interval_seconds"], "seconds"),
+			hbaMetric("hba_retention_days", float64(settings.RetentionDays), "days"),
+			hbaMetric("hba_last_sample_timestamp", lastSampleUnix, "unix"),
 		},
 		"tables": []map[string]interface{}{
 			{
@@ -329,6 +322,11 @@ func sendResult(writer io.Writer, id interface{}, result interface{}) {
 		ID:      id,
 		Result:  raw,
 	}
+	writeResponse(writer, resp)
+}
+
+// writeResponse writes a single JSON-RPC response line to the client.
+func writeResponse(writer io.Writer, resp RPCResponse) {
 	data, _ := json.Marshal(resp)
 	fmt.Fprintf(writer, "%s\n", data)
 }
@@ -342,6 +340,5 @@ func sendError(writer io.Writer, id interface{}, code int, message string) {
 			Message: message,
 		},
 	}
-	data, _ := json.Marshal(resp)
-	fmt.Fprintf(writer, "%s\n", data)
+	writeResponse(writer, resp)
 }
