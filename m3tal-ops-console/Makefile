@@ -8,7 +8,11 @@ BIN_DIR = bin
 
 all: build
 
-build: build-ui build-go
+build:
+	@if [ ! -f "$(UI_DIR)/dist/index.html" ] || [ "$(REBUILD_UI)" = "1" ]; then \
+		$(MAKE) build-ui; \
+	fi
+	@$(MAKE) build-go
 
 build-ui:
 	@echo "🎨 Building Ops Console UI..."
