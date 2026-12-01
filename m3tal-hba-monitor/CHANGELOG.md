@@ -20,6 +20,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sysfs fixture tests covering no HBA, multiple controllers and drives, malformed and missing
   attributes, permission denial, entry caps, budget exhaustion, hotplug between passes and
   deterministic ordering.
+- PCI identity is read in the kernel's actual `0x`-prefixed sysfs form (`0x1000`, `0x010700`)
+  and normalized to bare lowercase hex, so real controllers reach the registry instead of reading
+  as malformed; fixtures now write the same form, and a live-collect test refuses malformed PCI
+  identity.
+- HBA-03 LSI/Broadcom controller identification: a PCI-identity adapter registry (SAS2008,
+  SAS2308, SAS3008 plus LSI-branded board models) that evaluates exact subsystem matches before
+  device-level families, so selection is deterministic and independent of registry order.
+- Adapter evidence from the SCSI host: chip/product name, board name, SAS address, firmware
+  version and host PHY count. Firmware `00.00.00.00` placeholders report as unavailable, SAS
+  addresses are validated as `0x` plus 16 hex digits, firmware components accept 1–3 digits
+  (`%02d` is a minimum width) up to 255, and unavailable values keep their state.
+- Unknown LSI storage controllers stay discoverable as `supported: false` instead of disappearing
+  from the collector; non-LSI controllers are not claimed as adapters.
+- A fourth discovery source, `sas_phy`, counts host PHYs per controller. Expander PHYs are
+  excluded, and a denied enumeration reports `permission_denied` rather than zero PHYs.
+
+### Changed
+- `hba_controllers` rows are adapter-centric (PCI address, family, model, status, hosts, driver,
+  firmware, SAS address, PHYs, drives) instead of host-centric.
+- `hba_controllers_total` now counts adapters; `hba_scsi_hosts_total` carries the previous
+  SCSI-host count, and `hba_adapters_unknown_total` counts unidentified controllers.
 
 ## [0.1.0] - 2026-12-01
 

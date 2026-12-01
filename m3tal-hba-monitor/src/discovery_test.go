@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -110,16 +112,17 @@ func (f *fixtureSysfs) Resolve(name string) (string, error) {
 }
 
 // addController writes one PCI function with the identity attributes sysfs
-// exposes, and no driver binding unless the caller adds the symlink.
+// exposes, in the 0x-prefixed form the kernel actually prints, and no driver
+// binding unless the caller adds the symlink.
 func addController(f *fixtureSysfs, address, vendor, device, class string) {
 	base := pciDevicesDir + "/" + address
 	f.dir(base)
-	f.file(base+"/vendor", vendor+"\n")
-	f.file(base+"/device", device+"\n")
-	f.file(base+"/subsystem_vendor", "1028\n")
-	f.file(base+"/subsystem_device", "1f4e\n")
-	f.file(base+"/class", class+"\n")
-	f.file(base+"/revision", "05\n")
+	f.file(base+"/vendor", "0x"+vendor+"\n")
+	f.file(base+"/device", "0x"+device+"\n")
+	f.file(base+"/subsystem_vendor", "0x1028\n")
+	f.file(base+"/subsystem_device", "0x1f4e\n")
+	f.file(base+"/class", "0x"+class+"\n")
+	f.file(base+"/revision", "0x05\n")
 }
 
 // addHost writes one SCSI host bound to a PCI function, as mpt3sas exposes it.
@@ -129,6 +132,21 @@ func addHost(f *fixtureSysfs, name, pciAddress, driver, uniqueID string) {
 	f.file(base+"/proc_name", driver+"\n")
 	f.file(base+"/unique_id", uniqueID+"\n")
 	f.link(base+"/device", "../../../"+pciDevicesDir+"/"+pciAddress)
+}
+
+// addHostIdentity writes the controller attributes mpt3sas exposes on the SCSI
+// host: chip name, board name, SAS address and firmware version.
+func addHostIdentity(f *fixtureSysfs, name, product, board, sasAddress, firmware string) {
+	base := scsiHostsDir + "/" + name
+	f.file(base+"/version_product", product+"\n")
+	f.file(base+"/board_name", board+"\n")
+	f.file(base+"/host_sas_address", sasAddress+"\n")
+	f.file(base+"/version_fw", firmware+"\n")
+}
+
+// addPHY writes one host PHY in the shape the SAS transport class publishes.
+func addPHY(f *fixtureSysfs, hostID, phy int) {
+	f.dir(fmt.Sprintf("%s/phy-%d:%d", sasPhysDir, hostID, phy))
 }
 
 // addDevice writes one SCSI device and the block device the kernel presents for
@@ -158,6 +176,9 @@ func sasFixture() *fixtureSysfs {
 	addController(f, "0000:03:00.0", "1000", "0086", "010700")
 	f.link("bus/pci/devices/0000:03:00.0/driver", "../../../bus/pci/drivers/mpt3sas")
 	addHost(f, "host0", "0000:03:00.0", "mpt3sas", "5 6c92bf000048d31")
+	addHostIdentity(f, "host0", "LSISAS2308", "LSI2308-IT", "0x56c92bf000048d31", "20.00.06.00")
+	addPHY(f, 0, 0)
+	addPHY(f, 0, 1)
 	addDevice(f, "sdb", "0:0:0:0", "ST4000NM0035", "5000c500a1b2c3d4")
 	addDevice(f, "sdc", "0:0:1:0", "ST600MM0006", "")
 	return f
@@ -270,6 +291,9 @@ func TestDiscoveryWithoutHBAIsAValidEmptyResult(t *testing.T) {
 	if len(result.PCI) != 1 {
 		t.Fatalf("expected the PCI function to be discovered, got %#v", result.PCI)
 	}
+	if result.Adapters == nil || len(result.Adapters) != 0 {
+		t.Fatalf("a NIC must not become an adapter: %#v", result.Adapters)
+	}
 	if got := sourceByName(t, result, "scsi_host").State; got != stateMissing {
 		t.Fatalf("absent scsi_host class = %q, want %q", got, stateMissing)
 	}
@@ -296,6 +320,9 @@ func TestDiscoveryLinksControllersToPCIDevicesAndDrives(t *testing.T) {
 	}
 	if host.UniqueID.Value != "5 6c92bf000048d31" {
 		t.Fatalf("host controller id = %#v", host.UniqueID)
+	}
+	if host.PHYs.Value != "2" || host.PHYs.State != stateOK {
+		t.Fatalf("host PHY count = %#v", host.PHYs)
 	}
 
 	if len(result.Devices) != 2 {
@@ -407,7 +434,7 @@ func TestDiscoveryDistinguishesPermissionMissingAndUnsupported(t *testing.T) {
 			t.Fatalf("non-Linux source %q = %q", source.Name, source.State)
 		}
 	}
-	if len(unsupported.SCSIHosts) != 0 || len(unsupported.Devices) != 0 {
+	if len(unsupported.SCSIHosts) != 0 || len(unsupported.Devices) != 0 || len(unsupported.Adapters) != 0 {
 		t.Fatalf("non-Linux pass returned records: %#v", unsupported)
 	}
 }
@@ -443,6 +470,9 @@ func TestDiscoveryBoundsThePass(t *testing.T) {
 
 	result := discoverHardware(sasFixture(), fixtureTime(), "linux")
 
+	if len(result.Sources) != 4 {
+		t.Fatalf("expected four sources, got %#v", result.Sources)
+	}
 	for _, source := range result.Sources {
 		if source.State != stateTruncated {
 			t.Fatalf("source %q = %q, want %q", source.Name, source.State, stateTruncated)
@@ -486,6 +516,339 @@ func TestDiscoveryReflectsHotplugBetweenPasses(t *testing.T) {
 	}
 }
 
+// TestDiscoveryIdentifiesTheSAS2308Target pins the epic's real snapshot: one
+// SAS2308 at 1000:0086 rev 05, driven by mpt3sas, firmware 20.00.06.00, SAS
+// address 56c92bf000048d31 and eight host PHYs.
+func TestDiscoveryIdentifiesTheSAS2308Target(t *testing.T) {
+	f := newFixture()
+	addController(f, "0000:03:00.0", "1000", "0086", "010700")
+	f.file(pciDevicesDir+"/0000:03:00.0/subsystem_vendor", "0x1000\n")
+	f.file(pciDevicesDir+"/0000:03:00.0/subsystem_device", "0x3020\n")
+	f.link("bus/pci/devices/0000:03:00.0/driver", "../../../bus/pci/drivers/mpt3sas")
+	addHost(f, "host0", "0000:03:00.0", "mpt3sas", "5 6c92bf000048d31")
+	addHostIdentity(f, "host0", "LSISAS2308", "LSI2308-IT", "0x56C92BF000048D31", "20.00.06.00")
+	for phy := 0; phy < 8; phy++ {
+		addPHY(f, 0, phy)
+	}
+	addDevice(f, "sdb", "0:0:0:0", "ST4000NM0035", "5000c500a1b2c3d4")
+
+	result := discoverHardware(f, fixtureTime(), "linux")
+
+	names := make([]string, 0, len(result.Sources))
+	for _, source := range result.Sources {
+		names = append(names, source.Name)
+	}
+	if got := strings.Join(names, ","); got != "pci,scsi_host,sas_phy,block" {
+		t.Fatalf("sources = %s", got)
+	}
+	if len(result.Adapters) != 1 {
+		t.Fatalf("adapter count = %d: %#v", len(result.Adapters), result.Adapters)
+	}
+
+	adapter := result.Adapters[0]
+	if adapter.PCIAddress != "0000:03:00.0" || adapter.Family != familySAS2308 ||
+		adapter.Model != "9207-8i" || !adapter.Supported {
+		t.Fatalf("adapter identity = %#v", adapter)
+	}
+	if adapter.Driver.Value != "mpt3sas" || adapter.Revision.Value != "05" {
+		t.Fatalf("adapter driver/revision = %#v", adapter)
+	}
+	if adapter.Firmware.Value != "20.00.06.00" || adapter.Firmware.State != stateOK {
+		t.Fatalf("adapter firmware = %#v", adapter.Firmware)
+	}
+	if adapter.SASAddress.Value != "0x56c92bf000048d31" {
+		t.Fatalf("adapter SAS address = %#v", adapter.SASAddress)
+	}
+	if adapter.PHYs.Value != "8" || adapter.PHYs.State != stateOK {
+		t.Fatalf("adapter PHYs = %#v", adapter.PHYs)
+	}
+	if len(adapter.Hosts) != 1 || adapter.Hosts[0] != "host0" {
+		t.Fatalf("adapter hosts = %#v", adapter.Hosts)
+	}
+
+	host := result.SCSIHosts[0]
+	if host.SASAddress.Value != "0x56c92bf000048d31" || host.Firmware.Value != "20.00.06.00" || host.PHYs.Value != "8" {
+		t.Fatalf("host evidence = %#v", host)
+	}
+
+	rows := hbaAdapterRows(result)
+	if len(rows) != 1 {
+		t.Fatalf("adapter rows = %#v", rows)
+	}
+	want := []string{
+		"0000:03:00.0", "SAS2308", "9207-8i", "supported", "host0",
+		"mpt3sas", "20.00.06.00", "0x56c92bf000048d31", "8", "1",
+	}
+	if len(rows[0]) != len(want) {
+		t.Fatalf("adapter row has %d columns, want %d: %#v", len(rows[0]), len(want), rows[0])
+	}
+	for index, value := range want {
+		if rows[0][index] != value {
+			t.Fatalf("adapter row[%d] = %q, want %q (%#v)", index, rows[0][index], value, rows[0])
+		}
+	}
+	if tables := hbaCollectTables(result); tables[0]["id"] != "hba_controllers" {
+		t.Fatalf("first table = %#v", tables[0])
+	}
+}
+
+// TestDiscoveryExcludesExpanderPHYs proves only host PHYs are counted; expander
+// PHYs are named phy-<host>:<target>:<phy> and belong to the topology task.
+func TestDiscoveryExcludesExpanderPHYs(t *testing.T) {
+	f := oneDriveFixture("sdb")
+	addPHY(f, 0, 0)
+	addPHY(f, 0, 1)
+	f.dir(sasPhysDir + "/phy-0:1:0")
+	f.dir(sasPhysDir + "/phy-0:1:1")
+
+	result := discoverHardware(f, fixtureTime(), "linux")
+
+	if len(result.SCSIHosts) != 1 {
+		t.Fatalf("hosts = %#v", result.SCSIHosts)
+	}
+	if host := result.SCSIHosts[0]; host.PHYs.Value != "2" || host.PHYs.State != stateOK {
+		t.Fatalf("host PHY count = %#v, want 2", host.PHYs)
+	}
+}
+
+// TestDiscoveryReportsPHYEnumerationFailure keeps a denied sas_phy class
+// visible: hosts and their adapter report permission_denied, never zero PHYs.
+func TestDiscoveryReportsPHYEnumerationFailure(t *testing.T) {
+	f := sasFixture()
+	f.deny(sasPhysDir)
+
+	result := discoverHardware(f, fixtureTime(), "linux")
+
+	if got := sourceByName(t, result, "sas_phy").State; got != statePermissionDenied {
+		t.Fatalf("sas_phy source = %q, want %q", got, statePermissionDenied)
+	}
+	if result.Status != discoveryDegraded {
+		t.Fatalf("status = %q, want %q", result.Status, discoveryDegraded)
+	}
+	if host := result.SCSIHosts[0]; host.PHYs.State != statePermissionDenied {
+		t.Fatalf("host PHYs = %#v", host.PHYs)
+	}
+	if len(result.Adapters) != 1 || result.Adapters[0].PHYs.State != statePermissionDenied {
+		t.Fatalf("adapter PHYs = %#v", result.Adapters)
+	}
+}
+
+// TestDiscoveryNormalizesAdapterEvidence checks the driver formats at the
+// boundary: bad SAS addresses are malformed, and the all-zero firmware
+// placeholder is unavailable rather than version zero.
+func TestDiscoveryNormalizesAdapterEvidence(t *testing.T) {
+	f := sasFixture()
+	f.file(scsiHostsDir+"/host0/host_sas_address", "not-an-address\n")
+	f.file(scsiHostsDir+"/host0/version_fw", "00.00.00.00\n")
+
+	result := discoverHardware(f, fixtureTime(), "linux")
+
+	host := result.SCSIHosts[0]
+	if host.SASAddress.State != stateMalformed || host.SASAddress.Value != "" {
+		t.Fatalf("host SAS address = %#v", host.SASAddress)
+	}
+	if host.Firmware.State != stateMissing || host.Firmware.Value != "" {
+		t.Fatalf("host firmware = %#v", host.Firmware)
+	}
+	adapter := result.Adapters[0]
+	if adapter.SASAddress.State != stateMalformed || adapter.Firmware.State != stateMissing {
+		t.Fatalf("adapter evidence = %#v", adapter)
+	}
+}
+
+// TestReadPCIHexNormalizesKernelValues pins the capture boundary: the kernel
+// prefix is optional and case-insensitive, while a value that is not exactly
+// the expected number of hex digits stays malformed instead of being guessed at.
+func TestReadPCIHexNormalizesKernelValues(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+		value string
+		state string
+	}{
+		{"kernel prefix", "0x8086\n", "8086", stateOK},
+		{"uppercase prefix", "0X8086\n", "8086", stateOK},
+		{"bare value", "8086\n", "8086", stateOK},
+		{"padded", " 0x8086 \n", "8086", stateOK},
+		{"uppercase digits", "0xABCD\n", "abcd", stateOK},
+		{"prefix only", "0x\n", "", stateMalformed},
+		{"short", "0x808\n", "", stateMalformed},
+		{"long", "0x80860\n", "", stateMalformed},
+		{"not hex", "0xzzzz\n", "", stateMalformed},
+		{"missing", "", "", stateMissing},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			f := newFixture()
+			name := pciDevicesDir + "/0000:03:00.0/vendor"
+			f.file(name, testCase.input)
+
+			got := readPCIHex(f, name, 4)
+
+			if got.Value != testCase.value || got.State != testCase.state {
+				t.Fatalf("readPCIHex = %#v, want value %q state %q", got, testCase.value, testCase.state)
+			}
+		})
+	}
+}
+
+// TestDiscoveryRecordsAdapterFamilyConflict proves the firmware string cannot
+// change the family but is never silently dropped: the disagreement reaches the
+// result diagnostics, which also pins the identification-before-diagnostics
+// wiring in the pass.
+func TestDiscoveryRecordsAdapterFamilyConflict(t *testing.T) {
+	f := sasFixture()
+	f.file(scsiHostsDir+"/host0/version_product", "LSISAS3008\n")
+
+	result := discoverHardware(f, fixtureTime(), "linux")
+
+	if len(result.Adapters) != 1 || result.Adapters[0].Family != familySAS2308 {
+		t.Fatalf("PCI identity lost to a product string: %#v", result.Adapters)
+	}
+	if len(result.Diagnostics) != 1 || !strings.Contains(result.Diagnostics[0], "LSISAS3008") {
+		t.Fatalf("diagnostics = %#v", result.Diagnostics)
+	}
+}
+
+// TestCollectorReportsAdapterMetricsAndHealth checks the collector-level
+// contract: adapter counts, the host count kept alongside them, and the health
+// and diagnostic wiring that a source-only test would miss.
+func TestCollectorReportsAdapterMetricsAndHealth(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	initHbaSettings()
+	sample := startSampler()
+	defer sample.close()
+
+	f := sasFixture()
+	f.file(scsiHostsDir+"/host0/version_product", "LSISAS3008\n")
+	found := discoverHardware(f, fixtureTime(), "linux")
+	if found.Status != discoveryOK {
+		t.Fatalf("status = %q, want %q", found.Status, discoveryOK)
+	}
+	if len(found.Diagnostics) != 1 || !strings.Contains(found.Diagnostics[0], "LSISAS3008") {
+		t.Fatalf("diagnostics = %#v", found.Diagnostics)
+	}
+	values := metricValues(hbaCollectMetrics(currentHbaSettings(), sample, found))
+	want := map[string]float64{
+		"hba_controllers_total":        1,
+		"hba_scsi_hosts_total":         1,
+		"hba_adapters_unknown_total":   0,
+		"hba_devices_total":            2,
+		"hba_discovery_sources_failed": 0,
+	}
+	for name, value := range want {
+		if values[name] != value {
+			t.Fatalf("%s = %v, want %v (%#v)", name, values[name], value, values)
+		}
+	}
+
+	unknown := sasFixture()
+	unknown.file(pciDevicesDir+"/0000:03:00.0/device", "0x005b\n")
+	unknownFound := discoverHardware(unknown, fixtureTime(), "linux")
+	if unknownFound.Status != discoveryOK {
+		t.Fatalf("an unknown controller degraded discovery: %q", unknownFound.Status)
+	}
+	if len(unknownFound.Diagnostics) != 0 {
+		t.Fatalf("an unknown controller should not conflict: %#v", unknownFound.Diagnostics)
+	}
+	unknownValues := metricValues(hbaCollectMetrics(currentHbaSettings(), sample, unknownFound))
+	if unknownValues["hba_adapters_unknown_total"] != 1 || unknownValues["hba_controllers_total"] != 1 {
+		t.Fatalf("unknown adapter metrics = %#v", unknownValues)
+	}
+	rows := hbaAdapterRows(unknownFound)
+	if len(rows) != 1 || rows[0][2] != "unknown" || rows[0][3] != "unknown family" {
+		t.Fatalf("unknown adapter row = %#v", rows)
+	}
+}
+
+// TestCollectResponseKeepsUnknownAdaptersHealthy pins the assembled collect
+// response from a fixture: an unsupported controller is still a healthy pass,
+// its row is present, and the adapter JSON the UI/history will consume carries
+// the documented keys.
+func TestCollectResponseKeepsUnknownAdaptersHealthy(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	initHbaSettings()
+	sample := startSampler()
+	defer sample.close()
+
+	unknown := sasFixture()
+	unknown.file(pciDevicesDir+"/0000:03:00.0/device", "0x005b\n")
+	found := discoverHardware(unknown, fixtureTime(), "linux")
+
+	response := collectResponse(currentHbaSettings(), sample, found)
+	if response["status"] != "ok" || response["healthy"] != true {
+		t.Fatalf("collect response health = %#v", response)
+	}
+	message, _ := response["message"].(string)
+	if !strings.Contains(message, "0 identified") {
+		t.Fatalf("collect message = %q", message)
+	}
+	tables, ok := response["tables"].([]map[string]interface{})
+	if !ok || len(tables) != 2 {
+		t.Fatalf("collect tables = %#v", response["tables"])
+	}
+	rows, ok := tables[0]["rows"].([][]string)
+	if !ok || len(rows) != 1 || rows[0][3] != "unknown family" {
+		t.Fatalf("adapter rows = %#v", tables[0]["rows"])
+	}
+
+	encoded, err := json.Marshal(response)
+	if err != nil {
+		t.Fatalf("marshal collect response: %v", err)
+	}
+	var decoded map[string]interface{}
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("unmarshal collect response: %v", err)
+	}
+	telemetry, _ := decoded["telemetry"].(map[string]interface{})
+	snapshot, _ := telemetry["discovery"].(map[string]interface{})
+	adapters, ok := snapshot["adapters"].([]interface{})
+	if !ok || len(adapters) != 1 {
+		t.Fatalf("adapter JSON = %#v", snapshot["adapters"])
+	}
+	adapter, _ := adapters[0].(map[string]interface{})
+	if adapter["pci_address"] != "0000:03:00.0" || adapter["family"] != "unknown" ||
+		adapter["model"] != "unknown" || adapter["supported"] != false {
+		t.Fatalf("adapter JSON identity = %#v", adapter)
+	}
+	if adapter["vendor_id"] != "1000" || adapter["device_id"] != "005b" ||
+		adapter["subsystem_vendor"] != "1028" || adapter["subsystem_device"] != "1f4e" {
+		t.Fatalf("adapter JSON PCI keys = %#v", adapter)
+	}
+	revision, _ := adapter["revision"].(map[string]interface{})
+	if revision["value"] != "05" {
+		t.Fatalf("adapter JSON revision = %#v", adapter["revision"])
+	}
+	product, _ := adapter["product"].(map[string]interface{})
+	board, _ := adapter["board_name"].(map[string]interface{})
+	firmware, _ := adapter["firmware"].(map[string]interface{})
+	if product["value"] != "LSISAS2308" || board["value"] != "LSI2308-IT" || firmware["value"] != "20.00.06.00" {
+		t.Fatalf("adapter JSON evidence = %#v", adapter)
+	}
+	sasAddress, _ := adapter["sas_address"].(map[string]interface{})
+	if sasAddress["value"] != "0x56c92bf000048d31" || sasAddress["state"] != "ok" {
+		t.Fatalf("adapter JSON SAS address = %#v", adapter["sas_address"])
+	}
+	if _, ok := adapter["phys"].(map[string]interface{}); !ok {
+		t.Fatalf("adapter JSON has no PHY field: %#v", adapter)
+	}
+	hosts, _ := adapter["hosts"].([]interface{})
+	if len(hosts) != 1 || hosts[0] != "host0" {
+		t.Fatalf("adapter JSON hosts = %#v", adapter["hosts"])
+	}
+}
+
+// metricValues indexes collector metrics by name for assertions.
+func metricValues(metrics []map[string]interface{}) map[string]float64 {
+	values := make(map[string]float64, len(metrics))
+	for _, metric := range metrics {
+		name, _ := metric["name"].(string)
+		value, _ := metric["value"].(float64)
+		values[name] = value
+	}
+	return values
+}
+
 // TestCollectIncludesDiscoverySnapshot checks the collector contract: the pass
 // is reported in telemetry and the tables are populated from it.
 func TestCollectIncludesDiscoverySnapshot(t *testing.T) {
@@ -506,9 +869,27 @@ func TestCollectIncludesDiscoverySnapshot(t *testing.T) {
 	if !ok {
 		t.Fatalf("collect telemetry has no discovery snapshot: %#v", telemetry)
 	}
-	for _, key := range []string{"platform", "timestamp", "status", "sources", "scsi_hosts", "block_devices"} {
+	for _, key := range []string{"platform", "timestamp", "status", "sources", "pci", "scsi_hosts", "adapters", "block_devices"} {
 		if _, ok := snapshot[key]; !ok {
 			t.Fatalf("discovery snapshot is missing %q: %#v", key, snapshot)
+		}
+	}
+	// Real sysfs prints PCI identity as 0x-prefixed hex; no live function may
+	// come back malformed, which is exactly what a bare-hex parser would do.
+	pciEntries, _ := snapshot["pci"].([]interface{})
+	for _, raw := range pciEntries {
+		device, ok := raw.(map[string]interface{})
+		if !ok {
+			t.Fatalf("pci entry is not an object: %#v", raw)
+		}
+		for _, key := range []string{"vendor", "device", "subsystem_vendor", "subsystem_device", "class", "revision"} {
+			field, ok := device[key].(map[string]interface{})
+			if !ok {
+				t.Fatalf("pci %v is missing %q: %#v", device["address"], key, device)
+			}
+			if field["state"] == stateMalformed {
+				t.Fatalf("live sysfs PCI %v %q is malformed: %#v", device["address"], key, field)
+			}
 		}
 	}
 	tableIDs := map[string]bool{}
