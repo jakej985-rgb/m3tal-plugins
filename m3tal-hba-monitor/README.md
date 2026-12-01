@@ -69,8 +69,8 @@ relationships come from sysfs links and host ids, never from device names.
 
 ### Controller identification (HBA-03)
 
-Every LSI/Broadcom PCI storage function becomes an adapter entry. Family and model come from PCI
-identity by specificity: an exact vendor/device/subsystem match first, then the device-level family
+Every LSI/Broadcom PCI function in a storage class (`0100`, `0104`, `0107`) becomes an adapter
+entry. Family and model come from PCI identity by specificity: an exact vendor/device/subsystem match first, then the device-level family
 entry. Subsystem IDs are never trusted on their own, because one LSI subsystem ships on more than
 one board (`1000:3020` is both the 9211-8i and the 9207-8i).
 

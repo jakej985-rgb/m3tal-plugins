@@ -811,8 +811,19 @@ func TestCollectResponseKeepsUnknownAdaptersHealthy(t *testing.T) {
 		adapter["model"] != "unknown" || adapter["supported"] != false {
 		t.Fatalf("adapter JSON identity = %#v", adapter)
 	}
-	if adapter["vendor_id"] != "1000" || adapter["device_id"] != "005b" {
+	if adapter["vendor_id"] != "1000" || adapter["device_id"] != "005b" ||
+		adapter["subsystem_vendor"] != "1028" || adapter["subsystem_device"] != "1f4e" {
 		t.Fatalf("adapter JSON PCI keys = %#v", adapter)
+	}
+	revision, _ := adapter["revision"].(map[string]interface{})
+	if revision["value"] != "05" {
+		t.Fatalf("adapter JSON revision = %#v", adapter["revision"])
+	}
+	product, _ := adapter["product"].(map[string]interface{})
+	board, _ := adapter["board_name"].(map[string]interface{})
+	firmware, _ := adapter["firmware"].(map[string]interface{})
+	if product["value"] != "LSISAS2308" || board["value"] != "LSI2308-IT" || firmware["value"] != "20.00.06.00" {
+		t.Fatalf("adapter JSON evidence = %#v", adapter)
 	}
 	sasAddress, _ := adapter["sas_address"].(map[string]interface{})
 	if sasAddress["value"] != "0x56c92bf000048d31" || sasAddress["state"] != "ok" {
