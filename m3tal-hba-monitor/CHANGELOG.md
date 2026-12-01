@@ -5,6 +5,22 @@ All notable changes to `m3tal-hba-monitor` (HBA Monitor) will be documented in t
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- HBA-02 Linux hardware discovery engine: one bounded, read-only sysfs pass over PCI functions,
+  SCSI/SAS hosts and SCSI-attached block devices, with PCI and SCSI relationships derived from
+  sysfs links and host ids instead of device names.
+- Per-source and per-attribute availability states (`ok`, `missing`, `permission_denied`,
+  `malformed`, `unsupported`, `truncated`, `error`); an unavailable value is never reported as zero.
+- Stable device identity from the WWID, falling back to the SCSI address; kernel names such as
+  `/dev/sdb` are recorded for operators but never used as identity.
+- `m3tal.collect` now returns discovered controllers and block devices as tables and telemetry
+  (`discovery` snapshot, controller/device counts, pass duration, failed-source count).
+- Sysfs fixture tests covering no HBA, multiple controllers and drives, malformed and missing
+  attributes, permission denial, entry caps, budget exhaustion, hotplug between passes and
+  deterministic ordering.
+
 ## [0.1.0] - 2026-12-01
 
 ### Added

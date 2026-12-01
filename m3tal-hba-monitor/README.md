@@ -1,6 +1,6 @@
 # M3TAL HBA Monitor Plugin (`m3tal-hba-monitor`)
 
-[![Status: Scaffold](https://img.shields.io/badge/Status-Scaffold-orange.svg)](https://m3tal.io)
+[![Status: Discovery](https://img.shields.io/badge/Status-Discovery-orange.svg)](https://m3tal.io)
 [![Process Identity: m3tal-hba-monitor](https://img.shields.io/badge/Process-m3tal--hba--monitor-brightgreen.svg)](https://m3tal.io)
 [![Package: m3tal-plugin-hba-monitor](https://img.shields.io/badge/Package-m3tal--plugin--hba--monitor-blue.svg)](https://m3tal.io)
 
@@ -22,34 +22,67 @@ requires the other at runtime.
 
 ---
 
-## 2. Task Status (HBA-01)
+## 2. Task Status (HBA-01, HBA-02)
 
-This directory is the HBA-01 scaffold:
+- **HBA-01** — declarative manifest (`plugin.yaml`, `m3tal.io/v1alpha1`) with identity,
+  capabilities, settings, widget, and UI tab; JSON-RPC 2.0 newline-delimited stdio daemon
+  (`m3tal.init`, `m3tal.collect`, `m3tal.action`, `m3tal.shutdown`); validated, persisted settings;
+  build, test, and IPC smoke-test targets in `Makefile`.
+- **HBA-02** — Linux hardware discovery engine: PCI functions, SCSI/SAS hosts and the block devices
+  behind them, with their relationships, per-value availability states, and a bounded read-only
+  pass (see [Discovery](#3-discovery-hba-02)).
 
-- Declarative manifest (`plugin.yaml`, `m3tal.io/v1alpha1`) with identity, capabilities, settings, widget, and UI tab.
-- JSON-RPC 2.0 newline-delimited stdio daemon: `m3tal.init`, `m3tal.collect`,
-  `m3tal.action` (`get_settings`, `set_settings`), `m3tal.shutdown`.
-- Validated, persisted settings for sampling, retention, SMART/event collection, and UI preferences.
-- Build, test, and IPC smoke-test targets in `Makefile`.
-
-Controller, PHY, and drive discovery is not implemented yet; the collector reports sampling
-configuration only until HBA-02 lands. Future tasks add PCIe/SAS topology, SMART passthrough for
-SAS/SCSI drives, event correlation, SQLite history, and the Ops Console view.
+Controller family identification (HBA-03), PCIe link/AER monitoring (HBA-04), the collection data
+model (HBA-05), SAS topology and PHY counters (HBA-06), SAS/SCSI drive health, events, SQLite
+history, and the Ops Console views follow in epic #84.
 
 ---
 
-## 3. IPC Methods
+## 3. Discovery (HBA-02)
+
+`m3tal.collect` runs one bounded, read-only pass over sysfs. Three sources are read in order, and
+each reports its own state:
+
+- **`pci`** — `/sys/bus/pci/devices`: every PCI function with vendor, device and subsystem IDs,
+  class, revision, and bound driver.
+- **`scsi_host`** — `/sys/class/scsi_host`: every SCSI/SAS host with its driver (`proc_name`),
+  controller id (`unique_id`), and linked PCI address.
+- **`block`** — `/sys/class/block`: every block device reached through a SCSI host, with its WWID,
+  vendor, model, revision, serial, and major:minor.
+
+Source and attribute states are distinct on purpose: `ok`, `missing` (the kernel does not expose
+it), `permission_denied`, `malformed`, `unsupported`, `truncated`, and `error`. An unavailable value
+is never reported as `0` or as an empty string; the collector renders it as
+`unavailable (<state>)`.
+
+**Identity.** A device is identified by its WWID when the kernel exposes one and by its SCSI
+address (`host:channel:target:lun`) otherwise. The kernel name (`/dev/sdb`) is recorded for
+operators but is never an identity, because it moves across boots and hotplug events. PCI and SCSI
+relationships come from sysfs links and host ids, never from device names.
+
+**Bounds.** One pass is capped at 2 s and 2048 records per source, and every attribute read stops
+at 4 KiB. A source that fails (permissions, absent class, malformed data) is recorded and the rest
+of the pass still returns; a pass with no supported HBA returns a valid empty result.
+
+`discovery.status` is `ok` when every source was read, `degraded` when some source failed but data
+came back, and `unavailable` when nothing usable was read. An absent subsystem (for example no
+`scsi_host` class on a host without a controller) is `missing`, which is normal and does not
+degrade the pass.
+
+---
+
+## 4. IPC Methods
 
 | Method | Description |
 |---|---|
 | `m3tal.init` | Handshake reporting identity, version, and capabilities; applies Core's startup configuration. |
-| `m3tal.collect` | Returns `status`, `metrics`, `tables`, `telemetry`, and a message. |
+| `m3tal.collect` | Runs one discovery pass; returns `status`, `metrics`, `tables`, `telemetry`, and a message. |
 | `m3tal.action` | Dispatches `get_settings` and `set_settings`. |
 | `m3tal.shutdown` | Stops the sampler, releases resources, and ends the stdio loop. |
 
 ---
 
-## 4. Settings
+## 5. Settings
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
@@ -68,7 +101,7 @@ and `M3TAL_HBA_COLLECT_EVENTS`.
 
 ---
 
-## 5. Development
+## 6. Development
 
 ```bash
 make build      # compile bin/m3tal-hba-monitor
@@ -78,7 +111,7 @@ make test-ipc   # JSON-RPC handshake, collect, and shutdown smoke test
 
 ---
 
-## 6. Debian Installation (When Released)
+## 7. Debian Installation (When Released)
 
 ```bash
 sudo apt update

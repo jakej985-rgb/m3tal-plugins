@@ -14,9 +14,28 @@ PHYs, expanders, and attached drives.
 
 ## Status
 
-HBA-01 scaffold. The daemon implements identity, lifecycle, configuration, and a configuration-only
-collector. Topology discovery, SMART passthrough, event correlation, and history storage arrive in
+HBA-01 scaffold plus the HBA-02 discovery engine. The daemon implements identity, lifecycle,
+configuration, a bounded read-only sysfs discovery pass (PCI functions, SCSI/SAS hosts and
+SCSI-attached block devices), and a collector that reports it. Controller family identification,
+PCIe link/AER, SAS PHY counters, SMART passthrough, event correlation and history storage arrive in
 later tasks of epic #84.
+
+## Discovery
+
+Sources, states, identity rules and bounds are documented in the
+[plugin README](../README.md#3-discovery-hba-02). In short:
+
+- `pci`, `scsi_host` and `block` are read independently; one may fail without cancelling the others.
+- `ok`, `missing`, `permission_denied`, `malformed`, `unsupported`, `truncated` and `error` are
+  distinct states, and unavailable values are never rendered as zero.
+- Devices are identified by WWID, falling back to the SCSI address; `/dev/sdX` names are
+  informational only.
+- A pass is capped at 2 s and 2048 records per source, and each attribute read stops at 4 KiB.
+- No sysfs writes, no ioctls, no shell commands, and no elevated privileges.
+
+**Permissions.** The plugin runs unprivileged. Most discovery attributes are world-readable; when a
+distribution restricts them, the affected source reports `permission_denied` and the rest of the
+pass still succeeds.
 
 ## Packaging
 
