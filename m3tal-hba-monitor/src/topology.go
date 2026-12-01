@@ -513,6 +513,8 @@ func (p *discoveryPass) joinExpanderParents(expanders map[string]SASExpanderEvid
 	}
 }
 
+// The boolean reports whether the scan completed; false means the deadline
+// expired, while a true result with an empty parent means no host port matched.
 func (p *discoveryPass) findExpanderParent(
 	port *SASPortEvidence,
 	expanders map[string]SASExpanderEvidence,
@@ -709,20 +711,22 @@ func readIntegerField(reader sysfsReader, name string) Field {
 // compare topology with the previous pass. A missing class is a normal empty
 // subsystem; a denied, errored or truncated source is not evidence of removal.
 func topologySourceUsable(sources []SourceReport) bool {
-	unusable := map[string]bool{
-		stateTruncated: true, statePermissionDenied: true, stateError: true,
-		stateMalformed: true, stateUnsupported: true,
-	}
 	for _, source := range sources {
 		if !topologySourceName(source.Name) {
 			continue
 		}
-		if unusable[source.State] {
+		if !topologySourceReadable(source.State) {
 			return false
 		}
 	}
 	// Every relevant source is readable or absent, so removals are meaningful.
 	return true
+}
+
+// topologySourceReadable accepts only states that prove the source was read or
+// is genuinely absent. Unknown future states must not authorize removals.
+func topologySourceReadable(state string) bool {
+	return state == stateOK || state == stateMissing
 }
 
 func topologySourceName(name string) bool {

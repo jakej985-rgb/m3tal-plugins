@@ -188,11 +188,10 @@ func topologyTransientRefs(base, hostName, observedAt string) []TransientRef {
 	refs := []TransientRef{
 		{Kind: transientKindSysfsPath, Value: base, ObservedAt: observedAt},
 	}
-	if hostName != "" {
-		refs = append(refs, TransientRef{
-			Kind: transientKindSCSIHost, Value: hostName, ObservedAt: observedAt,
-		})
-	}
+	// Keep the SCSI host ref even when discovery could not resolve a host name.
+	refs = append(refs, TransientRef{
+		Kind: transientKindSCSIHost, Value: hostName, ObservedAt: observedAt,
+	})
 	return refs
 }
 

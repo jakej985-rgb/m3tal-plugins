@@ -131,9 +131,8 @@ func trackTopologyPass(tracker *topologyTracker, f *fixtureSysfs, at time.Time) 
 	return found
 }
 
-func discoverObservation(f *fixtureSysfs) (DiscoveryResult, ObservationSet) {
-	found := discoverHardware(f, fixtureTime(), "linux")
-	return found, buildObservationSet(found)
+func discoverObservation(f *fixtureSysfs) ObservationSet {
+	return buildObservationSet(discoverHardware(f, fixtureTime(), "linux"))
 }
 
 func topologyPHYByName(found DiscoveryResult, name string) (SASPHYEvidence, bool) {
@@ -282,6 +281,38 @@ func TestTopologyChangesAndRemovalAreTimestamped(t *testing.T) {
 	if removalSet.Summary.Findings == 0 {
 		t.Fatalf("removal produced no finding: %#v", removalSet)
 	}
+}
+
+func TestTopologySourceUsableRequiresReadableOrMissingState(t *testing.T) {
+	tests := []struct {
+		name  string
+		state string
+		want  bool
+	}{
+		{"ok", stateOK, true},
+		{"missing", stateMissing, true},
+		{"unknown", "", false},
+		{"future", "future", false},
+		{"truncated", stateTruncated, false},
+		{"denied", statePermissionDenied, false},
+		{"error", stateError, false},
+		{"malformed", stateMalformed, false},
+		{"unsupported", stateUnsupported, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			sources := []SourceReport{{Name: "sas_phy", State: test.state}}
+			if got := topologySourceUsable(sources); got != test.want {
+				t.Fatalf("topologySourceUsable(%q) = %v, want %v", test.state, got, test.want)
+			}
+		})
+	}
+	t.Run("unrelated-source", func(t *testing.T) {
+		sources := []SourceReport{{Name: "pci", State: stateError}}
+		if !topologySourceUsable(sources) {
+			t.Fatal("an unrelated source should not decide topology usability")
+		}
+	})
 }
 
 func TestTopologyDeniedSourceIsNotTreatedAsRemoval(t *testing.T) {
@@ -798,7 +829,7 @@ func TestTopologyExpanderPortHasHostParent(t *testing.T) {
 		Name: "port-0:1", PHYNames: []string{"phy-0:7"},
 		Endpoint: "expander-0:0", EndpointSAS: "0x500304800000007f",
 	})
-	_, set := discoverObservation(f)
+	set := discoverObservation(f)
 
 	var hostPort, expanderPort SASPort
 	for _, port := range set.SASPorts {
