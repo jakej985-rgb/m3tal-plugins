@@ -118,6 +118,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.6.0] - 2026-12-01
+
+### 🚀 Changes & Improvements
+- **fix(hba-monitor): keep enclosure identity host-free (#95)** (`57a367e`)
+- **fix(hba-monitor): preserve bounded topology behavior (#95)** (`ee36003`)
+- **fix(hba-monitor): keep topology source states conservative (#95)** (`6e98c6d`)
+- **refactor(hba-monitor): clear m3tal-review slop findings (#95)** (`d9053ac`)
+- **refactor(hba-monitor): simplify HBA-06 SAS topology (#95)** (`be5a573`)
+- **feat(hba-monitor): HBA-06 SAS topology and PHY monitoring (#95)** (`1cc24dd`)
+
+---
+
 ## [0.5.0] - 2026-12-01
 
 ### 🚀 Changes & Improvements
