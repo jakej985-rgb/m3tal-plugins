@@ -1,0 +1,95 @@
+apiVersion: m3tal.io/v1alpha1
+kind: Plugin
+metadata:
+  name: hba-monitor
+  version: "0.1.0"
+  title: HBA Monitor
+  description: Linux storage controller, PCIe, SAS/SATA link and drive health
+    monitoring
+  author: jakej985-rgb
+  license: MIT
+  icon: IconServer
+  package_name: m3tal-plugin-hba-monitor
+spec:
+  command: ./bin/m3tal-hba-monitor
+  args: []
+  process_name: m3tal-hba-monitor
+  poll_interval: 10s
+  capabilities:
+  - collector
+  - ui_view
+  - ui_widget
+  - settings
+  settings:
+  - id: hba_monitor_config
+    title: HBA Monitor Configuration
+    description: Sampling, history retention, SMART/event collection, and UI preferences
+    category: storage
+    fields:
+    - key: sample_interval
+      label: Topology Sample Interval
+      type: text
+      default: 30s
+      description: How often controllers, PHYs, and attached drives are sampled
+    - key: retention_days
+      label: History Retention (days)
+      type: number
+      default: 30
+      description: Days of controller, link, and drive history kept in the local store
+    - key: collect_smart
+      label: Collect Drive SMART Attributes
+      type: boolean
+      default: true
+      description: Read SMART health attributes for drives attached to monitored HBAs
+    - key: smart_interval
+      label: SMART Poll Interval
+      type: text
+      default: 5m
+      description: How often SMART attributes are refreshed; cannot be shorter than the sample interval
+    - key: collect_events
+      label: Collect Controller Events
+      type: boolean
+      default: true
+      description: Read kernel and mpt3sas events for link resets, timeouts, and media errors
+    - key: event_interval
+      label: Event Poll Interval
+      type: text
+      default: 10s
+      description: How often controller event sources are polled
+    - key: ui_refresh_seconds
+      label: UI Refresh Interval (seconds)
+      type: number
+      default: 30
+      description: Dashboard refresh cadence for controller, link, and drive tables
+    - key: ui_show_empty_phys
+      label: Show Unpopulated PHYs
+      type: boolean
+      default: false
+      description: Include lanes without an attached drive in the topology view
+  rpc:
+    protocol: jsonrpc-2.0
+    transport: stdio
+  requirements:
+    binaries:
+    - lspci
+    - smartctl
+    root: false
+  widgets:
+  - id: hba-overview
+    title: HBA Health
+    size:
+    - 2
+    - 1
+    type: card
+  ui:
+    entry: ui/dist/index.html
+    route: /storage
+    category: storage
+    category_title: Storage
+    tab_id: hba_monitor
+    title: HBA
+    sidebar: true
+    order: 42
+    roles:
+    - admin
+    - viewer
