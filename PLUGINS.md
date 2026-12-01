@@ -56,11 +56,12 @@ All plugins map cleanly into 5 primary workspace routes:
   expanders, and SAS/SCSI drives attached through the controller. SATA/ATA SMART and NVMe
   telemetry stay with `m3tal-smart`; the plugins are independently installable and have no
   runtime dependency on each other.
-- **Status**: HBA-01 scaffold, HBA-02 discovery and HBA-03 controller identification. Identity,
-  lifecycle, configuration, a bounded read-only sysfs discovery pass (PCI functions, SCSI/SAS
-  hosts, host PHYs, SCSI-attached block devices) and an LSI/Broadcom adapter registry (SAS2008,
-  SAS2308, SAS3008; unknown controllers reported as unsupported) are implemented; PCIe/SAS
-  topology, SMART passthrough, event correlation, and history storage follow in epic #84.
+- **Status**: HBA-01 scaffold, HBA-02 discovery, HBA-03 controller identification and HBA-04
+  PCIe link/AER monitoring. Identity, lifecycle, configuration, a bounded read-only sysfs discovery
+  pass (PCI functions, SCSI/SAS hosts, host PHYs, SCSI-attached block devices), an LSI/Broadcom
+  adapter registry (SAS2008, SAS2308, SAS3008; unknown controllers reported as unsupported), and
+  per-adapter link/AER evidence with per-pass deltas are implemented; SAS topology, SMART
+  passthrough, event correlation, and history storage follow in epic #84.
 
 ### File Shares — `m3tal-samba-nfs`
 - **Package**: `m3tal-plugin-samba-nfs`

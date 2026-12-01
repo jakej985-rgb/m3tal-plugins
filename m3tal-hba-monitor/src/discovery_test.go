@@ -784,8 +784,17 @@ func TestCollectResponseKeepsUnknownAdaptersHealthy(t *testing.T) {
 		t.Fatalf("collect message = %q", message)
 	}
 	tables, ok := response["tables"].([]map[string]interface{})
-	if !ok || len(tables) != 2 {
+	if !ok || len(tables) != 3 {
 		t.Fatalf("collect tables = %#v", response["tables"])
+	}
+	pcieTableFound := false
+	for _, table := range tables {
+		if table["id"] == "hba_pcie_links" {
+			pcieTableFound = true
+		}
+	}
+	if !pcieTableFound {
+		t.Fatalf("PCIe table missing: %#v", tables)
 	}
 	rows, ok := tables[0]["rows"].([][]string)
 	if !ok || len(rows) != 1 || rows[0][3] != "unknown family" {
@@ -905,7 +914,7 @@ func TestCollectIncludesDiscoverySnapshot(t *testing.T) {
 		id, _ := table["id"].(string)
 		tableIDs[id] = true
 	}
-	if !tableIDs["hba_controllers"] || !tableIDs["hba_devices"] {
+	if !tableIDs["hba_controllers"] || !tableIDs["hba_devices"] || !tableIDs["hba_pcie_links"] {
 		t.Fatalf("collector tables = %#v", tableIDs)
 	}
 }

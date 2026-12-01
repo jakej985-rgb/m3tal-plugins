@@ -169,6 +169,7 @@ func discoverHardware(reader sysfsReader, now time.Time, platform string) Discov
 	// Identify before the result literal is built: identification appends its
 	// conflict notes to the pass, and diagnostics must include them.
 	adapters := identifyAdapters(pass.pci, pass.hosts, pass.note)
+	pass.capturePCIe(adapters)
 	result := DiscoveryResult{
 		Platform:    platform,
 		Timestamp:   now.UTC().Format(time.RFC3339),
