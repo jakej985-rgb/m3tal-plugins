@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
 	"io/fs"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -180,6 +183,70 @@ func sourceByName(t *testing.T, result DiscoveryResult, name string) SourceRepor
 	}
 	t.Fatalf("source %q missing from %#v", name, result.Sources)
 	return SourceReport{}
+}
+
+// TestRealSysfsReadsAFixtureTreeOnDisk exercises the real reader against a temp
+// tree, so it does not depend on the host exposing a readable /sys: attributes
+// are joined under the root, read errors and listings come back, and links are
+// resolved relative to the sysfs root rather than the working directory.
+func TestRealSysfsReadsAFixtureTreeOnDisk(t *testing.T) {
+	root := t.TempDir()
+	reader := realSysfs{root: root}
+
+	mustWrite := func(name, value string) {
+		t.Helper()
+		full := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatalf("create %s: %v", filepath.Dir(full), err)
+		}
+		if err := os.WriteFile(full, []byte(value), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	mustWrite(pciDevicesDir+"/0000:03:00.0/vendor", "1000\n")
+	mustWrite("bus/pci/drivers/mpt3sas/version", "43.100\n")
+
+	if value, err := reader.ReadFile(pciDevicesDir + "/0000:03:00.0/vendor"); err != nil || strings.TrimSpace(string(value)) != "1000" {
+		t.Fatalf("ReadFile = %q, %v", value, err)
+	}
+	if _, err := reader.ReadFile(pciDevicesDir + "/0000:03:00.0/missing"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing attribute error = %v", err)
+	}
+
+	names, err := reader.ReadDirNames(pciDevicesDir)
+	if err != nil || len(names) != 1 || names[0] != "0000:03:00.0" {
+		t.Fatalf("ReadDirNames = %#v, %v", names, err)
+	}
+	if _, err := reader.ReadDirNames(scsiHostsDir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing directory error = %v", err)
+	}
+
+	base := pciDevicesDir + "/0000:03:00.0"
+	link := filepath.Join(root, base, "driver")
+	if err := os.Symlink("../../drivers/mpt3sas", link); err != nil {
+		t.Skipf("cannot create symlinks here: %v", err)
+	}
+	// A sysfs link is relative to the link's own directory inside the root.
+	if target, err := reader.Resolve(base + "/driver"); err != nil || target != "bus/pci/drivers/mpt3sas" {
+		t.Fatalf("Resolve relative link = %q, %v", target, err)
+	}
+
+	// An absolute target inside the root is reported relative to the root.
+	inside := filepath.Join(root, "bus/pci/drivers/mpt3sas")
+	if err := os.Symlink(inside, link+"_inside"); err != nil {
+		t.Fatalf("create absolute link: %v", err)
+	}
+	if target, err := reader.Resolve(base + "/driver_inside"); err != nil || target != "bus/pci/drivers/mpt3sas" {
+		t.Fatalf("Resolve absolute link = %q, %v", target, err)
+	}
+
+	// A link pointing outside the root is refused, not silently followed.
+	if err := os.Symlink(t.TempDir(), link+"_outside"); err != nil {
+		t.Fatalf("create outside link: %v", err)
+	}
+	if _, err := reader.Resolve(base + "/driver_outside"); err == nil {
+		t.Fatal("Resolve accepted a link outside the sysfs root")
+	}
 }
 
 func TestDiscoveryWithoutHBAIsAValidEmptyResult(t *testing.T) {
