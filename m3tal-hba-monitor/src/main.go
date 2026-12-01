@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -209,47 +211,145 @@ func hbaMetric(name string, value interface{}, unit string) map[string]interface
 	}
 }
 
-func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
-	settings := currentHbaSettings()
-	payload := hbaSettingsPayload(settings)
+// sysfsMount is the tree the collector reads.
+const sysfsMount = "/sys"
 
-	lastSample := sample.lastSample()
-	var lastSampleUnix float64
-	if !lastSample.IsZero() {
+// runDiscovery performs one bounded, read-only pass over sysfs.
+func runDiscovery() DiscoveryResult {
+	return discoverHardware(realSysfs{root: sysfsMount}, time.Now(), runtime.GOOS)
+}
+
+// hbaFailedSources counts sources that could not be read, so a degraded pass
+// shows up as a metric and not only in a message.
+func hbaFailedSources(sources []SourceReport) int {
+	failed := 0
+	for _, source := range sources {
+		switch source.State {
+		case stateOK, stateMissing, stateTruncated:
+		default:
+			failed++
+		}
+	}
+	return failed
+}
+
+// fieldText renders a sysfs field for a table cell without turning an
+// unreadable value into a blank one.
+func fieldText(field Field) string {
+	if field.Available() {
+		return field.Value
+	}
+	return "unavailable (" + field.State + ")"
+}
+
+// sourceSummary lists each source with its state so a partial pass reads at a
+// glance in the collector message.
+func sourceSummary(sources []SourceReport) string {
+	parts := make([]string, 0, len(sources))
+	for _, source := range sources {
+		parts = append(parts, source.Name+"="+source.State)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// discoveryMessage summarizes one pass for the collector message.
+func discoveryMessage(found DiscoveryResult) string {
+	return fmt.Sprintf("Discovered %d SCSI host(s) and %d SCSI-attached block device(s). Sources: %s.",
+		len(found.SCSIHosts), len(found.Devices), sourceSummary(found.Sources))
+}
+
+// hbaCollectMetrics builds the collector metrics, including how much the last
+// discovery pass actually managed to read.
+func hbaCollectMetrics(settings hbaSettings, sample *sampler, found DiscoveryResult) []map[string]interface{} {
+	interval := durationSeconds("sample_interval", settings.SampleInterval, 30*time.Second)
+	lastSampleUnix := 0.0
+	if lastSample := sample.lastSample(); !lastSample.IsZero() {
 		lastSampleUnix = float64(lastSample.Unix())
 	}
+	return []map[string]interface{}{
+		hbaMetric("hba_sample_interval_seconds", interval, "seconds"),
+		hbaMetric("hba_retention_days", float64(settings.RetentionDays), "days"),
+		hbaMetric("hba_last_sample_timestamp", lastSampleUnix, "unix"),
+		hbaMetric("hba_controllers_total", float64(len(found.SCSIHosts)), "count"),
+		hbaMetric("hba_devices_total", float64(len(found.Devices)), "count"),
+		hbaMetric("hba_discovery_duration_ms", float64(found.DurationMS), "milliseconds"),
+		hbaMetric("hba_discovery_sources_failed", float64(hbaFailedSources(found.Sources)), "count"),
+	}
+}
+
+// hbaControllerRows renders discovered SCSI hosts as table rows.
+func hbaControllerRows(found DiscoveryResult) [][]string {
+	drives := map[string]int{}
+	for _, device := range found.Devices {
+		drives[device.HostName]++
+	}
+	rows := make([][]string, 0, len(found.SCSIHosts))
+	for _, host := range found.SCSIHosts {
+		address := host.PCIAddress
+		if !host.PCIKnown {
+			address = "not on PCI"
+		}
+		rows = append(rows, []string{
+			host.Name,
+			address,
+			fieldText(host.Driver),
+			fieldText(host.UniqueID),
+			strconv.Itoa(drives[host.Name]),
+		})
+	}
+	return rows
+}
+
+// hbaDeviceRows renders discovered block devices as table rows. The kernel name
+// is shown for operators next to the identity that is actually used.
+func hbaDeviceRows(found DiscoveryResult) [][]string {
+	rows := make([][]string, 0, len(found.Devices))
+	for _, device := range found.Devices {
+		rows = append(rows, []string{
+			device.Identity,
+			device.KernelName,
+			fieldText(device.Vendor),
+			fieldText(device.Model),
+			fieldText(device.Serial),
+			device.HostName,
+			device.IdentityBasis,
+		})
+	}
+	return rows
+}
+
+// hbaCollectTables builds the collector tables from one discovery pass.
+func hbaCollectTables(found DiscoveryResult) []map[string]interface{} {
+	return []map[string]interface{}{
+		{
+			"id":      "hba_controllers",
+			"title":   "HBA Controllers",
+			"headers": []string{"Host", "PCI Address", "Driver", "Controller ID", "Drives"},
+			"rows":    hbaControllerRows(found),
+		},
+		{
+			"id":      "hba_devices",
+			"title":   "Attached Block Devices",
+			"headers": []string{"Identity", "Kernel Name", "Vendor", "Model", "Serial", "Host", "Identity Basis"},
+			"rows":    hbaDeviceRows(found),
+		},
+	}
+}
+
+func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
+	settings := currentHbaSettings()
+	found := runDiscovery()
+	telemetry := hbaSettingsPayload(settings)
+	telemetry["discovery"] = found
 
 	sendResult(writer, req.ID, map[string]interface{}{
 		"status":    "ok",
 		"timestamp": time.Now().Unix(),
-		"healthy":   true,
-		"metrics": []map[string]interface{}{
-			hbaMetric("hba_sample_interval_seconds", payload["sample_interval_seconds"], "seconds"),
-			hbaMetric("hba_retention_days", float64(settings.RetentionDays), "days"),
-			hbaMetric("hba_last_sample_timestamp", lastSampleUnix, "unix"),
-		},
-		"tables": []map[string]interface{}{
-			{
-				"id":      "hba_controllers",
-				"title":   "HBA Controllers",
-				"headers": []string{"Controller", "Model", "Driver", "Firmware", "PHYs", "Drives", "Status"},
-				"rows":    [][]string{},
-			},
-			{
-				"id":      "hba_links",
-				"title":   "SAS/SATA Links",
-				"headers": []string{"Controller", "PHY", "State", "Negotiated Speed", "Attached Device"},
-				"rows":    [][]string{},
-			},
-			{
-				"id":      "hba_drives",
-				"title":   "Attached Drives",
-				"headers": []string{"Device", "Model", "Serial", "Protocol", "Health", "Temperature"},
-				"rows":    [][]string{},
-			},
-		},
-		"telemetry": payload,
-		"message":   "HBA topology discovery lands in HBA-02; this collector reports sampling configuration only.",
+		"healthy":   found.Status == discoveryOK,
+		"metrics":   hbaCollectMetrics(settings, sample, found),
+		"tables":    hbaCollectTables(found),
+		"telemetry": telemetry,
+		"message":   discoveryMessage(found),
 	})
 }
 

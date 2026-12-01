@@ -1,0 +1,530 @@
+package main
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// fixtureTime is the clock the discovery tests run against.
+func fixtureTime() time.Time {
+	return time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)
+}
+
+// fixtureSysfs is an in-memory sysfs tree: files, directory listings, symlinks
+// and the paths a test wants to fail. It lets the discovery tests cover missing,
+// malformed and permission-denied data without root or real hardware.
+type fixtureSysfs struct {
+	files  map[string]string
+	dirs   map[string][]string
+	links  map[string]string
+	denied map[string]bool
+}
+
+func newFixture() *fixtureSysfs {
+	return &fixtureSysfs{
+		files:  map[string]string{},
+		dirs:   map[string][]string{},
+		links:  map[string]string{},
+		denied: map[string]bool{},
+	}
+}
+
+// file adds an attribute file and lists it in its directory.
+func (f *fixtureSysfs) file(name, value string) *fixtureSysfs {
+	f.files[name] = value
+	f.register(path.Dir(name), path.Base(name))
+	return f
+}
+
+// dir adds an empty directory and lists it in its parent.
+func (f *fixtureSysfs) dir(name string) *fixtureSysfs {
+	if _, ok := f.dirs[name]; !ok {
+		f.dirs[name] = []string{}
+	}
+	if parent := path.Dir(name); parent != name {
+		f.register(parent, path.Base(name))
+	}
+	return f
+}
+
+// link adds a symlink whose target is resolved relative to its directory, the
+// way sysfs writes them.
+func (f *fixtureSysfs) link(name, target string) *fixtureSysfs {
+	f.links[name] = target
+	f.register(path.Dir(name), path.Base(name))
+	return f
+}
+
+// deny makes every read of name fail with a permission error.
+func (f *fixtureSysfs) deny(name string) *fixtureSysfs {
+	f.denied[name] = true
+	return f
+}
+
+func (f *fixtureSysfs) register(dir, entry string) {
+	for _, existing := range f.dirs[dir] {
+		if existing == entry {
+			return
+		}
+	}
+	f.dirs[dir] = append(f.dirs[dir], entry)
+}
+
+func (f *fixtureSysfs) ReadFile(name string) ([]byte, error) {
+	if f.denied[name] {
+		return nil, fs.ErrPermission
+	}
+	value, ok := f.files[name]
+	if !ok {
+		return nil, fs.ErrNotExist
+	}
+	return []byte(value), nil
+}
+
+func (f *fixtureSysfs) ReadDirNames(name string) ([]string, error) {
+	if f.denied[name] {
+		return nil, fs.ErrPermission
+	}
+	names, ok := f.dirs[name]
+	if !ok {
+		return nil, fs.ErrNotExist
+	}
+	return append([]string{}, names...), nil
+}
+
+func (f *fixtureSysfs) Resolve(name string) (string, error) {
+	if f.denied[name] {
+		return "", fs.ErrPermission
+	}
+	target, ok := f.links[name]
+	if !ok {
+		return "", fs.ErrNotExist
+	}
+	return path.Clean(path.Join(path.Dir(name), target)), nil
+}
+
+// addController writes one PCI function with the identity attributes sysfs
+// exposes, and no driver binding unless the caller adds the symlink.
+func addController(f *fixtureSysfs, address, vendor, device, class string) {
+	base := pciDevicesDir + "/" + address
+	f.dir(base)
+	f.file(base+"/vendor", vendor+"\n")
+	f.file(base+"/device", device+"\n")
+	f.file(base+"/subsystem_vendor", "1028\n")
+	f.file(base+"/subsystem_device", "1f4e\n")
+	f.file(base+"/class", class+"\n")
+	f.file(base+"/revision", "05\n")
+}
+
+// addHost writes one SCSI host bound to a PCI function, as mpt3sas exposes it.
+func addHost(f *fixtureSysfs, name, pciAddress, driver, uniqueID string) {
+	base := scsiHostsDir + "/" + name
+	f.dir(base)
+	f.file(base+"/proc_name", driver+"\n")
+	f.file(base+"/unique_id", uniqueID+"\n")
+	f.link(base+"/device", "../../../"+pciDevicesDir+"/"+pciAddress)
+}
+
+// addDevice writes one SCSI device and the block device the kernel presents for
+// it. An empty wwid leaves the block-level WWID attribute out.
+func addDevice(f *fixtureSysfs, kernelName, scsiAddress, model, wwid string) {
+	scsiDir := "class/scsi_device/" + scsiAddress
+	f.dir(scsiDir)
+	f.file(scsiDir+"/vendor", "ATA\n")
+	f.file(scsiDir+"/model", model+"\n")
+	f.file(scsiDir+"/rev", "0005\n")
+	f.file(scsiDir+"/serial", "SN-"+kernelName+"\n")
+
+	blockDir := blockDevicesDir + "/" + kernelName
+	f.dir(blockDir)
+	f.file(blockDir+"/dev", "8:16\n")
+	if wwid != "" {
+		f.file(blockDir+"/wwid", wwid+"\n")
+	}
+	f.link(blockDir+"/device", "../../scsi_device/"+scsiAddress)
+}
+
+// sasFixture is a realistic small tree: a NIC, one SAS2308 controller with its
+// mpt3sas host, and two drives behind it, one of which has no WWID.
+func sasFixture() *fixtureSysfs {
+	f := newFixture()
+	addController(f, "0000:00:1f.6", "8086", "15b8", "020000")
+	addController(f, "0000:03:00.0", "1000", "0086", "010700")
+	f.link("bus/pci/devices/0000:03:00.0/driver", "../../../bus/pci/drivers/mpt3sas")
+	addHost(f, "host0", "0000:03:00.0", "mpt3sas", "5 6c92bf000048d31")
+	addDevice(f, "sdb", "0:0:0:0", "ST4000NM0035", "5000c500a1b2c3d4")
+	addDevice(f, "sdc", "0:0:1:0", "ST600MM0006", "")
+	return f
+}
+
+// oneDriveFixture is a single controller with a single drive under the given
+// kernel name, for tests that move device names between scans.
+func oneDriveFixture(kernelName string) *fixtureSysfs {
+	f := newFixture()
+	addController(f, "0000:03:00.0", "1000", "0086", "010700")
+	addHost(f, "host0", "0000:03:00.0", "mpt3sas", "5 6c92bf000048d31")
+	addDevice(f, kernelName, "0:0:0:0", "ST4000NM0035", "5000c500a1b2c3d4")
+	return f
+}
+
+// sourceByName finds one source report in a result.
+func sourceByName(t *testing.T, result DiscoveryResult, name string) SourceReport {
+	t.Helper()
+	for _, source := range result.Sources {
+		if source.Name == name {
+			return source
+		}
+	}
+	t.Fatalf("source %q missing from %#v", name, result.Sources)
+	return SourceReport{}
+}
+
+// TestRealSysfsReadsAFixtureTreeOnDisk exercises the real reader against a temp
+// tree, so it does not depend on the host exposing a readable /sys: attributes
+// are joined under the root, read errors and listings come back, and links are
+// resolved relative to the sysfs root rather than the working directory.
+func TestRealSysfsReadsAFixtureTreeOnDisk(t *testing.T) {
+	root := t.TempDir()
+	reader := realSysfs{root: root}
+
+	mustWrite := func(name, value string) {
+		t.Helper()
+		full := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatalf("create %s: %v", filepath.Dir(full), err)
+		}
+		if err := os.WriteFile(full, []byte(value), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	mustWrite(pciDevicesDir+"/0000:03:00.0/vendor", "1000\n")
+	mustWrite("bus/pci/drivers/mpt3sas/version", "43.100\n")
+
+	if value, err := reader.ReadFile(pciDevicesDir + "/0000:03:00.0/vendor"); err != nil || strings.TrimSpace(string(value)) != "1000" {
+		t.Fatalf("ReadFile = %q, %v", value, err)
+	}
+	if _, err := reader.ReadFile(pciDevicesDir + "/0000:03:00.0/missing"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing attribute error = %v", err)
+	}
+
+	names, err := reader.ReadDirNames(pciDevicesDir)
+	if err != nil || len(names) != 1 || names[0] != "0000:03:00.0" {
+		t.Fatalf("ReadDirNames = %#v, %v", names, err)
+	}
+	if _, err := reader.ReadDirNames(scsiHostsDir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing directory error = %v", err)
+	}
+
+	base := pciDevicesDir + "/0000:03:00.0"
+	link := filepath.Join(root, base, "driver")
+	if err := os.Symlink("../../drivers/mpt3sas", link); err != nil {
+		t.Skipf("cannot create symlinks here: %v", err)
+	}
+	// A sysfs link is relative to the link's own directory inside the root.
+	if target, err := reader.Resolve(base + "/driver"); err != nil || target != "bus/pci/drivers/mpt3sas" {
+		t.Fatalf("Resolve relative link = %q, %v", target, err)
+	}
+
+	// An absolute target inside the root is reported relative to the root.
+	inside := filepath.Join(root, "bus/pci/drivers/mpt3sas")
+	if err := os.Symlink(inside, link+"_inside"); err != nil {
+		t.Fatalf("create absolute link: %v", err)
+	}
+	if target, err := reader.Resolve(base + "/driver_inside"); err != nil || target != "bus/pci/drivers/mpt3sas" {
+		t.Fatalf("Resolve absolute link = %q, %v", target, err)
+	}
+
+	// A link pointing outside the root is refused, not silently followed.
+	if err := os.Symlink(t.TempDir(), link+"_outside"); err != nil {
+		t.Fatalf("create outside link: %v", err)
+	}
+	if _, err := reader.Resolve(base + "/driver_outside"); err == nil {
+		t.Fatal("Resolve accepted a link outside the sysfs root")
+	}
+}
+
+func TestDiscoveryWithoutHBAIsAValidEmptyResult(t *testing.T) {
+	f := newFixture()
+	addController(f, "0000:00:1f.6", "8086", "15b8", "020000")
+	// A virtio disk with no SCSI device behind it: not HBA-attached.
+	f.dir(blockDevicesDir + "/vda")
+	f.file(blockDevicesDir+"/vda/dev", "252:0\n")
+
+	result := discoverHardware(f, fixtureTime(), "linux")
+
+	if result.Status != discoveryOK {
+		t.Fatalf("status = %q, want %q (sources %#v)", result.Status, discoveryOK, result.Sources)
+	}
+	if len(result.SCSIHosts) != 0 || len(result.Devices) != 0 {
+		t.Fatalf("expected no controllers or devices, got %#v / %#v", result.SCSIHosts, result.Devices)
+	}
+	if result.SCSIHosts == nil || result.Devices == nil || result.PCI == nil {
+		t.Fatalf("empty result must still carry empty slices: %#v", result)
+	}
+	if len(result.PCI) != 1 {
+		t.Fatalf("expected the PCI function to be discovered, got %#v", result.PCI)
+	}
+	if got := sourceByName(t, result, "scsi_host").State; got != stateMissing {
+		t.Fatalf("absent scsi_host class = %q, want %q", got, stateMissing)
+	}
+	if !strings.Contains(strings.Join(result.Diagnostics, ";"), "vda") {
+		t.Fatalf("expected an evidence note about the non-SCSI disk: %#v", result.Diagnostics)
+	}
+}
+
+func TestDiscoveryLinksControllersToPCIDevicesAndDrives(t *testing.T) {
+	result := discoverHardware(sasFixture(), fixtureTime(), "linux")
+
+	if result.Status != discoveryOK {
+		t.Fatalf("status = %q, want %q (sources %#v)", result.Status, discoveryOK, result.Sources)
+	}
+	if len(result.SCSIHosts) != 1 {
+		t.Fatalf("expected one SCSI host, got %#v", result.SCSIHosts)
+	}
+	host := result.SCSIHosts[0]
+	if host.Name != "host0" || host.Driver.Value != "mpt3sas" {
+		t.Fatalf("unexpected host identity: %#v", host)
+	}
+	if !host.PCIKnown || host.PCIAddress != "0000:03:00.0" {
+		t.Fatalf("host is not linked to its PCI device: %#v", host)
+	}
+	if host.UniqueID.Value != "5 6c92bf000048d31" {
+		t.Fatalf("host controller id = %#v", host.UniqueID)
+	}
+
+	if len(result.Devices) != 2 {
+		t.Fatalf("expected two block devices, got %#v", result.Devices)
+	}
+	byIdentity := map[string]BlockDevice{}
+	for _, device := range result.Devices {
+		byIdentity[device.Identity] = device
+		if device.HostName != "host0" || device.PCIAddress != "0000:03:00.0" {
+			t.Fatalf("device is not linked through its host: %#v", device)
+		}
+	}
+
+	wwidDevice, ok := byIdentity["5000c500a1b2c3d4"]
+	if !ok {
+		t.Fatalf("WWID device missing from %#v", byIdentity)
+	}
+	if wwidDevice.IdentityBasis != "wwid" || wwidDevice.KernelName != "sdb" {
+		t.Fatalf("unexpected WWID device: %#v", wwidDevice)
+	}
+	if wwidDevice.SCSIAddress != "0:0:0:0" || wwidDevice.Model.Value != "ST4000NM0035" {
+		t.Fatalf("unexpected WWID device attributes: %#v", wwidDevice)
+	}
+
+	scsiDevice, ok := byIdentity["0:0:1:0"]
+	if !ok {
+		t.Fatalf("device without a WWID must fall back to its SCSI address: %#v", byIdentity)
+	}
+	if scsiDevice.IdentityBasis != "scsi_address" || scsiDevice.WWID.State != stateMissing {
+		t.Fatalf("unexpected SCSI-address identity: %#v", scsiDevice)
+	}
+}
+
+// TestDiscoveryHandlesMultipleControllers checks that two controllers and their
+// hosts stay separate: each drive is linked to its own host and PCI device.
+func TestDiscoveryHandlesMultipleControllers(t *testing.T) {
+	f := newFixture()
+	addController(f, "0000:03:00.0", "1000", "0086", "010700")
+	addController(f, "0000:04:00.0", "1000", "0072", "010700")
+	addHost(f, "host0", "0000:03:00.0", "mpt3sas", "5 6c92bf000048d31")
+	addHost(f, "host1", "0000:04:00.0", "mpt2sas", "5 6c92bf000048d32")
+	addDevice(f, "sdb", "0:0:0:0", "ST4000NM0035", "5000c500a1b2c3d4")
+	addDevice(f, "sdc", "1:0:0:0", "ST600MM0006", "5000c500a1b2c3d5")
+
+	result := discoverHardware(f, fixtureTime(), "linux")
+
+	if len(result.SCSIHosts) != 2 || len(result.Devices) != 2 {
+		t.Fatalf("expected two hosts and two devices, got %#v / %#v", result.SCSIHosts, result.Devices)
+	}
+	pciByHost := map[string]string{}
+	for _, host := range result.SCSIHosts {
+		pciByHost[host.Name] = host.PCIAddress
+	}
+	if pciByHost["host0"] != "0000:03:00.0" || pciByHost["host1"] != "0000:04:00.0" {
+		t.Fatalf("hosts are linked to the wrong PCI devices: %#v", pciByHost)
+	}
+	for _, device := range result.Devices {
+		if device.PCIAddress != pciByHost[device.HostName] {
+			t.Fatalf("device %#v is not linked through its own host", device)
+		}
+	}
+	// Hosts are reported by host id and devices by identity, so repeated passes
+	// and consumers that key on those values see a stable order.
+	if result.SCSIHosts[0].Name != "host0" || result.SCSIHosts[1].Name != "host1" {
+		t.Fatalf("hosts are not ordered by host id: %#v", result.SCSIHosts)
+	}
+	if result.Devices[0].Identity >= result.Devices[1].Identity {
+		t.Fatalf("devices are not ordered by identity: %#v", result.Devices)
+	}
+}
+
+func TestDiscoveryIdentityIgnoresKernelDeviceName(t *testing.T) {
+	first := discoverHardware(oneDriveFixture("sdb"), fixtureTime(), "linux")
+	second := discoverHardware(oneDriveFixture("sdz"), fixtureTime(), "linux")
+
+	if len(first.Devices) != 1 || len(second.Devices) != 1 {
+		t.Fatalf("expected one device per pass: %#v / %#v", first.Devices, second.Devices)
+	}
+	if first.Devices[0].Identity != second.Devices[0].Identity {
+		t.Fatalf("identity changed with the kernel name: %q vs %q",
+			first.Devices[0].Identity, second.Devices[0].Identity)
+	}
+	if first.Devices[0].KernelName == second.Devices[0].KernelName {
+		t.Fatalf("kernel names should differ between the two fixtures")
+	}
+}
+
+func TestDiscoveryDistinguishesPermissionMissingAndUnsupported(t *testing.T) {
+	denied := sasFixture()
+	denied.deny(blockDevicesDir)
+	result := discoverHardware(denied, fixtureTime(), "linux")
+
+	if got := sourceByName(t, result, "block").State; got != statePermissionDenied {
+		t.Fatalf("block source = %q, want %q", got, statePermissionDenied)
+	}
+	if result.Status != discoveryDegraded {
+		t.Fatalf("status = %q, want %q", result.Status, discoveryDegraded)
+	}
+	if len(result.SCSIHosts) != 1 {
+		t.Fatalf("a failed source must not abort the pass: %#v", result.SCSIHosts)
+	}
+
+	unsupported := discoverHardware(sasFixture(), fixtureTime(), "darwin")
+	if unsupported.Status != discoveryUnavailable {
+		t.Fatalf("non-Linux status = %q", unsupported.Status)
+	}
+	for _, source := range unsupported.Sources {
+		if source.State != stateUnsupported {
+			t.Fatalf("non-Linux source %q = %q", source.Name, source.State)
+		}
+	}
+	if len(unsupported.SCSIHosts) != 0 || len(unsupported.Devices) != 0 {
+		t.Fatalf("non-Linux pass returned records: %#v", unsupported)
+	}
+}
+
+func TestDiscoveryFlagsMalformedAndMissingAttributes(t *testing.T) {
+	f := sasFixture()
+	f.file(pciDevicesDir+"/0000:03:00.0/vendor", "zzzz\n")
+	delete(f.files, pciDevicesDir+"/0000:03:00.0/subsystem_device")
+
+	result := discoverHardware(f, fixtureTime(), "linux")
+
+	var hba *PCIDevice
+	for index := range result.PCI {
+		if result.PCI[index].Address == "0000:03:00.0" {
+			hba = &result.PCI[index]
+		}
+	}
+	if hba == nil {
+		t.Fatalf("controller missing from %#v", result.PCI)
+	}
+	if hba.Vendor.State != stateMalformed || hba.Vendor.Value != "" {
+		t.Fatalf("malformed vendor = %#v", hba.Vendor)
+	}
+	if hba.SubsystemDevice.State != stateMissing {
+		t.Fatalf("missing subsystem device = %#v", hba.SubsystemDevice)
+	}
+}
+
+func TestDiscoveryBoundsThePass(t *testing.T) {
+	previous := discoveryBudget
+	discoveryBudget = 0
+	t.Cleanup(func() { discoveryBudget = previous })
+
+	result := discoverHardware(sasFixture(), fixtureTime(), "linux")
+
+	for _, source := range result.Sources {
+		if source.State != stateTruncated {
+			t.Fatalf("source %q = %q, want %q", source.Name, source.State, stateTruncated)
+		}
+	}
+	if result.Status != discoveryDegraded {
+		t.Fatalf("truncated pass status = %q, want %q", result.Status, discoveryDegraded)
+	}
+	if len(result.SCSIHosts) != 0 {
+		t.Fatalf("truncated pass still recorded hosts: %#v", result.SCSIHosts)
+	}
+}
+
+func TestDiscoveryCapsEntriesPerSource(t *testing.T) {
+	previous := maxEntriesPerSource
+	maxEntriesPerSource = 1
+	t.Cleanup(func() { maxEntriesPerSource = previous })
+
+	result := discoverHardware(sasFixture(), fixtureTime(), "linux")
+
+	block := sourceByName(t, result, "block")
+	if block.State != stateTruncated || block.Entries != 1 {
+		t.Fatalf("entry cap not applied: %#v", block)
+	}
+	if len(result.Devices) != 1 {
+		t.Fatalf("entry cap kept %d devices", len(result.Devices))
+	}
+}
+
+func TestDiscoveryReflectsHotplugBetweenPasses(t *testing.T) {
+	f := oneDriveFixture("sdb")
+	first := discoverHardware(f, fixtureTime(), "linux")
+	if len(first.Devices) != 1 {
+		t.Fatalf("first pass devices = %#v", first.Devices)
+	}
+
+	addDevice(f, "sdc", "0:0:1:0", "ST600MM0006", "")
+	second := discoverHardware(f, fixtureTime().Add(time.Minute), "linux")
+	if len(second.Devices) != 2 {
+		t.Fatalf("second pass did not see the hotplugged device: %#v", second.Devices)
+	}
+}
+
+// TestCollectIncludesDiscoverySnapshot checks the collector contract: the pass
+// is reported in telemetry and the tables are populated from it.
+func TestCollectIncludesDiscoverySnapshot(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	result := hbaResultOf(t, runRawHbaRPC(t, hbaRequest(
+		`{"jsonrpc":"2.0","id":1,"method":"m3tal.collect"}`,
+	))[0])
+
+	if result["status"] != "ok" {
+		t.Fatalf("collect status = %v", result["status"])
+	}
+	telemetry, ok := result["telemetry"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("collect telemetry missing: %#v", result)
+	}
+	snapshot, ok := telemetry["discovery"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("collect telemetry has no discovery snapshot: %#v", telemetry)
+	}
+	for _, key := range []string{"platform", "timestamp", "status", "sources", "scsi_hosts", "block_devices"} {
+		if _, ok := snapshot[key]; !ok {
+			t.Fatalf("discovery snapshot is missing %q: %#v", key, snapshot)
+		}
+	}
+	tableIDs := map[string]bool{}
+	tables, ok := result["tables"].([]interface{})
+	if !ok {
+		t.Fatalf("collect tables missing: %#v", result)
+	}
+	for _, raw := range tables {
+		table, ok := raw.(map[string]interface{})
+		if !ok {
+			t.Fatalf("collect table is not an object: %#v", raw)
+		}
+		id, _ := table["id"].(string)
+		tableIDs[id] = true
+	}
+	if !tableIDs["hba_controllers"] || !tableIDs["hba_devices"] {
+		t.Fatalf("collector tables = %#v", tableIDs)
+	}
+}
