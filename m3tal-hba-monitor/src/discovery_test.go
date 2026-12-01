@@ -470,8 +470,8 @@ func TestDiscoveryBoundsThePass(t *testing.T) {
 
 	result := discoverHardware(sasFixture(), fixtureTime(), "linux")
 
-	if len(result.Sources) != 4 {
-		t.Fatalf("expected four sources, got %#v", result.Sources)
+	if len(result.Sources) != 8 {
+		t.Fatalf("expected eight sources, got %#v", result.Sources)
 	}
 	for _, source := range result.Sources {
 		if source.State != stateTruncated {
@@ -483,6 +483,9 @@ func TestDiscoveryBoundsThePass(t *testing.T) {
 	}
 	if len(result.SCSIHosts) != 0 {
 		t.Fatalf("truncated pass still recorded hosts: %#v", result.SCSIHosts)
+	}
+	if result.Topology.Complete {
+		t.Fatal("truncated pass marked topology complete")
 	}
 }
 
@@ -496,6 +499,9 @@ func TestDiscoveryCapsEntriesPerSource(t *testing.T) {
 	block := sourceByName(t, result, "block")
 	if block.State != stateTruncated || block.Entries != 1 {
 		t.Fatalf("entry cap not applied: %#v", block)
+	}
+	if result.Topology.Complete {
+		t.Fatal("entry-capped pass marked topology complete")
 	}
 	if len(result.Devices) != 1 {
 		t.Fatalf("entry cap kept %d devices", len(result.Devices))
@@ -538,7 +544,7 @@ func TestDiscoveryIdentifiesTheSAS2308Target(t *testing.T) {
 	for _, source := range result.Sources {
 		names = append(names, source.Name)
 	}
-	if got := strings.Join(names, ","); got != "pci,scsi_host,sas_phy,block" {
+	if got := strings.Join(names, ","); got != "pci,scsi_host,sas_phy,sas_port,sas_device,sas_expander,enclosure,block" {
 		t.Fatalf("sources = %s", got)
 	}
 	if len(result.Adapters) != 1 {
@@ -587,7 +593,7 @@ func TestDiscoveryIdentifiesTheSAS2308Target(t *testing.T) {
 			t.Fatalf("adapter row[%d] = %q, want %q (%#v)", index, rows[0][index], value, rows[0])
 		}
 	}
-	if tables := hbaCollectTables(result); tables[0]["id"] != "hba_controllers" {
+	if tables := hbaCollectTablesWithSettings(currentHbaSettings(), result); tables[0]["id"] != "hba_controllers" {
 		t.Fatalf("first table = %#v", tables[0])
 	}
 }
@@ -784,7 +790,7 @@ func TestCollectResponseKeepsUnknownAdaptersHealthy(t *testing.T) {
 		t.Fatalf("collect message = %q", message)
 	}
 	tables, ok := response["tables"].([]map[string]interface{})
-	if !ok || len(tables) != 3 {
+	if !ok || len(tables) != 6 {
 		t.Fatalf("collect tables = %#v", response["tables"])
 	}
 	pcieTableFound := false

@@ -68,9 +68,9 @@ func main() {
 	runServer(os.Stdin, os.Stdout)
 }
 
-// sampler tracks the sampling cadence the daemon advertises. Topology and drive
-// discovery arrive in later tasks; this sampler only records that a collection
-// pass is due, so shutdown has real state to stop.
+// sampler tracks the sampling cadence the daemon advertises. This sampler only
+// records that a collection pass is due, so shutdown has real state to stop;
+// discovery itself runs synchronously in m3tal.collect.
 type sampler struct {
 	stop      chan struct{}
 	reset     chan struct{}
@@ -219,11 +219,17 @@ const sysfsMount = "/sys"
 // snapshotted per pass; only deltas and change annotations depend on this state.
 var pcieHistory = newPCIeTracker()
 
+// topologyHistory holds the process-local PHY/port comparison state. Raw
+// topology evidence is always rebuilt from sysfs; only change annotations and
+// removal findings depend on this state.
+var topologyHistory = newTopologyTracker()
+
 // runDiscovery performs one bounded, read-only pass over sysfs.
 func runDiscovery() DiscoveryResult {
 	now := time.Now()
 	found := discoverHardware(realSysfs{root: sysfsMount}, now, runtime.GOOS)
 	pcieHistory.observe(found.Adapters, now)
+	topologyHistory.observe(&found.Topology, now)
 	return found
 }
 
@@ -268,8 +274,8 @@ func discoveryMessage(found DiscoveryResult) string {
 			identified++
 		}
 	}
-	return fmt.Sprintf("Discovered %d adapter(s) (%d identified), %d SCSI host(s) and %d SCSI-attached block device(s). Sources: %s.",
-		len(found.Adapters), identified, len(found.SCSIHosts), len(found.Devices), sourceSummary(found.Sources))
+	return fmt.Sprintf("Discovered %d adapter(s) (%d identified), %d SCSI host(s), %d SCSI-attached block device(s), %d SAS port(s) and %d SAS PHY(s). Sources: %s.",
+		len(found.Adapters), identified, len(found.SCSIHosts), len(found.Devices), len(found.Topology.Ports), len(found.Topology.PHYs), sourceSummary(found.Sources))
 }
 
 // hbaCollectMetrics builds the collector metrics, including how much the last
@@ -291,7 +297,8 @@ func hbaCollectMetrics(settings hbaSettings, sample *sampler, found DiscoveryRes
 		hbaMetric("hba_discovery_duration_ms", float64(found.DurationMS), "milliseconds"),
 		hbaMetric("hba_discovery_sources_failed", float64(hbaFailedSources(found.Sources)), "count"),
 	}
-	return append(metrics, hbaPCIeMetrics(found.Adapters)...)
+	metrics = append(metrics, hbaPCIeMetrics(found.Adapters)...)
+	return append(metrics, hbaTopologyMetrics(found)...)
 }
 
 // hbaPCIeMetrics reports the additive PCIe/AER counts. AER sums include only
@@ -457,8 +464,153 @@ func hbaPCIeRows(found DiscoveryResult) [][]string {
 	return rows
 }
 
-// hbaCollectTables builds the collector tables from one discovery pass.
+// hbaTopologyMetrics reports raw topology counts. Counter deltas and health
+// verdicts are deliberately left to later monitoring tasks.
+func hbaTopologyMetrics(found DiscoveryResult) []map[string]interface{} {
+	active, disabled, unknown, changed := 0, 0, 0, 0
+	for _, phy := range found.Topology.PHYs {
+		switch sasPHYLinkState(phy) {
+		case sasLinkActive:
+			active++
+		case sasLinkDisabled:
+			disabled++
+		default:
+			unknown++
+		}
+		if phy.Changed {
+			changed++
+		}
+	}
+	return []map[string]interface{}{
+		hbaMetric("hba_sas_ports_total", float64(len(found.Topology.Ports)), "count"),
+		hbaMetric("hba_sas_phys_total", float64(len(found.Topology.PHYs)), "count"),
+		hbaMetric("hba_sas_phys_active_total", float64(active), "count"),
+		hbaMetric("hba_sas_phys_disabled_total", float64(disabled), "count"),
+		hbaMetric("hba_sas_phys_unavailable_total", float64(unknown), "count"),
+		hbaMetric("hba_sas_phys_changes_total", float64(changed), "count"),
+		hbaMetric("hba_sas_expanders_total", float64(len(found.Topology.Expanders)), "count"),
+		hbaMetric("hba_sas_enclosures_total", float64(len(found.Topology.Enclosures)), "count"),
+	}
+}
+
+// hbaSASPortRows renders the logical port layer, including expander ports.
+func hbaSASPortRows(found DiscoveryResult) [][]string {
+	rows := make([][]string, 0, len(found.Topology.Ports))
+	for _, port := range found.Topology.Ports {
+		controller := port.ControllerPCI
+		if controller == "" {
+			controller = "unknown"
+		}
+		kind := port.Kind
+		if kind == "" {
+			kind = sasKindUnknown
+		}
+		state := sasPortState(port)
+		changed := "no"
+		if port.Changed {
+			changed = "yes"
+		}
+		devices := 0
+		if port.EndpointSCSIAddress != "" {
+			devices = 1
+		}
+		rows = append(rows, []string{
+			controller,
+			port.Name,
+			kind,
+			fieldText(port.SASAddress),
+			fieldText(port.NumPHYs),
+			strconv.Itoa(devices),
+			state,
+			changed,
+		})
+	}
+	return rows
+}
+
+// hbaSASPHYRows renders every collected PHY. The empty-PHY preference only
+// hides unattached rows from the table; it never removes evidence from the
+// normalized model.
+func hbaSASPHYRows(found DiscoveryResult, showEmpty bool) [][]string {
+	rows := make([][]string, 0, len(found.Topology.PHYs))
+	for _, phy := range found.Topology.PHYs {
+		attachedAddress := phy.EndpointSASAddress
+		if !attachedAddress.Available() && phy.AttachedSASAddress.Available() {
+			attachedAddress = phy.AttachedSASAddress
+		}
+		if !showEmpty && phy.EndpointName == "" && !phy.AttachedSASAddress.Available() {
+			continue
+		}
+		controller := phy.ControllerPCI
+		if controller == "" {
+			controller = "unknown"
+		}
+		port := phy.PortName
+		if port == "" {
+			port = "unassigned"
+		}
+		kind := phy.Kind
+		if kind == "" {
+			kind = sasKindUnknown
+		}
+		changed := "no"
+		if phy.Changed {
+			changed = "yes"
+		}
+		rows = append(rows, []string{
+			controller,
+			port,
+			phy.Name,
+			fieldText(phy.PHYIdentifier),
+			kind,
+			fieldText(phy.SASAddress),
+			fieldText(attachedAddress),
+			fieldText(phy.NegotiatedRate),
+			sasPHYLinkState(phy),
+			fieldText(phy.InvalidDWORD),
+			fieldText(phy.DisparityErrors),
+			fieldText(phy.LossOfSync),
+			fieldText(phy.ResetProblems),
+			fieldText(phy.LinkFailures),
+			changed,
+		})
+	}
+	return rows
+}
+
+// hbaEnclosureRows renders best-effort enclosure evidence.
+func hbaEnclosureRows(found DiscoveryResult) [][]string {
+	rows := make([][]string, 0, len(found.Topology.Enclosures))
+	for _, enclosure := range found.Topology.Enclosures {
+		controller := enclosure.ControllerPCI
+		if controller == "" {
+			controller = "unknown"
+		}
+		state := "present"
+		if !enclosure.SlotCount.Available() {
+			state = "partial"
+		}
+		rows = append(rows, []string{
+			controller,
+			enclosure.Name,
+			fieldText(enclosure.SASAddress),
+			fieldText(enclosure.SlotCount),
+			state,
+		})
+	}
+	return rows
+}
+
+// hbaCollectTables builds the collector tables from one discovery pass using the
+// active settings. It stays as the single-argument entry point used by existing
+// callers; collectResponse uses the explicit settings variant.
 func hbaCollectTables(found DiscoveryResult) []map[string]interface{} {
+	return hbaCollectTablesWithSettings(currentHbaSettings(), found)
+}
+
+// hbaCollectTablesWithSettings builds the collector tables with an explicit
+// settings snapshot, so a collect response and its tables share one view.
+func hbaCollectTablesWithSettings(settings hbaSettings, found DiscoveryResult) []map[string]interface{} {
 	return []map[string]interface{}{
 		{
 			"id":      "hba_controllers",
@@ -478,6 +630,24 @@ func hbaCollectTables(found DiscoveryResult) []map[string]interface{} {
 			"headers": []string{"PCI Address", "Adapter", "Capability", "Negotiated", "Link", "Changed", "AER Correctable", "Δ Correctable", "AER Uncorrectable", "Δ Uncorrectable"},
 			"rows":    hbaPCIeRows(found),
 		},
+		{
+			"id":      "hba_sas_ports",
+			"title":   "SAS Ports",
+			"headers": []string{"Controller", "Port", "Kind", "SAS Address", "PHYs", "Devices", "State", "Changed"},
+			"rows":    hbaSASPortRows(found),
+		},
+		{
+			"id":      "hba_sas_phys",
+			"title":   "SAS PHYs",
+			"headers": []string{"Controller", "Port", "PHY", "PHY ID", "Kind", "SAS Address", "Attached SAS", "Negotiated", "Link", "Invalid DWORD", "Disparity", "Loss Sync", "Reset", "Link Failures", "Changed"},
+			"rows":    hbaSASPHYRows(found, settings.UIShowEmptyPhys),
+		},
+		{
+			"id":      "hba_enclosures",
+			"title":   "SAS Enclosures",
+			"headers": []string{"Controller", "Enclosure", "SAS Address", "Slots", "State"},
+			"rows":    hbaEnclosureRows(found),
+		},
 	}
 }
 
@@ -495,7 +665,7 @@ func collectResponse(settings hbaSettings, sample *sampler, found DiscoveryResul
 		"timestamp": time.Now().Unix(),
 		"healthy":   found.Status == discoveryOK,
 		"metrics":   hbaCollectMetrics(settings, sample, found),
-		"tables":    hbaCollectTables(found),
+		"tables":    hbaCollectTablesWithSettings(settings, found),
 		"telemetry": telemetry,
 		"message":   discoveryMessage(found),
 	}
