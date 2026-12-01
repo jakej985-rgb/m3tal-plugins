@@ -44,6 +44,17 @@ func requireRPCError(t *testing.T, resp RPCResponse, code int) {
 	}
 }
 
+// hbaResultOf decodes the result object carried by a single response.
+func hbaResultOf(t *testing.T, resp RPCResponse) hbaRPCResult {
+	t.Helper()
+
+	var result hbaRPCResult
+	if err := json.Unmarshal(resp.Result, &result); err != nil {
+		t.Fatalf("invalid result %q: %v", resp.Result, err)
+	}
+	return result
+}
+
 func TestJSONRPCServerLifecycle(t *testing.T) {
 	input := hbaRequest(
 		`{"jsonrpc":"2.0","id":1,"method":"m3tal.init"}`,
@@ -194,11 +205,7 @@ func TestInvalidActionParametersAreRejected(t *testing.T) {
 	}
 	requireRPCError(t, responses[0], -32602)
 
-	var settingsResult hbaRPCResult
-	if err := json.Unmarshal(responses[1].Result, &settingsResult); err != nil {
-		t.Fatalf("invalid response %q: %v", responses[1].Result, err)
-	}
-	settings := hbaResultSettings(t, settingsResult)
+	settings := hbaResultSettings(t, hbaResultOf(t, responses[1]))
 	if settings["retention_days"] != float64(30) {
 		t.Fatalf("invalid request changed settings: %#v", settings)
 	}
