@@ -502,12 +502,9 @@ func (p *discoveryPass) joinExpanderParents(expanders map[string]SASExpanderEvid
 		if port.Kind != sasKindExpander {
 			continue
 		}
-		if p.topologyExpired("parent-port join") {
-			return
-		}
 		parent, ok := p.findExpanderParent(port, expanders)
 		if !ok {
-			return
+			continue
 		}
 		port.ParentPortName = parent
 	}

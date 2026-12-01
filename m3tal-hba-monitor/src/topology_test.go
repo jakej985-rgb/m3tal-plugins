@@ -315,6 +315,16 @@ func TestTopologySourceUsableRequiresReadableOrMissingState(t *testing.T) {
 	})
 }
 
+func TestTopologyTransientRefsKeepEmptySCSIHost(t *testing.T) {
+	refs := topologyTransientRefs("/sys/class/sas_phy/phy-0:0", "", fixtureTime().Format(time.RFC3339))
+	if len(refs) != 2 {
+		t.Fatalf("transient refs = %#v, want sysfs and SCSI host", refs)
+	}
+	if refs[1].Kind != transientKindSCSIHost || refs[1].Value != "" {
+		t.Fatalf("SCSI host ref = %#v, want an empty value", refs[1])
+	}
+}
+
 func TestTopologyDeniedSourceIsNotTreatedAsRemoval(t *testing.T) {
 	tracker, _ := topologyBaseline()
 
