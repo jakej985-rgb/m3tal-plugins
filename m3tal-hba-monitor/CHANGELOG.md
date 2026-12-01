@@ -61,3 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.0] - 2026-12-01
+
+### 🚀 Changes & Improvements
+- **feat(hba-monitor): HBA-03 LSI/Broadcom controller identification (#132)** (`8f88fd2`)
+
+---
+
