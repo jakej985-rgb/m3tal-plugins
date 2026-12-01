@@ -45,6 +45,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rising AER counter is reported without changing discovery health.
 - Fixture tests for the SAS2308 Gen3 x8/Gen2 x4 target, link stability/change/unavailable/down,
   AER parsing, resets, sticky/rising counters, the adapter cap/deadline and the collector contract.
+- HBA-05 normalized collection data model: a versioned `hba-monitor.observations/v1` payload at
+  `telemetry.observations` with Controller, PCIe link, SAS port, SAS PHY, storage device,
+  protocol-specific drive health, controller event, diagnostic finding, alert and health-snapshot
+  models, plus an observation summary. Plugin identity and version are not embedded; they stay in
+  the manifest and `m3tal.init`, so a release bump cannot leave a stale copy in telemetry.
+- Measurements carry value or text, unit, source, observation timestamp, availability and error. A
+  valid zero is `value: 0` with `availability: ok`; unknown, unavailable, unsupported, permission
+  denied, malformed, truncated and error states are distinct and never rendered as zero.
+- Stable controller/device identities from SAS address, WWID or serial, kept separate from kernel
+  names, SCSI/PCI addresses and sysfs paths. Duplicate evidence is reported as ambiguous and left
+  non-correlatable; conflicting observations stay separate.
+- A shared `CorrelateObservations` helper groups plugin observations by the Core-owned
+  `m3tal.device-identity/v1` contract without either plugin depending on the other.
+- Independent collector, controller, PCIe, SAS PHY, device, SAS/SCSI, ATA SMART and NVMe health
+  domains with no aggregate status. Controller and device health stay `unknown` until their probes
+  exist; presence and registry support are not converted into a health verdict. ATA SMART/NVMe
+  remain owned by `m3tal-smart`; SAS/SCSI health is modelled and arrives in a later HBA task. No
+  REST or WebSocket API is introduced.
+- Tests for JSON round trips, pinned model/identity versions, valid zero versus unavailable, path
+  changes, ambiguous and conflicting identities, and the `m3tal.collect` payload contract.
 
 ### Changed
 - PCIe enrichment adds at most seven reads per identified adapter under the existing pass budget;

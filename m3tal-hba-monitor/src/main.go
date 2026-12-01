@@ -487,6 +487,9 @@ func hbaCollectTables(found DiscoveryResult) []map[string]interface{} {
 func collectResponse(settings hbaSettings, sample *sampler, found DiscoveryResult) map[string]interface{} {
 	telemetry := hbaSettingsPayload(settings)
 	telemetry["discovery"] = found
+	// The normalized model is derived from the same snapshot as the tables, but
+	// it is a separate contract: no table, header or row is consulted here.
+	telemetry["observations"] = buildObservationSet(found)
 	return map[string]interface{}{
 		"status":    "ok",
 		"timestamp": time.Now().Unix(),
