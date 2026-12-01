@@ -71,21 +71,9 @@ func (m *SessionManager) CreateSession(ctx context.Context, principal security.P
 		return nil, err
 	}
 
-	var selectedWS []config.WorkspaceProfile
-	if len(req.WorkspaceIDs) > 0 {
-		for _, id := range req.WorkspaceIDs {
-			found := false
-			for _, ws := range cfg.Workspaces {
-				if ws.Enabled && ws.ID == id {
-					selectedWS = append(selectedWS, ws)
-					found = true
-					break
-				}
-			}
-			if !found {
-				return nil, fmt.Errorf("workspace profile %q not found or disabled", id)
-			}
-		}
+	selectedWS, err := selectWorkspaces(req.WorkspaceIDs, cfg.Workspaces)
+	if err != nil {
+		return nil, err
 	}
 
 	cols := req.Cols
@@ -310,3 +298,25 @@ func (m *SessionManager) logAudit(action, actor, target, outcome, reason string,
 		Metadata: meta,
 	})
 }
+
+func selectWorkspaces(ids []string, configured []config.WorkspaceProfile) ([]config.WorkspaceProfile, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	byID := make(map[string]config.WorkspaceProfile, len(configured))
+	for _, ws := range configured {
+		if ws.Enabled {
+			byID[ws.ID] = ws
+		}
+	}
+	selected := make([]config.WorkspaceProfile, 0, len(ids))
+	for _, id := range ids {
+		ws, ok := byID[id]
+		if !ok {
+			return nil, fmt.Errorf("workspace profile %q not found or disabled", id)
+		}
+		selected = append(selected, ws)
+	}
+	return selected, nil
+}
+

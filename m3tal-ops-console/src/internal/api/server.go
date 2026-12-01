@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -426,7 +427,11 @@ func (s *Server) handleWorkspaceWriteFile(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleWorkspaceDownload(w http.ResponseWriter, r *http.Request) {
 	p := principalFromCtx(r)
-	rel := r.URL.Query().Get("path")
+	rel := strings.TrimPrefix(r.URL.Query().Get("path"), "/")
+	if rel == "" || strings.ContainsRune(rel, 0) || strings.Contains(rel, "..") {
+		writeError(w, http.StatusForbidden, "DOWNLOAD_FAILED", "invalid workspace file path")
+		return
+	}
 	f, info, err := s.deps.Workspaces.OpenDownload(p.Subject, r.PathValue("id"), rel)
 	if err != nil {
 		status := http.StatusBadRequest
@@ -437,8 +442,9 @@ func (s *Server) handleWorkspaceDownload(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	defer f.Close()
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", info.Name()))
-	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+	safeName := filepath.Base(info.Name())
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", safeName))
+	http.ServeContent(w, r, safeName, info.ModTime(), f)
 }
 
 func (s *Server) handleWorkspaceUpload(w http.ResponseWriter, r *http.Request) {

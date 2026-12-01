@@ -12,23 +12,51 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"time"
 )
 
-// Client communicates with the Docker Engine REST API over Unix socket or HTTP (for testing).
+// Client communicates with the Docker Engine REST API over a validated Unix socket or loopback HTTP endpoint.
 type Client struct {
 	httpClient *http.Client
-	baseURL    string
+	parsedBase *url.URL
+	initErr    error
 }
 
-// NewClient constructs a Docker Engine API Client from a host URI (e.g. unix:///var/run/docker.sock).
-func NewClient(dockerHost string) *Client {
+// validateDockerEndpoint restricts Docker Engine connections to local Unix sockets or loopback HTTP (for tests).
+func validateDockerEndpoint(dockerHost string) (isUnix bool, sockPath string, base *url.URL, err error) {
 	if dockerHost == "" {
 		dockerHost = "unix:///var/run/docker.sock"
 	}
 	if strings.HasPrefix(dockerHost, "unix://") {
-		sockPath := strings.TrimPrefix(dockerHost, "unix://")
+		p := filepath.Clean(strings.TrimPrefix(dockerHost, "unix://"))
+		if !filepath.IsAbs(p) || strings.Contains(p, "..") {
+			return false, "", nil, fmt.Errorf("invalid docker unix socket path %q", p)
+		}
+		return true, p, &url.URL{Scheme: "http", Host: "docker"}, nil
+	}
+	u, perr := url.Parse(strings.TrimRight(dockerHost, "/"))
+	if perr != nil {
+		return false, "", nil, fmt.Errorf("invalid docker_host URL: %w", perr)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false, "", nil, fmt.Errorf("unsupported docker_host scheme %q", u.Scheme)
+	}
+	host := u.Hostname()
+	if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+		return false, "", nil, fmt.Errorf("docker_host %q must be unix:// or loopback HTTP", dockerHost)
+	}
+	return false, "", &url.URL{Scheme: u.Scheme, Host: u.Host}, nil
+}
+
+// NewClient constructs a Docker Engine API Client from a validated host URI.
+func NewClient(dockerHost string) *Client {
+	isUnix, sockPath, base, err := validateDockerEndpoint(dockerHost)
+	if err != nil {
+		return &Client{initErr: err}
+	}
+	if isUnix {
 		tr := &http.Transport{
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", sockPath)
@@ -36,13 +64,62 @@ func NewClient(dockerHost string) *Client {
 		}
 		return &Client{
 			httpClient: &http.Client{Transport: tr, Timeout: 30 * time.Second},
-			baseURL:    "http://docker",
+			parsedBase: base,
 		}
 	}
 	return &Client{
 		httpClient: &http.Client{Timeout: 30 * time.Second},
-		baseURL:    strings.TrimRight(dockerHost, "/"),
+		parsedBase: base,
 	}
+}
+
+func (c *Client) newRequest(ctx context.Context, method, endpointPath, rawQuery string, body []byte) (*http.Request, error) {
+	if c.initErr != nil {
+		return nil, c.initErr
+	}
+	if c.parsedBase == nil {
+		return nil, errors.New("docker client not initialized")
+	}
+	u := &url.URL{
+		Scheme:   c.parsedBase.Scheme,
+		Host:     c.parsedBase.Host,
+		Path:     endpointPath,
+		RawQuery: rawQuery,
+	}
+	req := (&http.Request{
+		Method: method,
+		URL:    u,
+		Host:   c.parsedBase.Host,
+		Header: make(http.Header),
+	}).WithContext(ctx)
+	if body != nil {
+		req.Body = io.NopCloser(bytes.NewReader(body))
+		req.ContentLength = int64(len(body))
+		req.GetBody = func() (io.ReadCloser, error) {
+			return io.NopCloser(bytes.NewReader(body)), nil
+		}
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return req, nil
+}
+
+func (c *Client) doStatus(ctx context.Context, method, endpointPath, rawQuery string, body []byte, allowNotFound bool) ([]byte, error) {
+	req, err := c.newRequest(ctx, method, endpointPath, rawQuery, body)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		if allowNotFound && resp.StatusCode == http.StatusNotFound {
+			return nil, nil
+		}
+		return nil, readDockerError(resp)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
 }
 
 // ContainerSummary represents sanitized container metadata for diagnostics.
@@ -69,38 +146,18 @@ type rawDockerContainer struct {
 
 // Ping verifies daemon connectivity.
 func (c *Client) Ping(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/_ping", nil)
-	if err != nil {
-		return err
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return fmt.Errorf("docker ping returned HTTP %d", resp.StatusCode)
-	}
-	return nil
+	_, err := c.doStatus(ctx, http.MethodGet, "/_ping", "", nil, false)
+	return err
 }
 
 // ListContainers returns container inventory with Compose project labels.
 func (c *Client) ListContainers(ctx context.Context, all bool) ([]ContainerSummary, error) {
-	u := fmt.Sprintf("%s/containers/json?all=%v", c.baseURL, all)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	rawBytes, err := c.doStatus(ctx, http.MethodGet, "/containers/json", fmt.Sprintf("all=%v", all), nil, false)
 	if err != nil {
 		return nil, err
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return nil, readDockerError(resp)
 	}
 	var raw []rawDockerContainer
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+	if err := json.Unmarshal(rawBytes, &raw); err != nil {
 		return nil, err
 	}
 	out := make([]ContainerSummary, 0, len(raw))
@@ -130,21 +187,12 @@ func (c *Client) ListContainers(ctx context.Context, all bool) ([]ContainerSumma
 
 // InspectContainer returns sanitized container inspect metadata.
 func (c *Client) InspectContainer(ctx context.Context, idOrName string) (map[string]any, error) {
-	u := fmt.Sprintf("%s/containers/%s/json", c.baseURL, url.PathEscape(idOrName))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	rawBytes, err := c.doStatus(ctx, http.MethodGet, "/containers/"+url.PathEscape(idOrName)+"/json", "", nil, false)
 	if err != nil {
 		return nil, err
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return nil, readDockerError(resp)
 	}
 	var data map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+	if err := json.Unmarshal(rawBytes, &data); err != nil {
 		return nil, err
 	}
 	return data, nil
@@ -155,20 +203,8 @@ func (c *Client) ContainerLogs(ctx context.Context, idOrName string, tail int) (
 	if tail <= 0 || tail > 2000 {
 		tail = 200
 	}
-	u := fmt.Sprintf("%s/containers/%s/logs?stdout=1&stderr=1&timestamps=1&tail=%d", c.baseURL, url.PathEscape(idOrName), tail)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return "", err
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return "", readDockerError(resp)
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
+	raw, err := c.doStatus(ctx, http.MethodGet, "/containers/"+url.PathEscape(idOrName)+"/logs",
+		fmt.Sprintf("stdout=1&stderr=1&timestamps=1&tail=%d", tail), nil, false)
 	if err != nil {
 		return "", err
 	}
@@ -202,50 +238,38 @@ func (c *Client) LifecycleAction(ctx context.Context, idOrName, action string) e
 	default:
 		return fmt.Errorf("unsupported lifecycle action %q", action)
 	}
-	u := fmt.Sprintf("%s/containers/%s/%s", c.baseURL, url.PathEscape(idOrName), action)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return readDockerError(resp)
-	}
-	return nil
+	_, err := c.doStatus(ctx, http.MethodPost, "/containers/"+url.PathEscape(idOrName)+"/"+action, "", nil, false)
+	return err
 }
 
 // CreateContainerRequest defines the hardened Docker container payload.
 type CreateContainerRequest struct {
-	Image       string            `json:"Image"`
-	Cmd         []string          `json:"Cmd"`
-	User        string            `json:"User"`
-	Tty         bool              `json:"Tty"`
-	OpenStdin   bool              `json:"OpenStdin"`
-	AttachStdin bool              `json:"AttachStdin"`
-	AttachStdout bool             `json:"AttachStdout"`
-	AttachStderr bool             `json:"AttachStderr"`
-	Env         []string          `json:"Env,omitempty"`
-	Labels      map[string]string `json:"Labels,omitempty"`
-	HostConfig  HostConfig        `json:"HostConfig"`
+	Image        string            `json:"Image"`
+	Cmd          []string          `json:"Cmd"`
+	User         string            `json:"User"`
+	Tty          bool              `json:"Tty"`
+	OpenStdin    bool              `json:"OpenStdin"`
+	AttachStdin  bool              `json:"AttachStdin"`
+	AttachStdout bool              `json:"AttachStdout"`
+	AttachStderr bool              `json:"AttachStderr"`
+	Env          []string          `json:"Env,omitempty"`
+	Labels       map[string]string `json:"Labels,omitempty"`
+	HostConfig   HostConfig        `json:"HostConfig"`
 }
 
 // HostConfig enforces container security defaults.
 type HostConfig struct {
-	ReadonlyRootfs bool     `json:"ReadonlyRootfs"`
-	CapDrop        []string `json:"CapDrop"`
-	SecurityOpt    []string `json:"SecurityOpt"`
-	Privileged     bool     `json:"Privileged"`
-	Memory         int64    `json:"Memory"`
-	NanoCpus       int64    `json:"NanoCpus"`
-	PidsLimit      int64    `json:"PidsLimit"`
-	NetworkMode    string   `json:"NetworkMode"`
-	Binds          []string `json:"Binds,omitempty"`
+	ReadonlyRootfs bool              `json:"ReadonlyRootfs"`
+	CapDrop        []string          `json:"CapDrop"`
+	SecurityOpt    []string          `json:"SecurityOpt"`
+	Privileged     bool              `json:"Privileged"`
+	Memory         int64             `json:"Memory"`
+	NanoCpus       int64             `json:"NanoCpus"`
+	PidsLimit      int64             `json:"PidsLimit"`
+	NetworkMode    string            `json:"NetworkMode"`
+	Binds          []string          `json:"Binds,omitempty"`
 	Tmpfs          map[string]string `json:"Tmpfs,omitempty"`
-	AutoRemove     bool     `json:"AutoRemove"`
+	AutoRemove     bool              `json:"AutoRemove"`
 }
 
 // CreateContainer creates a container and returns its ID.
@@ -254,24 +278,14 @@ func (c *Client) CreateContainer(ctx context.Context, name string, payload Creat
 	if err != nil {
 		return "", err
 	}
-	u := fmt.Sprintf("%s/containers/create?name=%s", c.baseURL, url.QueryEscape(name))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(raw))
+	respBytes, err := c.doStatus(ctx, http.MethodPost, "/containers/create", "name="+url.QueryEscape(name), raw, false)
 	if err != nil {
 		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return "", readDockerError(resp)
 	}
 	var out struct {
 		ID string `json:"Id"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := json.Unmarshal(respBytes, &out); err != nil {
 		return "", err
 	}
 	return out.ID, nil
@@ -279,56 +293,21 @@ func (c *Client) CreateContainer(ctx context.Context, name string, payload Creat
 
 // StartContainer starts a created container.
 func (c *Client) StartContainer(ctx context.Context, id string) error {
-	u := fmt.Sprintf("%s/containers/%s/start", c.baseURL, url.PathEscape(id))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return readDockerError(resp)
-	}
-	return nil
+	_, err := c.doStatus(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/start", "", nil, false)
+	return err
 }
 
 // RemoveContainer force-removes a sandbox container.
 func (c *Client) RemoveContainer(ctx context.Context, id string) error {
-	u := fmt.Sprintf("%s/containers/%s?force=1", c.baseURL, url.PathEscape(id))
-	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, u, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 && resp.StatusCode != http.StatusNotFound {
-		return readDockerError(resp)
-	}
-	return nil
+	_, err := c.doStatus(ctx, http.MethodDelete, "/containers/"+url.PathEscape(id), "force=1", nil, true)
+	return err
 }
 
 // ResizeContainer resizes a TTY container.
 func (c *Client) ResizeContainer(ctx context.Context, id string, cols, rows uint16) error {
-	u := fmt.Sprintf("%s/containers/%s/resize?h=%d&w=%d", c.baseURL, url.PathEscape(id), rows, cols)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return readDockerError(resp)
-	}
-	return nil
+	_, err := c.doStatus(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/resize",
+		fmt.Sprintf("h=%d&w=%d", rows, cols), nil, false)
+	return err
 }
 
 // HijackedConn wraps an upgraded Docker attach/exec connection.
@@ -339,7 +318,7 @@ type HijackedConn struct {
 
 // AttachContainer attaches to a TTY container via HTTP connection upgrade.
 func (c *Client) AttachContainer(ctx context.Context, dockerHost, id string) (*HijackedConn, error) {
-	return c.hijackPost(ctx, dockerHost, fmt.Sprintf("/containers/%s/attach?stream=1&stdin=1&stdout=1&stderr=1", url.PathEscape(id)), nil)
+	return c.hijackPost(ctx, dockerHost, "/containers/"+url.PathEscape(id)+"/attach", "stream=1&stdin=1&stdout=1&stderr=1", nil)
 }
 
 // CreateExec creates a constrained exec instance inside an existing container.
@@ -354,24 +333,14 @@ func (c *Client) CreateExec(ctx context.Context, containerID string, cmd []strin
 		"Cmd":          cmd,
 	}
 	raw, _ := json.Marshal(body)
-	u := fmt.Sprintf("%s/containers/%s/exec", c.baseURL, url.PathEscape(containerID))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(raw))
+	respBytes, err := c.doStatus(ctx, http.MethodPost, "/containers/"+url.PathEscape(containerID)+"/exec", "", raw, false)
 	if err != nil {
 		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return "", readDockerError(resp)
 	}
 	var out struct {
 		ID string `json:"Id"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := json.Unmarshal(respBytes, &out); err != nil {
 		return "", err
 	}
 	return out.ID, nil
@@ -380,57 +349,43 @@ func (c *Client) CreateExec(ctx context.Context, containerID string, cmd []strin
 // StartExecAttach hijacks an exec session with TTY enabled.
 func (c *Client) StartExecAttach(ctx context.Context, dockerHost, execID string) (*HijackedConn, error) {
 	raw, _ := json.Marshal(map[string]any{"Detach": false, "Tty": true})
-	return c.hijackPost(ctx, dockerHost, fmt.Sprintf("/exec/%s/start", url.PathEscape(execID)), raw)
+	return c.hijackPost(ctx, dockerHost, "/exec/"+url.PathEscape(execID)+"/start", "", raw)
 }
 
 // ResizeExec resizes an active exec TTY.
 func (c *Client) ResizeExec(ctx context.Context, execID string, cols, rows uint16) error {
-	u := fmt.Sprintf("%s/exec/%s/resize?h=%d&w=%d", c.baseURL, url.PathEscape(execID), rows, cols)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return readDockerError(resp)
-	}
-	return nil
+	_, err := c.doStatus(ctx, http.MethodPost, "/exec/"+url.PathEscape(execID)+"/resize",
+		fmt.Sprintf("h=%d&w=%d", rows, cols), nil, false)
+	return err
 }
 
-func (c *Client) hijackPost(ctx context.Context, dockerHost, path string, body []byte) (*HijackedConn, error) {
-	if dockerHost == "" {
-		dockerHost = "unix:///var/run/docker.sock"
+func (c *Client) hijackPost(ctx context.Context, dockerHost, endpointPath, rawQuery string, body []byte) (*HijackedConn, error) {
+	isUnix, sockPath, base, err := validateDockerEndpoint(dockerHost)
+	if err != nil {
+		return nil, err
 	}
 	var conn net.Conn
-	var err error
-	if strings.HasPrefix(dockerHost, "unix://") {
-		sockPath := strings.TrimPrefix(dockerHost, "unix://")
+	if isUnix {
 		conn, err = (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", sockPath)
 	} else {
-		u, perr := url.Parse(dockerHost)
-		if perr != nil {
-			return nil, perr
-		}
-		conn, err = (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", u.Host)
+		conn, err = (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", base.Host)
 	}
 	if err != nil {
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://docker"+path, bytes.NewReader(body))
-	if err != nil {
-		_ = conn.Close()
-		return nil, err
-	}
+	req := (&http.Request{
+		Method: http.MethodPost,
+		URL:    &url.URL{Scheme: base.Scheme, Host: base.Host, Path: endpointPath, RawQuery: rawQuery},
+		Host:   base.Host,
+		Header: make(http.Header),
+	}).WithContext(ctx)
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", "tcp")
 	if len(body) > 0 {
-		req.Header.Set("Content-Type", "application/json")
+		req.Body = io.NopCloser(bytes.NewReader(body))
 		req.ContentLength = int64(len(body))
+		req.Header.Set("Content-Type", "application/json")
 	}
 	if err := req.Write(conn); err != nil {
 		_ = conn.Close()

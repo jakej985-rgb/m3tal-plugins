@@ -109,4 +109,10 @@ func TestHardenedContainerSpecNeverMountsDockerSocket(t *testing.T) {
 			t.Fatalf("container spec must never bind docker.sock: %s", b)
 		}
 	}
+
+	// Non-loopback HTTP docker_host must be rejected (SSRF protection)
+	badClient := NewClient("http://169.254.169.254/latest/meta-data")
+	if err := badClient.Ping(context.Background()); err == nil {
+		t.Fatal("expected non-loopback docker_host to be rejected")
+	}
 }

@@ -446,11 +446,18 @@ func LoadOrCreateLocalSecret(stateDir, envVar, filename string) ([]byte, error) 
 		}
 		return nil, fmt.Errorf("%s must be at least 32 bytes (or 64 hex chars)", envVar)
 	}
-	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+	if !filepath.IsLocal(filename) || strings.ContainsAny(filename, "/\\") {
+		return nil, fmt.Errorf("invalid secret filename %q", filename)
+	}
+	cleanState := filepath.Clean(stateDir)
+	if err := os.MkdirAll(cleanState, 0o700); err != nil {
 		return nil, err
 	}
-	_ = os.Chmod(stateDir, 0o700)
-	keyPath := filepath.Join(stateDir, filename)
+	_ = os.Chmod(cleanState, 0o700)
+	keyPath := filepath.Join(cleanState, filepath.Base(filename))
+	if rel, err := filepath.Rel(cleanState, keyPath); err != nil || !filepath.IsLocal(rel) {
+		return nil, errors.New("secret path escapes state directory")
+	}
 	if data, err := os.ReadFile(keyPath); err == nil {
 		if decoded, err := hex.DecodeString(strings.TrimSpace(string(data))); err == nil && len(decoded) == 32 {
 			return decoded, nil

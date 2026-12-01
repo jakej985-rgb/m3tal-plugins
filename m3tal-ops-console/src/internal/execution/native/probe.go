@@ -27,17 +27,17 @@ func DetectCapabilities(ctx context.Context, opts ProbeOptions) execution.System
 			bwrap = resolved
 		}
 	}
-	if bwrap != "" {
+	if bwrap != "" && (bwrap == "bwrap" || strings.HasSuffix(bwrap, "/bwrap")) {
 		if info, err := os.Stat(bwrap); err == nil && !info.IsDir() {
 			pctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
-			out, err := exec.CommandContext(pctx, bwrap, "--version").CombinedOutput()
+			out, err := exec.CommandContext(pctx, "bwrap", "--version").CombinedOutput()
 			if err == nil {
 				caps.BubblewrapAvailable = true
 				caps.BubblewrapVersion = strings.TrimSpace(string(out))
 			}
 			// Verify user/mount/PID namespace creation actually works on this kernel.
-			testCmd := exec.CommandContext(pctx, bwrap,
+			testCmd := exec.CommandContext(pctx, "bwrap",
 				"--unshare-user", "--unshare-pid",
 				"--ro-bind", "/", "/",
 				"--dev", "/dev",

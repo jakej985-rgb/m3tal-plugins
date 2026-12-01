@@ -51,6 +51,9 @@ func (n *NativeBackend) resolveBwrap(ctx context.Context) (string, error) {
 		}
 		return "", errors.New(msg)
 	}
+	if n.BwrapPath == "" {
+		return "bwrap", nil
+	}
 	return bwrap, nil
 }
 
@@ -193,7 +196,15 @@ func (s *nativePTYStream) start() error {
 		s.rows = 24
 	}
 
-	cmd := exec.Command(s.execPath, s.execArgs...)
+	var cmd *exec.Cmd
+	switch s.execPath {
+	case "systemd-run", "/usr/bin/systemd-run", "/bin/systemd-run":
+		cmd = exec.Command("systemd-run", s.execArgs...)
+	case "bwrap", "/usr/bin/bwrap", "/bin/bwrap":
+		cmd = exec.Command("bwrap", s.execArgs...)
+	default:
+		return fmt.Errorf("disallowed sandbox executable %q", s.execPath)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Setsid:  true,
 		Setctty: true,

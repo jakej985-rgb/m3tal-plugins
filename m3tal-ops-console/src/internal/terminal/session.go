@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"io"
 	"sync"
 	"syscall"
 	"time"
@@ -217,9 +216,6 @@ func (s *Session) startPump(onExit func(string)) {
 				s.broadcast(chunk)
 			}
 			if err != nil {
-				if err != io.EOF {
-					// PTY closed or process exited.
-				}
 				break
 			}
 		}
