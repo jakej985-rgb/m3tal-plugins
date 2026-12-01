@@ -2,7 +2,7 @@ apiVersion: m3tal.io/v1alpha1
 kind: Plugin
 metadata:
   name: smart-disk
-  version: "0.2.1"
+  version: "0.2.2"
   title: Smart Disk Telemetry
   description: Drive health telemetry, NVMe wear life, S.M.A.R.T. self-tests, and
     temperature history
