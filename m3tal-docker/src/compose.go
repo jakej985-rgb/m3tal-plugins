@@ -252,7 +252,14 @@ func checkedStackDir(root, dir string) (string, error) {
 		return "", fmt.Errorf("resolve stack directory %s: %w", dir, err)
 	}
 	resolved = canonicalPath(resolved)
-	if !pathWithin(root, resolved) {
+	// root may not have existed before MkdirAll above (first stack creation),
+	// so resolve it now: a symlinked parent makes the lexical root disagree
+	// with the resolved stack directory even though it is inside it.
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", fmt.Errorf("resolve compose directory %s: %w", root, err)
+	}
+	if !pathWithin(canonicalPath(resolvedRoot), resolved) {
 		return "", fmt.Errorf("stack directory %q resolves outside the compose directory", dir)
 	}
 	return resolved, nil

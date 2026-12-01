@@ -515,6 +515,45 @@ func TestNewStackUsesResolvedSymlinkedSearchRoot(t *testing.T) {
 	}
 }
 
+// TestFirstStackCreationUnderSymlinkedParent covers a compose directory that
+// does not exist yet: the first save must create the stack under the symlinked
+// parent instead of failing because the lexical root differs from the resolved
+// stack directory.
+func TestFirstStackCreationUnderSymlinkedParent(t *testing.T) {
+	t.Setenv("M3TAL_COMPOSE_DIR", "")
+	SetComposeMockMode(false)
+	target := t.TempDir()
+	link := filepath.Join(t.TempDir(), "docker")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	composeDir := filepath.Join(link, "compose")
+	settingsMu.Lock()
+	oldRoot, oldLayout, oldBackup := composeDirSetting, newStackLayout, backupOnSave
+	composeDirSetting, newStackLayout, backupOnSave = composeDir, "per_stack_folder", false
+	settingsMu.Unlock()
+	defer func() {
+		settingsMu.Lock()
+		composeDirSetting, newStackLayout, backupOnSave = oldRoot, oldLayout, oldBackup
+		settingsMu.Unlock()
+	}()
+	oldProjectsSource := composeProjectsSource
+	composeProjectsSource = func() ([]composeProject, error) { return nil, nil }
+	defer func() { composeProjectsSource = oldProjectsSource }()
+
+	savedPath, err := SaveStack("first-stack", "services:\n  app:\n    image: nginx:alpine\n")
+	if err != nil {
+		t.Fatalf("first stack under a symlinked parent failed: %v", err)
+	}
+	want := canonicalPath(filepath.Join(target, "compose", "first-stack", "compose.yaml"))
+	if canonicalPath(savedPath) != want {
+		t.Fatalf("saved stack path mismatch: got %q, want %q", savedPath, want)
+	}
+	if _, err := os.Stat(want); err != nil {
+		t.Fatalf("stack file was not created: %v", err)
+	}
+}
+
 func TestRegisteredProjectsSharingConfigHaveDistinctActionIDs(t *testing.T) {
 	t.Setenv("M3TAL_COMPOSE_DIR", "")
 	root := t.TempDir()
