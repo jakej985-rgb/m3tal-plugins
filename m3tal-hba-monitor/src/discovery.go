@@ -166,6 +166,9 @@ func discoverHardware(reader sysfsReader, now time.Time, platform string) Discov
 	sort.Slice(pass.hosts, func(i, j int) bool { return pass.hosts[i].HostID < pass.hosts[j].HostID })
 	sort.Slice(pass.devices, func(i, j int) bool { return pass.devices[i].Identity < pass.devices[j].Identity })
 
+	// Identify before the result literal is built: identification appends its
+	// conflict notes to the pass, and diagnostics must include them.
+	adapters := identifyAdapters(pass.pci, pass.hosts, pass.note)
 	result := DiscoveryResult{
 		Platform:    platform,
 		Timestamp:   now.UTC().Format(time.RFC3339),
@@ -173,7 +176,7 @@ func discoverHardware(reader sysfsReader, now time.Time, platform string) Discov
 		Sources:     pass.sources,
 		PCI:         pass.pci,
 		SCSIHosts:   pass.hosts,
-		Adapters:    identifyAdapters(pass.pci, pass.hosts, pass.note),
+		Adapters:    adapters,
 		Devices:     pass.devices,
 		Diagnostics: pass.notes,
 	}
@@ -221,11 +224,22 @@ func (p *discoveryPass) note(format string, args ...interface{}) {
 	p.notes = append(p.notes, fmt.Sprintf(format, args...))
 }
 
-// pciWord, pciClass and pciRevision are the attribute validators sysfs PCI
-// identity values are checked against.
-func pciWord(value string) bool     { return hexValue(value, 4) }
-func pciClass(value string) bool    { return hexValue(value, 6) }
-func pciRevision(value string) bool { return hexValue(value, 2) }
+// readPCIHex reads and canonicalizes one PCI identity attribute. The kernel
+// prints these values with a "0x" prefix ("0x8086", "0x010700"); handlers and
+// fixtures sometimes omit it, so the prefix is optional and the stored value is
+// bare lowercase hex. Without this normalization every real controller would
+// read as malformed and never reach the adapter registry.
+func readPCIHex(reader sysfsReader, name string, digits int) Field {
+	field := readField(reader, name, nil)
+	if !field.Available() {
+		return field
+	}
+	value := strings.TrimPrefix(strings.ToLower(field.Value), "0x")
+	if !hexValue(value, digits) {
+		return Field{State: stateMalformed}
+	}
+	return Field{Value: value, State: stateOK}
+}
 
 // visitPCI records one PCI function.
 func (p *discoveryPass) visitPCI(address string) bool {
@@ -236,12 +250,12 @@ func (p *discoveryPass) visitPCI(address string) bool {
 	base := pciDevicesDir + "/" + address
 	p.pci = append(p.pci, PCIDevice{
 		Address:         address,
-		Vendor:          readField(p.reader, base+"/vendor", pciWord),
-		Device:          readField(p.reader, base+"/device", pciWord),
-		SubsystemVendor: readField(p.reader, base+"/subsystem_vendor", pciWord),
-		SubsystemDevice: readField(p.reader, base+"/subsystem_device", pciWord),
-		Class:           readField(p.reader, base+"/class", pciClass),
-		Revision:        readField(p.reader, base+"/revision", pciRevision),
+		Vendor:          readPCIHex(p.reader, base+"/vendor", 4),
+		Device:          readPCIHex(p.reader, base+"/device", 4),
+		SubsystemVendor: readPCIHex(p.reader, base+"/subsystem_vendor", 4),
+		SubsystemDevice: readPCIHex(p.reader, base+"/subsystem_device", 4),
+		Class:           readPCIHex(p.reader, base+"/class", 6),
+		Revision:        readPCIHex(p.reader, base+"/revision", 2),
 		Driver:          readDriver(p.reader, base),
 	})
 	p.pciSeen[address] = true

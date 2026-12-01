@@ -88,7 +88,9 @@ unbound controller still identifies, and a missing firmware version does not bla
 `version_product` and `board_name` are firmware-programmed and OEM-editable, so they only
 corroborate — PCI identity always wins, and a disagreement is recorded as a diagnostic. Firmware
 placeholders (`00.00.00.00`) are reported as unavailable rather than version zero, and SAS
-addresses are validated as `0x` plus 16 hex digits. A PHY count is only reported when the SAS
+addresses are validated as `0x` plus 16 hex digits. PCI identity attributes are read in the
+kernel's `0x`-prefixed sysfs form (`0x1000`) and stored as bare lowercase hex, so identification
+sees the same values the kernel prints. A PHY count is only reported when the SAS
 class enumerates it; a denied or absent `sas_phy` class is `unavailable (missing)` or
 `unavailable (permission_denied)`, never `0`.
 

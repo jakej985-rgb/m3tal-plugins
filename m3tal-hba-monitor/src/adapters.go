@@ -135,7 +135,10 @@ func identifyAdapters(pci []PCIDevice, hosts []SCSIHost, note noteFunc) []Adapte
 			adapter.SASAddress = first.SASAddress
 			adapter.Firmware = first.Firmware
 			adapter.PHYs = summarizePHYs(attached)
-			if implied := familyFromProduct(first.Product); implied != "" && implied != adapter.Family {
+			// Only a controller whose PCI identity selected a family can disagree
+			// with the firmware string; an unknown device has no family to conflict
+			// with, and the registry is the authority either way.
+			if implied := familyFromProduct(first.Product); implied != "" && implied != adapter.Family && adapter.Supported {
 				note("adapter %s: version_product %q disagrees with PCI family %s",
 					device.Address, first.Product.Value, adapter.Family)
 			}
@@ -252,9 +255,10 @@ func normalizeSASAddress(field Field) Field {
 	return Field{Value: "0x" + digits, State: stateOK}
 }
 
-// normalizeFirmware keeps the driver's %02d.%02d.%02d.%02d form and treats the
-// all-zero placeholder as unavailable, which is how cards without a readable
-// firmware version report.
+// normalizeFirmware validates the driver's %02d.%02d.%02d.%02d form and treats
+// the all-zero placeholder as unavailable, which is how cards without a readable
+// firmware version report. %02d is a minimum width, so a component of 100 or
+// more is legitimately three digits and must not be rejected.
 func normalizeFirmware(field Field) Field {
 	if !field.Available() {
 		return field
@@ -265,10 +269,14 @@ func normalizeFirmware(field Field) Field {
 	}
 	zero := true
 	for _, part := range parts {
-		if len(part) != 2 || !decimalDigits(part) {
+		if len(part) < 1 || len(part) > 3 || !decimalDigits(part) {
 			return Field{State: stateMalformed}
 		}
-		if part != "00" {
+		component, err := strconv.Atoi(part)
+		if err != nil || component > 255 {
+			return Field{State: stateMalformed}
+		}
+		if component != 0 {
 			zero = false
 		}
 	}

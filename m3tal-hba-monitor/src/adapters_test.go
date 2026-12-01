@@ -360,6 +360,8 @@ func TestNormalizeFirmware(t *testing.T) {
 		{"missing", Field{State: stateMissing}, "", stateMissing},
 		{"not four parts", attr("20.00.06"), "", stateMalformed},
 		{"not decimal", attr("20.0a.06.00"), "", stateMalformed},
+		{"three digit component", attr("20.00.100.00"), "20.00.100.00", stateOK},
+		{"component over 255", attr("20.00.256.00"), "", stateMalformed},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
