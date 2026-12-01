@@ -164,20 +164,19 @@ type DeviceIdentity struct {
 	Transient    []TransientRef `json:"transient,omitempty"`
 }
 
-// Controller is the normalized controller observation. Raw PCI evidence stays
-// in the discovery snapshot; this model carries the fields needed to identify,
-// correlate and display the controller without coupling to that structure.
+// Controller is the normalized controller observation. Raw PCI evidence and
+// transient host names stay in Identity.Transient and the discovery snapshot;
+// this model carries the stable evidence needed to identify and correlate the
+// controller without coupling to that structure.
 type Controller struct {
 	Key        string         `json:"key"`
 	Identity   DeviceIdentity `json:"identity"`
-	PCIAddress string         `json:"pci_address"`
 	Family     string         `json:"family"`
 	Model      string         `json:"model"`
 	Supported  bool           `json:"supported"`
 	Driver     Measurement    `json:"driver"`
 	Firmware   Measurement    `json:"firmware"`
 	SASAddress Measurement    `json:"sas_address"`
-	Hosts      []string       `json:"hosts"`
 }
 
 // LinkSpec keeps capability and negotiated PCIe speed/width as independent
@@ -396,9 +395,9 @@ type ObservationSummary struct {
 }
 
 // ObservationSet is the versioned, UI-independent payload for one collection
-// pass. Plugin identity and version come from plugin.yaml and the m3tal.init
-// handshake; they are deliberately not duplicated here, where a hardcoded copy
-// would go stale.
+// pass. Plugin identity and version are deliberately not duplicated here: the
+// manifest owns the release version and m3tal.init keeps its own handshake
+// value, so a copy here would go stale.
 type ObservationSet struct {
 	ModelVersion     string              `json:"model_version"`
 	IdentityContract string              `json:"identity_contract"`

@@ -19,9 +19,9 @@ func buildObservationSet(found DiscoveryResult) ObservationSet {
 	}
 	markAmbiguousControllerIdentities(controllers)
 	controllerKeys := map[string]string{}
-	for index := range controllers {
-		controllers[index].Key = controllerObservationKey(controllers[index].Identity, controllers[index].PCIAddress)
-		controllerKeys[controllers[index].PCIAddress] = controllers[index].Key
+	for index, adapter := range found.Adapters {
+		controllers[index].Key = controllerObservationKey(controllers[index].Identity, adapter.PCIAddress)
+		controllerKeys[adapter.PCIAddress] = controllers[index].Key
 	}
 
 	links := make([]PCIeLinkState, 0, len(found.Adapters))
@@ -62,7 +62,7 @@ func buildObservationSet(found DiscoveryResult) ObservationSet {
 		Events:           events,
 		Findings:         findings,
 		Alerts:           alerts,
-		Health:           healthSnapshotFrom(found, controllers, links, observedAt),
+		Health:           healthSnapshotFrom(found, controllers, len(devices), links, observedAt),
 		Summary: ObservationSummary{
 			Controllers:    len(controllers),
 			PCIeLinks:      len(links),
@@ -92,14 +92,12 @@ func controllerFromAdapter(adapter Adapter, observedAt string) Controller {
 	pciBase := "/sys/bus/pci/devices/" + adapter.PCIAddress
 	return Controller{
 		Identity:   controllerIdentity(adapter, observedAt),
-		PCIAddress: adapter.PCIAddress,
 		Family:     adapter.Family,
 		Model:      adapter.Model,
 		Supported:  adapter.Supported,
 		Driver:     measurementFromField(adapter.Driver, "sysfs:"+pciBase+"/driver", observedAt),
 		Firmware:   measurementFromField(adapter.Firmware, hostFieldSource(adapter, "version_fw"), observedAt),
 		SASAddress: measurementFromField(adapter.SASAddress, hostFieldSource(adapter, "host_sas_address"), observedAt),
-		Hosts:      append([]string{}, adapter.Hosts...),
 	}
 }
 
@@ -289,13 +287,13 @@ func nvmeHealthOwnedBySmart(observedAt string) NVMeHealth {
 
 // healthSnapshotFrom grades every domain from its own evidence. No domain
 // consumes another domain's verdict, and there is no aggregate status.
-func healthSnapshotFrom(found DiscoveryResult, controllers []Controller, links []PCIeLinkState, observedAt string) HealthSnapshot {
+func healthSnapshotFrom(found DiscoveryResult, controllers []Controller, deviceCount int, links []PCIeLinkState, observedAt string) HealthSnapshot {
 	return HealthSnapshot{
 		Collector:  collectorHealth(found, observedAt),
 		Controller: controllerHealth(len(controllers), observedAt),
 		PCIe:       pcieHealth(links, observedAt),
 		SASPHY:     domainHealth(DomainSASPHY, HealthUnknown, AvailabilityUnknown, "host PHY counters are not collected in this phase", observedAt),
-		Device:     deviceHealth(len(found.Devices), observedAt),
+		Device:     deviceHealth(deviceCount, observedAt),
 		SASSCSI:    domainHealth(DomainSASSCSI, HealthUnknown, AvailabilityUnknown, "SAS/SCSI drive health is not collected in this phase", observedAt),
 		ATASMART:   domainHealth(DomainATASMART, HealthUnsupported, AvailabilityUnsupported, "ATA SMART health is owned by m3tal-smart", observedAt),
 		NVMe:       domainHealth(DomainNVMe, HealthUnsupported, AvailabilityUnsupported, "NVMe health is owned by m3tal-smart", observedAt),
@@ -358,9 +356,13 @@ func pcieHealth(links []PCIeLinkState, observedAt string) DomainHealth {
 	case counts[pcieLinkUnknown] > 0:
 		status = HealthUnknown
 	}
+	availability := AvailabilityOK
+	if counts[pcieLinkUnknown] == len(links) {
+		availability = AvailabilityUnknown
+	}
 	summary := fmt.Sprintf("%d link(s): %d ok, %d limited, %d down, %d unknown; %d change(s) observed",
 		len(links), counts[pcieLinkOK], counts[pcieLinkLimited], counts[pcieLinkDown], counts[pcieLinkUnknown], changes)
-	return domainHealth(DomainPCIe, status, AvailabilityOK, summary, observedAt)
+	return domainHealth(DomainPCIe, status, availability, summary, observedAt)
 }
 
 // deviceHealth stays unknown until a later task collects real device health

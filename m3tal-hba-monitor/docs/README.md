@@ -31,8 +31,8 @@ Sources, states, identity rules and bounds are documented in the
   the others.
 - `ok`, `missing`, `permission_denied`, `malformed`, `unsupported`, `truncated` and `error` are
   distinct states, and unavailable values are never rendered as zero.
-- Devices are identified by WWID, falling back to the SCSI address; `/dev/sdX` names are
-  informational only.
+- The discovery snapshot uses a WWID display identity with a SCSI-address fallback. The normalized
+  observation model uses WWID, then serial, and keeps kernel/SCSI/PCI paths transient.
 - Controllers are identified from PCI vendor/device/subsystem IDs. Subsystem IDs only refine a
   device match, never replace it; unknown LSI controllers are reported as unsupported instead of
   being dropped, and non-LSI controllers are left in the PCI snapshot untouched.
@@ -54,8 +54,8 @@ The versioned collection payload is documented in the
 [plugin README](../README.md#collection-data-model-hba-05). In short:
 
 - `telemetry.observations` carries `hba-monitor.observations/v1` and names the Core-owned
-  `m3tal.device-identity/v1` contract it is keyed by. Plugin identity and version stay in
-  `plugin.yaml` and `m3tal.init`; the payload does not embed a copy that can go stale.
+  `m3tal.device-identity/v1` contract it is keyed by. The manifest owns the release version and
+  `m3tal.init` keeps its own handshake report; the payload does not embed a copy that can go stale.
 - Controller, PCIe link, SAS port, SAS PHY, storage device, protocol-specific drive health, event,
   finding, alert and health-snapshot models are normalized; the payload is built from discovery,
   never from UI tables.

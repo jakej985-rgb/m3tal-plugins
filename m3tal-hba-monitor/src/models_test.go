@@ -46,14 +46,12 @@ func sampleObservationSet() ObservationSet {
 		Controllers: []Controller{{
 			Key:        "controller:sas:0x56c92bf000048d31",
 			Identity:   DeviceIdentity{StableID: "controller:sas:0x56c92bf000048d31", Basis: IdentityBasisSASAddress, Status: IdentityResolved, Correlatable: true},
-			PCIAddress: "0000:03:00.0",
 			Family:     familySAS2308,
 			Model:      "9207-8i",
 			Supported:  true,
 			Driver:     newText("mpt3sas", "sysfs:/sys/bus/pci/devices/0000:03:00.0/driver", observedAt),
 			Firmware:   newText("20.00.06.00", "sysfs:/sys/class/scsi_host/host0/version_fw", observedAt),
 			SASAddress: newText("0x56c92bf000048d31", "sysfs:/sys/class/scsi_host/host0/host_sas_address", observedAt),
-			Hosts:      []string{"host0"},
 		}},
 		PCIeLinks: []PCIeLinkState{{
 			ControllerKey: "controller:sas:0x56c92bf000048d31",
@@ -373,11 +371,11 @@ func TestObservationSetMapsDiscovery(t *testing.T) {
 	if controller.Key != wantStable {
 		t.Fatalf("controller key = %q, want stable ID", controller.Key)
 	}
-	if controller.PCIAddress != "0000:03:00.0" {
-		t.Fatalf("controller lost its transient PCI address: %#v", controller)
-	}
 	if transientValue(controller.Identity, transientKindPCIAddress) != "0000:03:00.0" {
-		t.Fatalf("PCI address is not recorded as transient: %#v", controller.Identity)
+		t.Fatalf("controller lost its transient PCI address: %#v", controller.Identity)
+	}
+	if transientValue(controller.Identity, transientKindSCSIHost) != "host0" {
+		t.Fatalf("controller lost its transient SCSI host: %#v", controller.Identity)
 	}
 	if controller.Driver.Text != "mpt3sas" || controller.Firmware.Text != "20.00.06.00" {
 		t.Fatalf("controller evidence = %#v", controller)
@@ -436,8 +434,8 @@ func TestObservationSetMapsDiscovery(t *testing.T) {
 	if set.Health.Controller.Status != HealthUnknown || set.Health.Controller.Availability != AvailabilityUnknown {
 		t.Fatalf("controller health must stay unknown without health evidence: %#v", set.Health.Controller)
 	}
-	if set.Health.PCIe.Status != HealthUnknown {
-		t.Fatalf("PCIe health should be unknown without link attributes: %#v", set.Health.PCIe)
+	if set.Health.PCIe.Status != HealthUnknown || set.Health.PCIe.Availability != AvailabilityUnknown {
+		t.Fatalf("PCIe health should be unknown without usable link attributes: %#v", set.Health.PCIe)
 	}
 	if set.Health.Device.Status != HealthUnknown || set.Health.Device.Availability != AvailabilityUnknown {
 		t.Fatalf("device health must stay unknown without health evidence: %#v", set.Health.Device)
@@ -462,6 +460,58 @@ func TestHealthDomainsWithoutEvidenceAreUnknown(t *testing.T) {
 	if set.Health.Controller.Summary != "no storage controllers discovered" ||
 		set.Health.Device.Summary != "no SCSI-attached storage devices discovered" {
 		t.Fatalf("empty health summaries = %#v / %#v", set.Health.Controller, set.Health.Device)
+	}
+}
+
+func TestPCIeHealthAvailability(t *testing.T) {
+	observedAt := observationTime()
+	cases := []struct {
+		name       string
+		links      []PCIeLinkState
+		wantStatus HealthStatus
+		wantAvail  Availability
+	}{
+		{"no links", nil, HealthUnknown, AvailabilityUnknown},
+		{"all unknown", []PCIeLinkState{{State: pcieLinkUnknown}}, HealthUnknown, AvailabilityUnknown},
+		{"mixed known and unknown", []PCIeLinkState{{State: pcieLinkOK}, {State: pcieLinkUnknown}}, HealthUnknown, AvailabilityOK},
+		{"down", []PCIeLinkState{{State: pcieLinkDown}}, HealthDegraded, AvailabilityOK},
+		{"ok", []PCIeLinkState{{State: pcieLinkOK}}, HealthOK, AvailabilityOK},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := pcieHealth(testCase.links, observedAt)
+			if got.Status != testCase.wantStatus || got.Availability != testCase.wantAvail {
+				t.Fatalf("pcieHealth = %#v, want status %q availability %q", got, testCase.wantStatus, testCase.wantAvail)
+			}
+		})
+	}
+}
+
+func TestCollectorHealthReflectsDiscoveryStatus(t *testing.T) {
+	observedAt := observationTime()
+	cases := []struct {
+		name       string
+		status     string
+		wantStatus HealthStatus
+		wantAvail  Availability
+	}{
+		{"ok", discoveryOK, HealthOK, AvailabilityOK},
+		{"degraded", discoveryDegraded, HealthDegraded, AvailabilityOK},
+		{"unavailable", discoveryUnavailable, HealthUnavailable, AvailabilityUnavailable},
+		{"unknown", "", HealthUnknown, AvailabilityUnknown},
+	}
+	found := DiscoveryResult{Sources: []SourceReport{{Name: "pci", State: stateOK}}}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			found.Status = testCase.status
+			got := collectorHealth(found, observedAt)
+			if got.Status != testCase.wantStatus || got.Availability != testCase.wantAvail {
+				t.Fatalf("collectorHealth = %#v, want status %q availability %q", got, testCase.wantStatus, testCase.wantAvail)
+			}
+			if got.Summary != "pci=ok" {
+				t.Fatalf("collector summary = %q", got.Summary)
+			}
+		})
 	}
 }
 
@@ -663,6 +713,25 @@ func TestCorrelateObservationsGroupsAndSplitsConflicts(t *testing.T) {
 	for _, result := range correlated {
 		if result.Status != IdentityUnresolved || result.StableID != "" || len(result.Observations) != 1 {
 			t.Fatalf("unresolved result = %#v", result)
+		}
+	}
+
+	ambiguous := DeviceIdentity{
+		StableID: "device:wwid:5000c500a1b2c3d4",
+		Basis:    IdentityBasisWWID,
+		Status:   IdentityAmbiguous,
+		Detail:   "stable identity is shared by 2 devices; identities are not merged",
+	}
+	correlated = CorrelateObservations([]PluginObservation{
+		{Plugin: "hba-monitor", ObservationID: "hba:ambiguous", Identity: ambiguous, ObservedAt: observedAt},
+		{Plugin: "smart", ObservationID: "smart:ambiguous", Identity: ambiguous, ObservedAt: observedAt},
+	})
+	if len(correlated) != 2 {
+		t.Fatalf("ambiguous identities were merged: %#v", correlated)
+	}
+	for _, result := range correlated {
+		if result.Status != IdentityAmbiguous || result.StableID != ambiguous.StableID || len(result.Observations) != 1 {
+			t.Fatalf("ambiguous result = %#v", result)
 		}
 	}
 }

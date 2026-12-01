@@ -48,8 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - HBA-05 normalized collection data model: a versioned `hba-monitor.observations/v1` payload at
   `telemetry.observations` with Controller, PCIe link, SAS port, SAS PHY, storage device,
   protocol-specific drive health, controller event, diagnostic finding, alert and health-snapshot
-  models, plus an observation summary. Plugin identity and version are not embedded; they stay in
-  the manifest and `m3tal.init`, so a release bump cannot leave a stale copy in telemetry.
+  models, plus an observation summary. Plugin identity and version are not embedded; the manifest
+  owns the release version and `m3tal.init` keeps its own handshake report, so the payload cannot
+  carry a stale copy after a release bump.
 - Measurements carry value or text, unit, source, observation timestamp, availability and error. A
   valid zero is `value: 0` with `availability: ok`; unknown, unavailable, unsupported, permission
   denied, malformed, truncated and error states are distinct and never rendered as zero.

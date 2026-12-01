@@ -70,10 +70,12 @@ it), `permission_denied`, `malformed`, `unsupported`, `truncated`, and `error`. 
 is never reported as `0` or as an empty string; the collector renders it as
 `unavailable (<state>)`.
 
-**Identity.** A device is identified by its WWID when the kernel exposes one and by its SCSI
-address (`host:channel:target:lun`) otherwise. The kernel name (`/dev/sdb`) is recorded for
-operators but is never an identity, because it moves across boots and hotplug events. PCI and SCSI
-relationships come from sysfs links and host ids, never from device names.
+**Identity.** The discovery snapshot records a display identity from a device's WWID, falling back
+to its SCSI address (`host:channel:target:lun`). The normalized observation model uses the WWID,
+then the serial, as stable identity; kernel names, SCSI addresses and sysfs paths are transient
+there (see [Collection data model](#collection-data-model-hba-05)). A kernel name (`/dev/sdb`) is
+recorded for operators but is never an identity, because it moves across boots and hotplug events.
+PCI and SCSI relationships come from sysfs links and host ids, never from device names.
 
 ### Controller identification (HBA-03)
 
@@ -182,9 +184,9 @@ degrade the pass.
 or row, so the model is not coupled to any UI structure. The payload also names the Core-owned
 device identity contract it is keyed by (`m3tal.device-identity/v1`); this plugin emits observations
 in that shape and does not redefine it. Plugin identity and version are not duplicated in the
-payload: they come from `plugin.yaml` and the `m3tal.init` handshake, so a release bump cannot leave
-a stale copy in telemetry. No REST or WebSocket API is added — the existing JSON-RPC
-`m3tal.collect` response is the only transport.
+payload: the release version lives in `plugin.yaml`, and `m3tal.init` remains the handshake's own
+runtime report. The observation contract therefore cannot carry a stale copy. No REST or WebSocket
+API is added — the existing JSON-RPC `m3tal.collect` response is the only transport.
 
 The models are `Controller`, `PCIeLinkState`, `SASPort`, `SASPhy`, `StorageDevice`, `DriveHealth`
 (with separate `sas_scsi`, `ata_smart` and `nvme` sections), `ControllerEvent`,
