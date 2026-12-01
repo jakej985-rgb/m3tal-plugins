@@ -55,21 +55,35 @@ var (
 // active settings; environment overrides are applied last.
 func loadBenchSettings() benchSettings {
 	settings := defaultBenchSettings()
-	if path := benchSettingsPath(); path != "" {
-		if data, err := os.ReadFile(path); err == nil {
-			var persisted benchSettings
-			if err := json.Unmarshal(data, &persisted); err == nil {
-				if err := validateCompleteBenchSettings(persisted); err == nil {
-					settings = persisted
-				}
-			}
-		}
+	if persisted, ok := readPersistedBenchSettings(benchSettingsPath()); ok {
+		settings = persisted
 	}
 	overridden := applyBenchEnvironment(settings)
 	if err := validateCompleteBenchSettings(overridden); err == nil {
 		settings = overridden
 	}
 	return settings
+}
+
+// readPersistedBenchSettings reads the persisted settings file and reports
+// whether it holds usable settings. A missing, undecodable, or invalid file
+// reports false so the caller keeps its current value.
+func readPersistedBenchSettings(path string) (benchSettings, bool) {
+	if path == "" {
+		return benchSettings{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return benchSettings{}, false
+	}
+	var persisted benchSettings
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		return benchSettings{}, false
+	}
+	if err := validateCompleteBenchSettings(persisted); err != nil {
+		return benchSettings{}, false
+	}
+	return persisted, true
 }
 
 // initBenchSettings (re)loads the persisted settings into daemon state.

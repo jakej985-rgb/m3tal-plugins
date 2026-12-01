@@ -58,21 +58,35 @@ var (
 // become active settings; environment overrides are applied last.
 func loadAssistantSettings() assistantSettings {
 	settings := defaultAssistantSettings()
-	if path := assistantSettingsPath(); path != "" {
-		if data, err := os.ReadFile(path); err == nil {
-			var persisted assistantSettings
-			if err := json.Unmarshal(data, &persisted); err == nil {
-				if err := validateCompleteAssistantSettings(persisted); err == nil {
-					settings = persisted
-				}
-			}
-		}
+	if persisted, ok := readPersistedAssistantSettings(assistantSettingsPath()); ok {
+		settings = persisted
 	}
 	overridden := applyAssistantEnvironment(settings)
 	if err := validateCompleteAssistantSettings(overridden); err == nil {
 		settings = overridden
 	}
 	return settings
+}
+
+// readPersistedAssistantSettings reads the persisted settings file and reports
+// whether it holds usable settings. A missing, undecodable, or invalid file
+// reports false so the caller keeps its current value.
+func readPersistedAssistantSettings(path string) (assistantSettings, bool) {
+	if path == "" {
+		return assistantSettings{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return assistantSettings{}, false
+	}
+	var persisted assistantSettings
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		return assistantSettings{}, false
+	}
+	if err := validateCompleteAssistantSettings(persisted); err != nil {
+		return assistantSettings{}, false
+	}
+	return persisted, true
 }
 
 // initAssistantSettings (re)loads the persisted settings into daemon state.

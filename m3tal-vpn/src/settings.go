@@ -51,21 +51,35 @@ var (
 // active settings; environment overrides are applied last.
 func loadVPNSettings() vpnSettings {
 	settings := defaultVPNSettings()
-	if path := vpnSettingsPath(); path != "" {
-		if data, err := os.ReadFile(path); err == nil {
-			var persisted vpnSettings
-			if err := json.Unmarshal(data, &persisted); err == nil {
-				if err := validateCompleteVPNSettings(persisted); err == nil {
-					settings = persisted
-				}
-			}
-		}
+	if persisted, ok := readPersistedVPNSettings(vpnSettingsPath()); ok {
+		settings = persisted
 	}
 	overridden := applyVPNEnvironment(settings)
 	if err := validateCompleteVPNSettings(overridden); err == nil {
 		settings = overridden
 	}
 	return settings
+}
+
+// readPersistedVPNSettings reads the persisted settings file and reports
+// whether it holds usable settings. A missing, undecodable, or invalid file
+// reports false so the caller keeps its current value.
+func readPersistedVPNSettings(path string) (vpnSettings, bool) {
+	if path == "" {
+		return vpnSettings{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return vpnSettings{}, false
+	}
+	var persisted vpnSettings
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		return vpnSettings{}, false
+	}
+	if err := validateCompleteVPNSettings(persisted); err != nil {
+		return vpnSettings{}, false
+	}
+	return persisted, true
 }
 
 // initVPNSettings (re)loads the persisted settings into daemon state.

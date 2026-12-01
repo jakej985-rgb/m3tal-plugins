@@ -49,21 +49,35 @@ var (
 // become active settings; environment overrides are applied last.
 func loadTraefikSettings() traefikSettings {
 	settings := defaultTraefikSettings()
-	if path := traefikSettingsPath(); path != "" {
-		if data, err := os.ReadFile(path); err == nil {
-			var persisted traefikSettings
-			if err := json.Unmarshal(data, &persisted); err == nil {
-				if err := validateCompleteTraefikSettings(persisted); err == nil {
-					settings = persisted
-				}
-			}
-		}
+	if persisted, ok := readPersistedTraefikSettings(traefikSettingsPath()); ok {
+		settings = persisted
 	}
 	overridden := applyTraefikEnvironment(settings)
 	if err := validateCompleteTraefikSettings(overridden); err == nil {
 		settings = overridden
 	}
 	return settings
+}
+
+// readPersistedTraefikSettings reads the persisted settings file and reports
+// whether it holds usable settings. A missing, undecodable, or invalid file
+// reports false so the caller keeps its current value.
+func readPersistedTraefikSettings(path string) (traefikSettings, bool) {
+	if path == "" {
+		return traefikSettings{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return traefikSettings{}, false
+	}
+	var persisted traefikSettings
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		return traefikSettings{}, false
+	}
+	if err := validateCompleteTraefikSettings(persisted); err != nil {
+		return traefikSettings{}, false
+	}
+	return persisted, true
 }
 
 // initTraefikSettings (re)loads the persisted settings into daemon state.

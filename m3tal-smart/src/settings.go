@@ -55,21 +55,35 @@ var (
 // active settings; environment overrides are applied last.
 func loadSmartSettings() smartSettings {
 	settings := defaultSmartSettings()
-	if path := smartSettingsPath(); path != "" {
-		if data, err := os.ReadFile(path); err == nil {
-			var persisted smartSettings
-			if err := json.Unmarshal(data, &persisted); err == nil {
-				if err := validateCompleteSmartSettings(persisted); err == nil {
-					settings = persisted
-				}
-			}
-		}
+	if persisted, ok := readPersistedSmartSettings(smartSettingsPath()); ok {
+		settings = persisted
 	}
 	overridden := applySmartEnvironment(settings)
 	if err := validateCompleteSmartSettings(overridden); err == nil {
 		settings = overridden
 	}
 	return settings
+}
+
+// readPersistedSmartSettings reads the persisted settings file and reports
+// whether it holds usable settings. A missing, undecodable, or invalid file
+// reports false so the caller keeps its current value.
+func readPersistedSmartSettings(path string) (smartSettings, bool) {
+	if path == "" {
+		return smartSettings{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return smartSettings{}, false
+	}
+	var persisted smartSettings
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		return smartSettings{}, false
+	}
+	if err := validateCompleteSmartSettings(persisted); err != nil {
+		return smartSettings{}, false
+	}
+	return persisted, true
 }
 
 // initSmartSettings (re)loads the persisted settings into daemon state.
