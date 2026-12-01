@@ -29,6 +29,10 @@ func topologyObservations(
 			}
 		}
 	}
+	scsiByEndpoint := map[string][]string{}
+	for _, device := range found.Topology.Devices {
+		scsiByEndpoint[device.Name] = device.SCSIAddresses
+	}
 
 	phys := make([]SASPhy, 0, len(found.Topology.PHYs))
 	phyNames := make([]string, 0, len(found.Topology.PHYs))
@@ -54,9 +58,11 @@ func topologyObservations(
 				port.PHYKeys = append(port.PHYKeys, key)
 			}
 		}
-		if evidence.EndpointSCSIAddress != "" && !evidence.EndpointAmbiguous {
-			if key := deviceKeysBySCSI[evidence.EndpointSCSIAddress]; key != "" {
-				port.DeviceKeys = appendUnique(port.DeviceKeys, key)
+		if !evidence.EndpointAmbiguous {
+			for _, scsiAddress := range scsiByEndpoint[evidence.EndpointName] {
+				if key := deviceKeysBySCSI[scsiAddress]; key != "" {
+					port.DeviceKeys = appendUnique(port.DeviceKeys, key)
+				}
 			}
 		}
 		sort.Strings(port.PHYKeys)
@@ -86,7 +92,7 @@ func topologyObservations(
 		enclosures = append(enclosures, sasEnclosureFromEvidence(evidence, controllerKey, observedAt))
 	}
 
-	markAmbiguousTopologyIdentities(ports, phys, enclosures)
+	markAmbiguousTopologyIdentities(ports, phys)
 	sort.Slice(ports, func(i, j int) bool { return ports[i].Key < ports[j].Key })
 	sort.Slice(phys, func(i, j int) bool { return phys[i].Key < phys[j].Key })
 	sort.Slice(enclosures, func(i, j int) bool { return enclosures[i].Key < enclosures[j].Key })
@@ -138,8 +144,6 @@ func sasPhyFromEvidence(evidence SASPHYEvidence, controllerKey, observedAt strin
 		PHYIdentifier:      measurementFromField(evidence.PHYIdentifier, "sysfs:"+base+"/phy_identifier", observedAt),
 		SASAddress:         measurementFromField(evidence.SASAddress, "sysfs:"+base+"/sas_address", observedAt),
 		AttachedSASAddress: sasAttachedMeasurement(evidence, base, observedAt),
-		MinimumRate:        sasRateMeasurement(evidence.MinimumRate, "sysfs:"+base+"/minimum_linkrate", observedAt),
-		MaximumRate:        sasRateMeasurement(evidence.MaximumRate, "sysfs:"+base+"/maximum_linkrate", observedAt),
 		NegotiatedRate:     sasRateMeasurement(evidence.NegotiatedRate, "sysfs:"+base+"/negotiated_linkrate", observedAt),
 		InvalidDWORDs:      sasCounterMeasurement(evidence.InvalidDWORD, "sysfs:"+base+"/invalid_dword_count", observedAt),
 		DisparityErrors:    sasCounterMeasurement(evidence.DisparityErrors, "sysfs:"+base+"/running_disparity_error_count", observedAt),
@@ -159,8 +163,8 @@ func sasPhyFromEvidence(evidence SASPHYEvidence, controllerKey, observedAt strin
 func sasPortFromEvidence(evidence SASPortEvidence, controllerKey, observedAt string) SASPort {
 	base := "/sys/class/sas_port/" + evidence.Name
 	key := controllerKey + ":port:"
-	if evidence.SASAddress.Available() && evidence.SASAddress.Value != "" {
-		key += "sas:" + strings.ToLower(evidence.SASAddress.Value)
+	if evidence.EndpointSASAddress.Available() && evidence.EndpointSASAddress.Value != "" {
+		key += "sas:" + strings.ToLower(evidence.EndpointSASAddress.Value)
 	} else {
 		key += "local:" + evidence.Name
 	}
@@ -182,7 +186,7 @@ func sasPortFromEvidence(evidence SASPortEvidence, controllerKey, observedAt str
 		ControllerKey:     controllerKey,
 		Kind:              evidence.Kind,
 		EndpointAmbiguous: evidence.EndpointAmbiguous,
-		SASAddress:        sasPortAddressMeasurement(evidence, base, observedAt),
+		SASAddress:        sasPortAddressMeasurement(evidence, observedAt),
 		NumPHYs:           sasIntegerMeasurement(evidence.NumPHYs, "sysfs:"+base+"/num_phys", observedAt),
 		State:             state,
 		PHYKeys:           []string{},
@@ -207,15 +211,15 @@ func sasEnclosureFromEvidence(evidence EnclosureEvidence, controllerKey, observe
 		Key:           key,
 		Identity:      sasEnclosureIdentity(evidence, observedAt),
 		ControllerKey: controllerKey,
-		LogicalID:     measurementFromField(evidence.LogicalID, "sysfs:/sys/class/enclosure/"+evidence.Name+"/id", observedAt),
-		SASAddress:    measurementFromField(evidence.SASAddress, "sysfs:/sys/class/enclosure/"+evidence.Name+"/sas_address", observedAt),
-		Slots:         sasIntegerMeasurement(evidence.SlotCount, "sysfs:/sys/class/enclosure/"+evidence.Name+"/components", observedAt),
-		SlotNames:     append([]string{}, evidence.SlotNames...),
-		State:         state,
-		Changed:       evidence.Changed,
-		ChangedAt:     evidence.ChangedAt,
-		ObservedAt:    observedAt,
-		Availability:  availability,
+		SASAddress: unavailableMeasurement(AvailabilityUnsupported,
+			"sysfs:/sys/class/enclosure/"+evidence.Name, observedAt,
+			"the enclosure class does not expose a SAS address"),
+		Slots:        sasIntegerMeasurement(evidence.SlotCount, "sysfs:/sys/class/enclosure/"+evidence.Name+"/components", observedAt),
+		State:        state,
+		Changed:      evidence.Changed,
+		ChangedAt:    evidence.ChangedAt,
+		ObservedAt:   observedAt,
+		Availability: availability,
 	}
 }
 
@@ -256,9 +260,9 @@ func sasPortIdentity(evidence SASPortEvidence, observedAt string) DeviceIdentity
 			Kind: transientKindPCIAddress, Value: evidence.ControllerPCI, ObservedAt: observedAt,
 		})
 	}
-	if evidence.SASAddress.Available() && evidence.SASAddress.Value != "" {
+	if evidence.EndpointSASAddress.Available() && evidence.EndpointSASAddress.Value != "" {
 		return DeviceIdentity{
-			StableID:     "port:sas:" + strings.ToLower(evidence.SASAddress.Value),
+			StableID:     "port:sas:" + strings.ToLower(evidence.EndpointSASAddress.Value),
 			Basis:        IdentityBasisSASAddress,
 			Status:       IdentityResolved,
 			Correlatable: true,
@@ -282,24 +286,15 @@ func sasEnclosureIdentity(evidence EnclosureEvidence, observedAt string) DeviceI
 			Kind: transientKindPCIAddress, Value: evidence.ControllerPCI, ObservedAt: observedAt,
 		})
 	}
-	if evidence.SASAddress.Available() && evidence.SASAddress.Value != "" {
-		return DeviceIdentity{
-			StableID:     "enclosure:sas:" + strings.ToLower(evidence.SASAddress.Value),
-			Basis:        IdentityBasisSASAddress,
-			Status:       IdentityResolved,
-			Correlatable: true,
-			Transient:    transient,
-		}
-	}
 	return DeviceIdentity{
 		Basis:     IdentityBasisTransient,
 		Status:    IdentityUnresolved,
-		Detail:    "enclosure has no readable SAS address; only its transient enclosure path is available",
+		Detail:    "the enclosure class has no stable SAS address; only its transient path is available",
 		Transient: transient,
 	}
 }
 
-func markAmbiguousTopologyIdentities(ports []SASPort, phys []SASPhy, enclosures []SASEnclosure) {
+func markAmbiguousTopologyIdentities(ports []SASPort, phys []SASPhy) {
 	portCounts := map[string]int{}
 	for _, port := range ports {
 		if port.Identity.Correlatable && port.Identity.StableID != "" {
@@ -328,45 +323,19 @@ func markAmbiguousTopologyIdentities(ports []SASPort, phys []SASPhy, enclosures 
 			identity.Detail = fmt.Sprintf("SAS address is shared by %d PHYs; identities are not merged", phyCounts[identity.StableID])
 		}
 	}
-	enclosureCounts := map[string]int{}
-	for _, enclosure := range enclosures {
-		if enclosure.Identity.Correlatable && enclosure.Identity.StableID != "" {
-			enclosureCounts[enclosure.Identity.StableID]++
-		}
-	}
-	for index := range enclosures {
-		identity := &enclosures[index].Identity
-		if identity.Correlatable && identity.StableID != "" && enclosureCounts[identity.StableID] > 1 {
-			identity.Status = IdentityAmbiguous
-			identity.Correlatable = false
-			identity.Detail = fmt.Sprintf("SAS address is shared by %d enclosures; identities are not merged", enclosureCounts[identity.StableID])
-		}
-	}
 }
 
-func sasPortAddressMeasurement(evidence SASPortEvidence, base, observedAt string) Measurement {
-	source := evidence.SASAddressSource
-	if source == "" {
-		source = "sysfs:" + base + "/sas_address"
-	}
-	return measurementFromField(evidence.SASAddress, source, observedAt)
+const topologyJoinedSource = "sysfs:topology"
+
+func sasPortAddressMeasurement(evidence SASPortEvidence, observedAt string) Measurement {
+	return measurementFromField(evidence.EndpointSASAddress, topologyJoinedSource, observedAt)
 }
 
 func sasAttachedMeasurement(evidence SASPHYEvidence, base, observedAt string) Measurement {
-	endpointSource := evidence.EndpointSASAddressSource
-	if endpointSource == "" {
-		endpointSource = "sysfs:" + base + "/endpoint/sas_address"
+	if evidence.EndpointName == "" {
+		return unavailableMeasurement(AvailabilityUnavailable, "sysfs:"+base, observedAt, "no attached SAS endpoint")
 	}
-	if evidence.EndpointName != "" && evidence.EndpointSASAddress.Available() {
-		return measurementFromField(evidence.EndpointSASAddress, endpointSource, observedAt)
-	}
-	if evidence.AttachedSASAddress.Available() {
-		return measurementFromField(evidence.AttachedSASAddress, "sysfs:"+base+"/attached_sas_address", observedAt)
-	}
-	if evidence.EndpointName != "" {
-		return measurementFromField(evidence.EndpointSASAddress, endpointSource, observedAt)
-	}
-	return unavailableMeasurement(AvailabilityUnavailable, "sysfs:"+base, observedAt, "no attached SAS endpoint")
+	return measurementFromField(evidence.EndpointSASAddress, topologyJoinedSource, observedAt)
 }
 
 func sasRateMeasurement(field Field, source, observedAt string) Measurement {

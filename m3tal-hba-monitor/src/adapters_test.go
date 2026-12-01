@@ -358,6 +358,7 @@ func TestNormalizeSASAddress(t *testing.T) {
 		{"junk", attr("not-an-address"), "", stateMalformed},
 		{"short", attr("0x1234"), "", stateMalformed},
 		{"no prefix", attr("56c92bf000048d31"), "", stateMalformed},
+		{"zero placeholder", attr("0x0000000000000000"), "", stateMissing},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

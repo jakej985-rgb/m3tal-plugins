@@ -224,9 +224,9 @@ type PCIeLinkState struct {
 
 // SASPort is a normalized SAS port. A port is a logical set of one or more
 // PHYs; an expander port has Kind "expander" and references its physical
-// expander through its identity. SASAddress is the single endpoint address when
-// exactly one endpoint is exposed; without an endpoint it is the directly
-// readable port address. EndpointAmbiguous means no endpoint was chosen.
+// expander through its identity. SASAddress is the single attached endpoint
+// address when exactly one endpoint is exposed. EndpointAmbiguous means no
+// endpoint was chosen.
 type SASPort struct {
 	Key               string         `json:"key"`
 	Identity          DeviceIdentity `json:"identity"`
@@ -260,8 +260,6 @@ type SASPhy struct {
 	PHYIdentifier      Measurement    `json:"phy_identifier"`
 	SASAddress         Measurement    `json:"sas_address"`
 	AttachedSASAddress Measurement    `json:"attached_sas_address"`
-	MinimumRate        Measurement    `json:"minimum_rate"`
-	MaximumRate        Measurement    `json:"maximum_rate"`
 	NegotiatedRate     Measurement    `json:"negotiated_rate"`
 	InvalidDWORDs      Measurement    `json:"invalid_dwords"`
 	DisparityErrors    Measurement    `json:"disparity_errors"`
@@ -284,10 +282,8 @@ type SASEnclosure struct {
 	Key           string         `json:"key"`
 	Identity      DeviceIdentity `json:"identity"`
 	ControllerKey string         `json:"controller_key"`
-	LogicalID     Measurement    `json:"logical_id"`
 	SASAddress    Measurement    `json:"sas_address"`
 	Slots         Measurement    `json:"slots"`
-	SlotNames     []string       `json:"slot_names,omitempty"`
 	State         string         `json:"state"`
 	Changed       bool           `json:"changed,omitempty"`
 	ChangedAt     string         `json:"changed_at,omitempty"`

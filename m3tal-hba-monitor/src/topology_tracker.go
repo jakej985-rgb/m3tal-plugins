@@ -131,6 +131,18 @@ func (t *topologyTracker) observeOne(
 ) {
 	entry := t.entries[key]
 	if entry == nil {
+		// The first complete pass is the baseline. A later complete pass that
+		// first sees an entry is a real hot-add: report it as a change with its
+		// new-record timestamp, not as a silent baseline update.
+		if t.pass > 1 {
+			markChanged()
+			topology.Changes = append(topology.Changes, TopologyChange{
+				Kind:       changeKind,
+				SubjectKey: key,
+				ChangedAt:  now.UTC().Format(time.RFC3339),
+				Detail:     "topology entry appeared after the baseline",
+			})
+		}
 		t.entries[key] = &topologyTracked{lastSeen: t.pass, signature: signature, label: label}
 		return
 	}
@@ -188,7 +200,7 @@ func portTopologySignature(port SASPortEvidence) string {
 	return strings.Join([]string{
 		port.ParentPortName,
 		port.EndpointName,
-		port.SASAddress.State + ":" + port.SASAddress.Value,
+		port.EndpointSASAddress.State + ":" + port.EndpointSASAddress.Value,
 		port.NumPHYs.State + ":" + port.NumPHYs.Value,
 		strings.Join(phys, ","),
 	}, "|")
@@ -205,8 +217,6 @@ func portTopologyLabel(port SASPortEvidence) string {
 func deviceTopologySignature(device SASDeviceEvidence) string {
 	return strings.Join([]string{
 		device.SASAddress.State + ":" + device.SASAddress.Value,
-		device.DeviceType.State + ":" + device.DeviceType.Value,
-		device.TargetProtocols.State + ":" + device.TargetProtocols.Value,
 		device.SCSIAddress,
 		strings.Join(device.SCSIAddresses, ","),
 	}, "|")
@@ -231,7 +241,6 @@ func expanderTopologySignature(expander SASExpanderEvidence) string {
 	sort.Strings(ports)
 	return strings.Join([]string{
 		expander.SASAddress.State + ":" + expander.SASAddress.Value,
-		expander.DeviceType.State + ":" + expander.DeviceType.Value,
 		strings.Join(phys, ","),
 		strings.Join(ports, ","),
 	}, "|")
@@ -246,19 +255,9 @@ func expanderTopologyLabel(expander SASExpanderEvidence) string {
 }
 
 func enclosureTopologySignature(enclosure EnclosureEvidence) string {
-	slots := append([]string{}, enclosure.SlotNames...)
-	sort.Strings(slots)
-	return strings.Join([]string{
-		enclosure.SASAddress.State + ":" + enclosure.SASAddress.Value,
-		enclosure.SlotCount.State + ":" + enclosure.SlotCount.Value,
-		strings.Join(slots, ","),
-	}, "|")
+	return enclosure.SlotCount.State + ":" + enclosure.SlotCount.Value
 }
 
 func enclosureTopologyLabel(enclosure EnclosureEvidence) string {
-	address := enclosure.SASAddress.Value
-	if address == "" {
-		address = "unavailable"
-	}
-	return fmt.Sprintf("sas=%s slots=%d", address, len(enclosure.SlotNames))
+	return fmt.Sprintf("enclosure=%s slots=%s", enclosure.Name, enclosure.SlotCount.Value)
 }

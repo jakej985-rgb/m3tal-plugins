@@ -68,15 +68,15 @@ each reports its own state:
   controller id (`unique_id`), chip and board names, SAS address, firmware version, and linked PCI
   address.
 - **`sas_phy`** — `/sys/class/sas_phy`: every PHY, host or expander, with its parent port, PHY
-  identifier, SAS address, programmable and negotiated link rates, enable state, and raw error
-  counters. Host PHYs are counted per controller for HBA-03; HBA-06 uses the full topology.
+  identifier, local SAS address, negotiated link rate, enable state, and raw error counters. Host
+  PHYs are counted per controller for HBA-03; HBA-06 uses the full topology.
 - **`sas_port`** — `/sys/class/sas_port`: ports, their PHY count and members, and attached
   endpoints.
-- **`sas_device`** — `/sys/class/sas_device`: SAS/SATA end devices with SAS address, PHY,
-  target-port protocols and their own SCSI address.
+- **`sas_device`** — `/sys/class/sas_device`: SAS/SATA end devices with SAS address and their SCSI
+  address(es).
 - **`sas_expander`** — `/sys/class/sas_expander`: expander devices that provide downstream ports.
-- **`enclosure`** — `/sys/class/enclosure`: enclosure components and their slots, when the kernel
-  exposes an enclosure.
+- **`enclosure`** — `/sys/class/enclosure`: enclosure component count, when the kernel exposes an
+  enclosure.
 - **`block`** — `/sys/class/block`: every block device reached through a SCSI host, with its WWID,
   vendor, model, revision, serial, and major:minor.
 
@@ -202,19 +202,16 @@ degrade the pass.
 HBA-06 reads the SAS classes in the same discovery pass; it adds no helper, ioctl, shell command,
 write or privilege. A PHY is joined to its port through `sas_phy/<name>/device/port` or the direct
 `port` link used by newer kernels, and an attached endpoint is the port's `end_device` (or a
-nested `device/target`), which supplies the attached SAS address and target-port protocols. A
-direct `attached_sas_address` attribute is accepted as fallback evidence for kernels or fixtures
-that expose it. The port's own direct SAS address is likewise accepted when no endpoint link
-exists. A port with more than one endpoint is marked `partial` and no endpoint is chosen, so
-multipath or a transient duplicate is not silently collapsed. Expanders and enclosures are
-recorded alongside the ports; an expander PHY is valid topology but is not counted in a
-controller's host PHY total.
+nested `device/target`), which supplies the attached SAS address. A port with more than one
+endpoint is marked `partial` and no endpoint is chosen, so multipath or a transient duplicate is
+not silently collapsed. Expanders and enclosures are recorded alongside the ports; an expander PHY
+is valid topology but is not counted in a controller's host PHY total.
 
 Every PHY found in `sas_phy` is kept, including one with no port, no endpoint and no negotiated
-rate. The normalized PHY record carries its parent port, `phy_identifier`, SAS address, minimum
-and maximum programmable rate, negotiated rate, link state, attached SAS address, the five raw
-counters, `changed`, the previous link state and `changed_at`. Link state is `active` when a
-negotiated rate is readable, `disabled` when `enable` is `0` or the rate is reported disabled, and
+rate. The normalized PHY record carries its parent port, `phy_identifier`, SAS address, negotiated
+rate, link state, attached SAS address, the five raw counters, `changed`, the previous link state
+and `changed_at`. Link state is `active` when a negotiated rate is readable, `disabled` when
+`enable` is `0` or the rate is reported disabled, and
 `unknown` when the rate is missing, denied, malformed or reported unknown. A PHY with no port at
 all remains visible as an unattached PHY.
 
@@ -227,33 +224,26 @@ link-level change is separate from the health verdict.
 
 **Topology identity and changes.** Ports and PHYs use a stable key built from their SAS address
 plus parent/PHY evidence, with the transient kernel name kept separate. A duplicate or incomplete
-SAS address makes the identity ambiguous; records are not silently merged. A SAS end device
+SAS address makes the identity ambiguous; records are not silently merged. A shared address on
+multiple PHYs, including a wide port, remains separate and is marked ambiguous; the port key still
+links each PHY to its port. A SAS end device
 with several SCSI paths retains every path and sets `scsi_address_ambiguous` instead of choosing
 one; a port with several endpoints is likewise marked ambiguous/partial. On each pass the daemon
 compares link signatures in process memory: a changed negotiated rate, link state, attached
 address, parent port or enable state makes the PHY `changed` and records the previous state and
-timestamp; a changed SCSI path or target protocol makes the raw device and expander evidence
-`changed`, and an enclosure change is carried into the normalized enclosure record. A new or
+timestamp; a changed SCSI path makes the raw device evidence `changed`, and an enclosure change
+is carried into the normalized enclosure record. A new or
 changed record is timestamped on that record and in the raw change list; a disappeared port, PHY,
 device, expander or enclosure becomes a timestamped topology finding. A port
 that loses its PHYs keeps its own record rather than having its old membership rewritten, and a
 removal is reported separately. This history is per-process: a daemon restart begins a new
 baseline.
 
-**Collector surface.** The `hba_sas_ports` table has one row per port with controller, port name,
-kind, SAS address, PHY and device counts, state and change flag. The `hba_sas_phys` table has one
-row per PHY with port, PHY ID, negotiated rate, link state, attached SAS address and the five
-counters; by default rows for PHYs without an attached device are hidden, controlled by
-`ui_show_empty_phys`. The `hba_enclosures` table lists each enclosure's controller, SAS address,
-slot count and state. The model always contains every PHY, including those hidden by the setting,
-and every enclosure's slot names. The additive metrics are:
-
-- `hba_sas_ports_total`, `hba_sas_phys_total`, `hba_sas_phys_active_total`,
-  `hba_sas_phys_disabled_total`, `hba_sas_phys_unavailable_total`,
-  `hba_sas_phys_changes_total`, `hba_sas_expanders_total`, `hba_sas_enclosures_total`
-
-A missing PHY rate makes that PHY `unavailable`; it is not counted as active or disabled. Raw
-counter values never change the discovery status, the `healthy` flag, or any drive-health verdict.
+The normalized model always contains every PHY, including one with no port or endpoint. Joined
+values whose evidence may come from a port endpoint, end device or expander report the source
+`sysfs:topology`; local PHY and port attributes report their own class path. A missing PHY rate
+makes that PHY `unavailable`; raw counter values never change the discovery status, the `healthy`
+flag, or any drive-health verdict.
 
 ### Collection data model (HBA-05)
 

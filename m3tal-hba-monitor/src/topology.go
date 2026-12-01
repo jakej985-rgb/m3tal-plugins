@@ -19,7 +19,6 @@ const (
 
 	sasKindHost     = "host"
 	sasKindExpander = "expander"
-	sasKindUnknown  = "unknown"
 
 	sasLinkActive   = "active"
 	sasLinkDisabled = "disabled"
@@ -35,74 +34,58 @@ const (
 // broader than the normalized SASPhy model: attachments and counters stay
 // separate so an unavailable value never becomes a zero.
 type SASPHYEvidence struct {
-	Name                     string `json:"name"`
-	ControllerPCI            string `json:"pci_address,omitempty"`
-	HostName                 string `json:"host,omitempty"`
-	HostID                   int    `json:"host_id"`
-	Kind                     string `json:"kind"`
-	Target                   string `json:"expander_target,omitempty"`
-	Index                    int    `json:"index"`
-	PortName                 string `json:"port_name,omitempty"`
-	EndpointName             string `json:"endpoint_name,omitempty"`
-	EndpointSASAddress       Field  `json:"endpoint_sas_address,omitempty"`
-	EndpointSASAddressSource string `json:"endpoint_sas_address_source,omitempty"`
-	AttachedSASAddress       Field  `json:"attached_sas_address,omitempty"`
-	SASAddress               Field  `json:"sas_address"`
-	PHYIdentifier            Field  `json:"phy_identifier"`
-	NegotiatedRate           Field  `json:"negotiated_linkrate"`
-	MinimumRate              Field  `json:"minimum_linkrate"`
-	MaximumRate              Field  `json:"maximum_linkrate"`
-	Enable                   Field  `json:"enable"`
-	DeviceType               Field  `json:"device_type"`
-	InvalidDWORD             Field  `json:"invalid_dword_count"`
-	DisparityErrors          Field  `json:"running_disparity_error_count"`
-	LossOfSync               Field  `json:"loss_of_dword_sync_count"`
-	ResetProblems            Field  `json:"phy_reset_problem_count"`
-	LinkFailures             Field  `json:"link_failure_count"`
-	Changed                  bool   `json:"changed,omitempty"`
-	PreviousLinkState        string `json:"previous_link_state,omitempty"`
-	ChangedAt                string `json:"changed_at,omitempty"`
+	Name               string `json:"name"`
+	ControllerPCI      string `json:"pci_address,omitempty"`
+	HostName           string `json:"host,omitempty"`
+	HostID             int    `json:"host_id"`
+	Kind               string `json:"kind"`
+	Target             string `json:"expander_target,omitempty"`
+	Index              int    `json:"index"`
+	PortName           string `json:"port_name,omitempty"`
+	EndpointName       string `json:"endpoint_name,omitempty"`
+	EndpointSASAddress Field  `json:"endpoint_sas_address,omitempty"`
+	SASAddress         Field  `json:"sas_address"`
+	PHYIdentifier      Field  `json:"phy_identifier"`
+	NegotiatedRate     Field  `json:"negotiated_linkrate"`
+	Enable             Field  `json:"enable"`
+	InvalidDWORD       Field  `json:"invalid_dword_count"`
+	DisparityErrors    Field  `json:"running_disparity_error_count"`
+	LossOfSync         Field  `json:"loss_of_dword_sync_count"`
+	ResetProblems      Field  `json:"phy_reset_problem_count"`
+	LinkFailures       Field  `json:"link_failure_count"`
+	Changed            bool   `json:"changed,omitempty"`
+	PreviousLinkState  string `json:"previous_link_state,omitempty"`
+	ChangedAt          string `json:"changed_at,omitempty"`
 }
 
 // SASPortEvidence is one port found through the SAS transport class or through
-// a PHY's port link. The port's SAS address is the remote endpoint address when
-// that evidence exists; SAS does not expose a separate local port address.
+// a PHY's port link. SAS exposes no local SAS address on this class; the
+// endpoint address comes from the attached sas_device or expander.
 type SASPortEvidence struct {
-	Name                     string   `json:"name"`
-	ControllerPCI            string   `json:"pci_address,omitempty"`
-	HostName                 string   `json:"host,omitempty"`
-	HostID                   int      `json:"host_id"`
-	Kind                     string   `json:"kind,omitempty"`
-	Target                   string   `json:"expander_target,omitempty"`
-	NumPHYs                  Field    `json:"num_phys"`
-	SASAddress               Field    `json:"sas_address"`
-	EndpointSASAddress       Field    `json:"endpoint_sas_address"`
-	EndpointSASAddressSource string   `json:"endpoint_sas_address_source,omitempty"`
-	SASAddressSource         string   `json:"sas_address_source,omitempty"`
-	EndpointAmbiguous        bool     `json:"endpoint_ambiguous,omitempty"`
-	EndpointCandidates       []string `json:"endpoint_candidates,omitempty"`
-	PHYNames                 []string `json:"phy_names,omitempty"`
-	EndpointName             string   `json:"endpoint_name,omitempty"`
-	EndpointSCSIAddress      string   `json:"endpoint_scsi_address,omitempty"`
-	EndpointProtocols        Field    `json:"endpoint_protocols"`
-	ParentPortName           string   `json:"parent_port_name,omitempty"`
-	Changed                  bool     `json:"changed,omitempty"`
-	PreviousState            string   `json:"previous_state,omitempty"`
-	ChangedAt                string   `json:"changed_at,omitempty"`
+	Name               string   `json:"name"`
+	ControllerPCI      string   `json:"pci_address,omitempty"`
+	HostName           string   `json:"host,omitempty"`
+	HostID             int      `json:"host_id"`
+	Kind               string   `json:"kind,omitempty"`
+	Target             string   `json:"expander_target,omitempty"`
+	NumPHYs            Field    `json:"num_phys"`
+	EndpointSASAddress Field    `json:"endpoint_sas_address"`
+	EndpointAmbiguous  bool     `json:"endpoint_ambiguous,omitempty"`
+	PHYNames           []string `json:"phy_names,omitempty"`
+	EndpointName       string   `json:"endpoint_name,omitempty"`
+	ParentPortName     string   `json:"parent_port_name,omitempty"`
+	Changed            bool     `json:"changed,omitempty"`
+	PreviousState      string   `json:"previous_state,omitempty"`
+	ChangedAt          string   `json:"changed_at,omitempty"`
 }
 
 // SASDeviceEvidence is one end device reported by the SAS transport class. The
 // normalized storage-device mapping is completed by drive discovery; this raw
-// record supplies SAS identity and protocol evidence to topology.
+// record supplies SAS identity and every observed SCSI path to topology.
 type SASDeviceEvidence struct {
 	Name                 string   `json:"name"`
 	ControllerPCI        string   `json:"pci_address,omitempty"`
-	HostName             string   `json:"host,omitempty"`
-	HostID               int      `json:"host_id"`
-	Target               string   `json:"target,omitempty"`
 	SASAddress           Field    `json:"sas_address"`
-	DeviceType           Field    `json:"device_type"`
-	TargetProtocols      Field    `json:"target_port_protocols"`
 	SCSIAddress          string   `json:"scsi_address,omitempty"`
 	SCSIAddresses        []string `json:"scsi_addresses,omitempty"`
 	SCSIAddressAmbiguous bool     `json:"scsi_address_ambiguous,omitempty"`
@@ -116,11 +99,9 @@ type SASDeviceEvidence struct {
 type SASExpanderEvidence struct {
 	Name          string   `json:"name"`
 	ControllerPCI string   `json:"pci_address,omitempty"`
-	HostName      string   `json:"host,omitempty"`
 	HostID        int      `json:"host_id"`
 	Target        string   `json:"target,omitempty"`
 	SASAddress    Field    `json:"sas_address"`
-	DeviceType    Field    `json:"device_type"`
 	PHYNames      []string `json:"phy_names,omitempty"`
 	PortNames     []string `json:"port_names,omitempty"`
 	Changed       bool     `json:"changed,omitempty"`
@@ -131,14 +112,11 @@ type SASExpanderEvidence struct {
 // completed by drive discovery; an enclosure without readable attributes still
 // remains useful evidence instead of disappearing.
 type EnclosureEvidence struct {
-	Name          string   `json:"name"`
-	ControllerPCI string   `json:"pci_address,omitempty"`
-	SASAddress    Field    `json:"sas_address"`
-	LogicalID     Field    `json:"id"`
-	SlotCount     Field    `json:"slot_count"`
-	SlotNames     []string `json:"slot_names,omitempty"`
-	Changed       bool     `json:"changed,omitempty"`
-	ChangedAt     string   `json:"changed_at,omitempty"`
+	Name          string `json:"name"`
+	ControllerPCI string `json:"pci_address,omitempty"`
+	SlotCount     Field  `json:"slot_count"`
+	Changed       bool   `json:"changed,omitempty"`
+	ChangedAt     string `json:"changed_at,omitempty"`
 }
 
 // TopologyChange records a topology transition observed by the process-local
@@ -237,26 +215,22 @@ func (p *discoveryPass) visitPHY(name string) bool {
 	base := sasPhysDir + "/" + name
 	hostName := sasHostName(ref.HostID)
 	evidence := SASPHYEvidence{
-		Name:               name,
-		ControllerPCI:      p.controllerPCIForHost(hostName),
-		HostName:           hostName,
-		HostID:             ref.HostID,
-		Kind:               ref.Kind,
-		Target:             ref.Target,
-		Index:              ref.Index,
-		SASAddress:         normalizeSASAddress(readField(p.reader, base+"/sas_address", nil)),
-		AttachedSASAddress: normalizeSASAddress(readField(p.reader, base+"/attached_sas_address", nil)),
-		PHYIdentifier:      readIntegerField(p.reader, base+"/phy_identifier"),
-		NegotiatedRate:     readField(p.reader, base+"/negotiated_linkrate", nil),
-		MinimumRate:        readField(p.reader, base+"/minimum_linkrate", nil),
-		MaximumRate:        readField(p.reader, base+"/maximum_linkrate", nil),
-		Enable:             readField(p.reader, base+"/enable", nil),
-		DeviceType:         readField(p.reader, base+"/device_type", nil),
-		InvalidDWORD:       readIntegerField(p.reader, base+"/invalid_dword_count"),
-		DisparityErrors:    readIntegerField(p.reader, base+"/running_disparity_error_count"),
-		LossOfSync:         readIntegerField(p.reader, base+"/loss_of_dword_sync_count"),
-		ResetProblems:      readIntegerField(p.reader, base+"/phy_reset_problem_count"),
-		LinkFailures:       readIntegerField(p.reader, base+"/link_failure_count"),
+		Name:            name,
+		ControllerPCI:   p.controllerPCIForHost(hostName),
+		HostName:        hostName,
+		HostID:          ref.HostID,
+		Kind:            ref.Kind,
+		Target:          ref.Target,
+		Index:           ref.Index,
+		SASAddress:      normalizeSASAddress(readField(p.reader, base+"/sas_address", nil)),
+		PHYIdentifier:   readIntegerField(p.reader, base+"/phy_identifier"),
+		NegotiatedRate:  readField(p.reader, base+"/negotiated_linkrate", nil),
+		Enable:          readField(p.reader, base+"/enable", nil),
+		InvalidDWORD:    readIntegerField(p.reader, base+"/invalid_dword_count"),
+		DisparityErrors: readIntegerField(p.reader, base+"/running_disparity_error_count"),
+		LossOfSync:      readIntegerField(p.reader, base+"/loss_of_dword_sync_count"),
+		ResetProblems:   readIntegerField(p.reader, base+"/phy_reset_problem_count"),
+		LinkFailures:    readIntegerField(p.reader, base+"/link_failure_count"),
 	}
 	if port, err := p.reader.Resolve(base + "/device/port"); err == nil {
 		evidence.PortName = path.Base(port)
@@ -291,10 +265,6 @@ func (p *discoveryPass) visitSASPort(name string) bool {
 		evidence.Target = strconv.Itoa(parts[1])
 		evidence.Kind = sasKindExpander
 	}
-	if direct := normalizeSASAddress(readField(p.reader, base+"/sas_address", nil)); direct.Available() {
-		evidence.SASAddress = direct
-		evidence.SASAddressSource = sysfsSourcePath(base + "/sas_address")
-	}
 	if names, err := p.reader.ReadDirNames(base); err == nil {
 		for _, member := range names {
 			if strings.HasPrefix(member, "phy-") {
@@ -316,17 +286,10 @@ func (p *discoveryPass) visitSASPort(name string) bool {
 	}
 	if len(endpointCandidates) > 1 {
 		evidence.EndpointAmbiguous = true
-		evidence.EndpointCandidates = endpointCandidates
 		p.note("sas_port/%s: %d endpoints found; attachment left ambiguous", name, len(endpointCandidates))
 	} else if endpoint != "" {
 		evidence.EndpointName = endpoint
-		if endpointAddress := normalizeSASAddress(readField(p.reader, endpointBase+"/"+endpoint+"/sas_address", nil)); endpointAddress.Available() {
-			evidence.EndpointSASAddress = endpointAddress
-			evidence.EndpointSASAddressSource = sysfsSourcePath(endpointBase + "/" + endpoint + "/sas_address")
-			evidence.SASAddress = endpointAddress
-			evidence.SASAddressSource = evidence.EndpointSASAddressSource
-		}
-		evidence.EndpointProtocols = readField(p.reader, endpointBase+"/"+endpoint+"/target_port_protocols", nil)
+		evidence.EndpointSASAddress = normalizeSASAddress(readField(p.reader, endpointBase+"/"+endpoint+"/sas_address", nil))
 	}
 	p.topology.Ports = append(p.topology.Ports, evidence)
 	return true
@@ -347,21 +310,14 @@ func (p *discoveryPass) visitSASDevice(name string) bool {
 	hostName := sasHostName(parts[0])
 	base := sasDevicesDir + "/" + name
 	evidence := SASDeviceEvidence{
-		Name:            name,
-		ControllerPCI:   p.controllerPCIForHost(hostName),
-		HostName:        hostName,
-		HostID:          parts[0],
-		SASAddress:      normalizeSASAddress(readField(p.reader, base+"/sas_address", nil)),
-		DeviceType:      readField(p.reader, base+"/device_type", nil),
-		TargetProtocols: readField(p.reader, base+"/target_port_protocols", nil),
-		SCSIAddresses:   scsiAddressesOfSASDevice(p.reader, base),
+		Name:          name,
+		ControllerPCI: p.controllerPCIForHost(hostName),
+		SASAddress:    normalizeSASAddress(readField(p.reader, base+"/sas_address", nil)),
+		SCSIAddresses: scsiAddressesOfSASDevice(p.reader, base),
 	}
 	evidence.SCSIAddressAmbiguous = len(evidence.SCSIAddresses) > 1
 	if len(evidence.SCSIAddresses) > 0 {
 		evidence.SCSIAddress = evidence.SCSIAddresses[0]
-	}
-	if len(parts) > 1 {
-		evidence.Target = strconv.Itoa(parts[1])
 	}
 	p.topology.Devices = append(p.topology.Devices, evidence)
 	return true
@@ -377,36 +333,35 @@ func (p *discoveryPass) visitSASExpanderAt(name, base string) bool {
 		p.note("sas_expander: skipping %q: not an expander name", name)
 		return false
 	}
-	for _, existing := range p.topology.Expanders {
-		if existing.Name == name {
-			return true
-		}
-	}
 	hostName := sasHostName(parts[0])
+	address := normalizeSASAddress(readField(p.reader, base+"/sas_address", nil))
+	for index := range p.topology.Expanders {
+		if p.topology.Expanders[index].Name != name {
+			continue
+		}
+		// The dedicated sas_expander class and the sas_device fallback can
+		// expose different attributes. Merge rather than discarding the first
+		// record when a later source has the SAS address.
+		existing := &p.topology.Expanders[index]
+		if !existing.SASAddress.Available() && address.Available() {
+			existing.SASAddress = address
+		}
+		if existing.ControllerPCI == "" {
+			existing.ControllerPCI = p.controllerPCIForHost(hostName)
+		}
+		return true
+	}
 	evidence := SASExpanderEvidence{
 		Name:          name,
 		ControllerPCI: p.controllerPCIForHost(hostName),
-		HostName:      hostName,
 		HostID:        parts[0],
-		SASAddress:    normalizeSASAddress(readField(p.reader, base+"/sas_address", nil)),
-		DeviceType:    readField(p.reader, base+"/device_type", nil),
+		SASAddress:    address,
 	}
 	if len(parts) > 1 {
 		evidence.Target = strconv.Itoa(parts[1])
 	}
 	p.topology.Expanders = append(p.topology.Expanders, evidence)
 	return true
-}
-
-func (p *discoveryPass) appendEnclosureSlots(evidence *EnclosureEvidence, name string, slots []string) {
-	for _, slot := range slots {
-		if time.Now().After(p.deadline) || len(evidence.SlotNames) >= maxEntriesPerSource {
-			p.topologyTruncated = true
-			p.note("enclosure/%s: slot names stopped at the discovery bound", name)
-			return
-		}
-		evidence.SlotNames = appendUnique(evidence.SlotNames, slot)
-	}
 }
 
 func (p *discoveryPass) visitEnclosure(name string) bool {
@@ -419,43 +374,8 @@ func (p *discoveryPass) visitEnclosure(name string) bool {
 	evidence := EnclosureEvidence{
 		Name:          name,
 		ControllerPCI: controllerPCI,
-		SASAddress:    normalizeSASAddress(readField(p.reader, base+"/sas_address", nil)),
-		LogicalID:     readField(p.reader, base+"/id", nil),
+		SlotCount:     readIntegerField(p.reader, base+"/components"),
 	}
-	// The kernel's enclosure class publishes a numeric `components` file;
-	// older fixtures and some drivers expose a components directory instead.
-	if count := readIntegerField(p.reader, base+"/components"); count.Available() {
-		evidence.SlotCount = count
-		// A fixture or alternate driver may retain the legacy components
-		// directory alongside the numeric attribute; use its names too.
-		if slots, err := p.reader.ReadDirNames(base + "/components"); err == nil {
-			p.appendEnclosureSlots(&evidence, name, slots)
-		}
-	} else if slots, err := p.reader.ReadDirNames(base + "/components"); err == nil {
-		evidence.SlotCount = Field{Value: strconv.Itoa(len(slots)), State: stateOK}
-		p.appendEnclosureSlots(&evidence, name, slots)
-	} else {
-		evidence.SlotCount = Field{State: stateForError(err)}
-	}
-	// Components are child devices of the enclosure and carry names such as
-	// "Slot 04". List them without depending on the count file so a count-only
-	// enclosure still has useful slot evidence.
-	if names, err := p.reader.ReadDirNames(base); err == nil {
-		for _, slot := range names {
-			if isEnclosureAttribute(slot) {
-				continue
-			}
-			if time.Now().After(p.deadline) || len(evidence.SlotNames) >= maxEntriesPerSource {
-				p.topologyTruncated = true
-				p.note("enclosure/%s: slot detail stopped at the discovery bound", name)
-				break
-			}
-			if _, err := p.reader.ReadDirNames(base + "/" + slot); err == nil {
-				evidence.SlotNames = appendUnique(evidence.SlotNames, slot)
-			}
-		}
-	}
-	sort.Strings(evidence.SlotNames)
 	p.topology.Enclosures = append(p.topology.Enclosures, evidence)
 	return true
 }
@@ -523,26 +443,11 @@ func (p *discoveryPass) buildTopology() {
 		}
 		port := &p.topology.Ports[index]
 		if port.EndpointName != "" && !port.EndpointAmbiguous {
-			if device, ok := deviceByName[port.EndpointName]; ok {
-				port.EndpointSCSIAddress = device.SCSIAddress
-				if !port.EndpointSASAddress.Available() && device.SASAddress.Available() {
-					port.EndpointSASAddress = device.SASAddress
-					port.EndpointSASAddressSource = sysfsSourcePath(sasDevicesDir + "/" + port.EndpointName + "/sas_address")
-				}
-				if !port.SASAddress.Available() && device.SASAddress.Available() {
-					port.SASAddress = device.SASAddress
-					port.SASAddressSource = sysfsSourcePath(sasDevicesDir + "/" + port.EndpointName + "/sas_address")
-				}
+			if device, ok := deviceByName[port.EndpointName]; ok && !port.EndpointSASAddress.Available() {
+				port.EndpointSASAddress = device.SASAddress
 			}
-			if expander, ok := expanderByName[port.EndpointName]; ok {
-				if !port.EndpointSASAddress.Available() && expander.SASAddress.Available() {
-					port.EndpointSASAddress = expander.SASAddress
-					port.EndpointSASAddressSource = sysfsSourcePath(sasExpandersDir + "/" + port.EndpointName + "/sas_address")
-				}
-				if !port.SASAddress.Available() && expander.SASAddress.Available() {
-					port.SASAddress = expander.SASAddress
-					port.SASAddressSource = sysfsSourcePath(sasExpandersDir + "/" + port.EndpointName + "/sas_address")
-				}
+			if expander, ok := expanderByName[port.EndpointName]; ok && !port.EndpointSASAddress.Available() {
+				port.EndpointSASAddress = expander.SASAddress
 			}
 		}
 		if port.Kind == "" {
@@ -589,7 +494,6 @@ func (p *discoveryPass) buildTopology() {
 			if port.EndpointName != "" && !port.EndpointAmbiguous {
 				phy.EndpointName = port.EndpointName
 				phy.EndpointSASAddress = port.EndpointSASAddress
-				phy.EndpointSASAddressSource = port.EndpointSASAddressSource
 			}
 		}
 	}
@@ -623,56 +527,11 @@ func (p *discoveryPass) buildTopology() {
 		}
 	}
 
-	// Enclosure controller association is evidence-based: only a matching SAS
-	// address from an end device, expander or port is used.
-	pciBySAS := map[string]string{}
-	for _, device := range p.topology.Devices {
-		if device.SASAddress.Available() && device.ControllerPCI != "" {
-			pciBySAS[strings.ToLower(device.SASAddress.Value)] = device.ControllerPCI
-		}
-	}
-	for _, expander := range p.topology.Expanders {
-		if expander.SASAddress.Available() && expander.ControllerPCI != "" {
-			pciBySAS[strings.ToLower(expander.SASAddress.Value)] = expander.ControllerPCI
-		}
-	}
-	for _, port := range p.topology.Ports {
-		if port.SASAddress.Available() && port.ControllerPCI != "" {
-			pciBySAS[strings.ToLower(port.SASAddress.Value)] = port.ControllerPCI
-		}
-	}
-	for index := range p.topology.Enclosures {
-		enclosure := &p.topology.Enclosures[index]
-		if enclosure.SASAddress.Available() {
-			if pci := pciBySAS[strings.ToLower(enclosure.SASAddress.Value)]; pci != "" {
-				enclosure.ControllerPCI = pci
-			}
-		}
-	}
-
 	sort.Slice(p.topology.PHYs, func(i, j int) bool { return p.topology.PHYs[i].Name < p.topology.PHYs[j].Name })
 	sort.Slice(p.topology.Ports, func(i, j int) bool { return p.topology.Ports[i].Name < p.topology.Ports[j].Name })
 	sort.Slice(p.topology.Devices, func(i, j int) bool { return p.topology.Devices[i].Name < p.topology.Devices[j].Name })
 	sort.Slice(p.topology.Expanders, func(i, j int) bool { return p.topology.Expanders[i].Name < p.topology.Expanders[j].Name })
 	sort.Slice(p.topology.Enclosures, func(i, j int) bool { return p.topology.Enclosures[i].Name < p.topology.Enclosures[j].Name })
-}
-
-// isEnclosureAttribute reports names that belong to the enclosure device
-// itself rather than to one of its component slots.
-func isEnclosureAttribute(name string) bool {
-	switch name {
-	case "components", "id", "power", "subsystem", "uevent", "device":
-		return true
-	default:
-		return false
-	}
-}
-
-func sysfsSourcePath(relative string) string {
-	if strings.HasPrefix(relative, "/sys/") {
-		return "sysfs:" + relative
-	}
-	return "sysfs:/sys/" + strings.TrimPrefix(relative, "/")
 }
 
 func appendUnique(values []string, value string) []string {
@@ -702,14 +561,6 @@ func endpointNames(reader sysfsReader, base string) ([]string, error) {
 		}
 	}
 	return endpoints, nil
-}
-
-func scsiAddressOfSASDevice(reader sysfsReader, base string) string {
-	addresses := scsiAddressesOfSASDevice(reader, base)
-	if len(addresses) == 0 {
-		return ""
-	}
-	return addresses[0]
 }
 
 func scsiAddressesOfSASDevice(reader sysfsReader, base string) []string {

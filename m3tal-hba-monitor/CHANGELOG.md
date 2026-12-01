@@ -70,9 +70,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - HBA-06 SAS topology and PHY monitoring: read-only `sas_phy`, `sas_port`, `sas_device`,
   `sas_expander` and `enclosure` sources joined into host/expander PHYs, ports, attached devices,
   expanders and enclosures. Every PHY, including an unattached one, is retained; attached SAS
-  addresses are derived from the port endpoint (with a direct-attribute fallback).
-- PHY evidence includes `phy_identifier`, parent port, SAS address, programmable/negotiated rate,
-  link state, attached SAS address and raw invalid-DWORD, disparity, loss-of-sync, reset and
+  addresses are derived from the port endpoint.
+- PHY evidence includes `phy_identifier`, parent port, SAS address, negotiated rate, link state,
+  attached SAS address and raw invalid-DWORD, disparity, loss-of-sync, reset and
   link-failure counters. Missing counters are unsupported/unavailable, never zero; HBA-06 does not
   apply thresholds or turn counters into a health verdict.
 - Timestamped process-local topology tracking for link, PHY, port, device, expander and enclosure
@@ -80,9 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   membership rewritten, and a failed/truncated topology source suppresses removal conclusions.
   Ports with multiple endpoints and SAS devices with multiple SCSI paths are marked ambiguous
   rather than silently choosing one path.
-- Additive `SASPort`/`SASPhy`/`SASEnclosure` model fields and populated observations, plus the
-  `hba_sas_ports`, `hba_sas_phys` and `hba_enclosures` tables and eight `hba_sas_*` metrics.
-  `ui_show_empty_phys` hides unattached PHY rows without removing them from the model.
+- Additive `SASPort`/`SASPhy`/`SASEnclosure` model fields and populated observations. Collector
+  tables and UI views remain in later HBA tasks.
 - Fixture coverage for an eight-PHY SAS2308, empty/active/disabled PHYs, expander and enclosure
   topology, missing/malformed attributes, link-rate transitions, device moves, duplicate and
   incomplete SAS addresses, permission denial and partial topology.

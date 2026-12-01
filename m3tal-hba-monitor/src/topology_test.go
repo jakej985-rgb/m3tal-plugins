@@ -16,10 +16,7 @@ func addSASPHYRecord(f *fixtureSysfs, name, sasAddress, rate string, phy int) st
 	f.file(base+"/sas_address", sasAddress+"\n")
 	f.file(base+"/phy_identifier", fmt.Sprintf("%d\n", phy))
 	f.file(base+"/negotiated_linkrate", rate+"\n")
-	f.file(base+"/minimum_linkrate", "1.5 Gbit\n")
-	f.file(base+"/maximum_linkrate", "6.0 Gbit\n")
 	f.file(base+"/enable", "1\n")
-	f.file(base+"/device_type", "end device\n")
 	f.file(base+"/invalid_dword_count", "0\n")
 	f.file(base+"/running_disparity_error_count", "0\n")
 	f.file(base+"/loss_of_dword_sync_count", "0\n")
@@ -29,8 +26,8 @@ func addSASPHYRecord(f *fixtureSysfs, name, sasAddress, rate string, phy int) st
 }
 
 // addSASPortRecord creates a logical port, links its PHYs, and optionally
-// attaches one end device with a SAS address and protocol.
-func addSASPortRecord(f *fixtureSysfs, name string, numPHYs int, phyNames []string, endpoint, endpointSAS, protocol, scsiAddress string) {
+// attaches one end device with a SAS address and optional SCSI path.
+func addSASPortRecord(f *fixtureSysfs, name string, numPHYs int, phyNames []string, endpoint, endpointSAS, scsiAddress string) {
 	base := sasPortsDir + "/" + name
 	f.dir(base)
 	f.file(base+"/num_phys", fmt.Sprintf("%d\n", numPHYs))
@@ -43,15 +40,12 @@ func addSASPortRecord(f *fixtureSysfs, name string, numPHYs int, phyNames []stri
 		endpointBase := base + "/" + endpoint
 		f.dir(endpointBase)
 		f.file(endpointBase+"/sas_address", endpointSAS+"\n")
-		f.file(endpointBase+"/target_port_protocols", protocol+"\n")
 		if scsiAddress != "" {
 			// The corresponding sas_device class record carries the SCSI
 			// association used by drive discovery.
 			deviceBase := sasDevicesDir + "/" + endpoint
 			f.dir(deviceBase)
 			f.file(deviceBase+"/sas_address", endpointSAS+"\n")
-			f.file(deviceBase+"/device_type", "end device\n")
-			f.file(deviceBase+"/target_port_protocols", protocol+"\n")
 			target := deviceBase + "/target0:0"
 			f.dir(target)
 			f.dir(target + "/" + scsiAddress)
@@ -63,20 +57,14 @@ func addSASExpanderRecord(f *fixtureSysfs, name, sasAddress string, phyName, phy
 	base := sasExpandersDir + "/" + name
 	f.dir(base)
 	f.file(base+"/sas_address", sasAddress+"\n")
-	f.file(base+"/device_type", "edge expander\n")
 	addSASPHYRecord(f, phyName, phySAS, "6.0 Gbit", 0)
-	addSASPortRecord(f, portName, 1, []string{phyName}, "", "", "", "")
+	addSASPortRecord(f, portName, 1, []string{phyName}, "", "", "")
 }
 
-func addEnclosureRecord(f *fixtureSysfs, name, sasAddress string, slots int) {
+func addEnclosureRecord(f *fixtureSysfs, name string, slots int) {
 	base := sasEnclosuresDir + "/" + name
 	f.dir(base)
-	f.file(base+"/sas_address", sasAddress+"\n")
-	components := base + "/components"
-	f.dir(components)
-	for index := 0; index < slots; index++ {
-		f.dir(fmt.Sprintf("%s/Slot %02d", components, index))
-	}
+	f.file(base+"/components", fmt.Sprintf("%d\n", slots))
 }
 
 // topologyFixture is the realistic SAS2308 shape: eight host PHYs, a
@@ -91,7 +79,7 @@ func topologyFixture() *fixtureSysfs {
 			fmt.Sprintf("0x500605b0000000%02x", index), "6.0 Gbit", index)
 	}
 	addSASPortRecord(f, "port-0:0", 2, []string{"phy-0:0", "phy-0:1"},
-		"end_device-0:0", "0x5000c500a1b2c3d4", "sas", "0:0:0:0")
+		"end_device-0:0", "0x5000c500a1b2c3d4", "0:0:0:0")
 	addDevice(f, "sdb", "0:0:0:0", "ST4000NM0035", "5000c500a1b2c3d4")
 	return f
 }
@@ -159,17 +147,6 @@ func TestTopologyCollectsEveryPHYAndUnsupportedCountersStayUnavailable(t *testin
 		t.Fatalf("active PHY rate/link = %#v / %q", modelPHY.NegotiatedRate, modelPHY.LinkState)
 	}
 
-	allRows := hbaSASPHYRows(found, true)
-	if len(allRows) != 8 {
-		t.Fatalf("all-PHY table rows = %d, want 8", len(allRows))
-	}
-	attachedRows := hbaSASPHYRows(found, false)
-	if len(attachedRows) != 2 {
-		t.Fatalf("attached-PHY table rows = %d, want 2: %#v", len(attachedRows), attachedRows)
-	}
-	if tables := hbaCollectTablesWithSettings(currentHbaSettings(), found); len(tables) != 6 {
-		t.Fatalf("collector tables = %d, want 6", len(tables))
-	}
 }
 
 func TestTopologyLinksPortPHYAndStableDevice(t *testing.T) {
@@ -183,8 +160,8 @@ func TestTopologyLinksPortPHYAndStableDevice(t *testing.T) {
 	if port.Kind != sasKindHost || port.SASAddress.Text != "0x5000c500a1b2c3d4" {
 		t.Fatalf("port evidence = %#v", port)
 	}
-	if !strings.HasPrefix(port.SASAddress.Source, "sysfs:/sys/class/sas_port/") {
-		t.Fatalf("port SAS source is not absolute sysfs: %#v", port.SASAddress)
+	if port.SASAddress.Source != topologyJoinedSource {
+		t.Fatalf("port SAS source is not the joined source: %#v", port.SASAddress)
 	}
 	if port.NumPHYs.Value == nil || *port.NumPHYs.Value != 2 {
 		t.Fatalf("port PHY count = %#v", port.NumPHYs)
@@ -202,13 +179,8 @@ func TestTopologyLinksPortPHYAndStableDevice(t *testing.T) {
 	if phy.PortKey != port.Key {
 		t.Fatalf("PHY port key = %q, want %q", phy.PortKey, port.Key)
 	}
-	if phy.AttachedSASAddress.Text != "0x5000c500a1b2c3d4" || !strings.HasPrefix(phy.AttachedSASAddress.Source, "sysfs:/sys/class/sas_port/") {
+	if phy.AttachedSASAddress.Text != "0x5000c500a1b2c3d4" || phy.AttachedSASAddress.Source != topologyJoinedSource {
 		t.Fatalf("PHY attached address = %#v", phy.AttachedSASAddress)
-	}
-
-	portRows := hbaSASPortRows(found)
-	if len(portRows) != 1 || portRows[0][1] != "port-0:0" || portRows[0][5] != "1" {
-		t.Fatalf("port table = %#v", portRows)
 	}
 }
 
@@ -288,12 +260,10 @@ func TestTopologyDeniedSourceIsNotTreatedAsRemoval(t *testing.T) {
 func TestTopologyDuplicateAddressesStaySeparate(t *testing.T) {
 	f := topologyFixture()
 	f.file(sasPhysDir+"/phy-0:1/sas_address", "0x500605b000000000\n")
-	addSASPortRecord(f, "port-0:1", 1, []string{"phy-0:1"}, "", "", "", "")
-	f.file(sasPortsDir+"/port-0:1/sas_address", "0x500605b000000000\n")
-	addSASPortRecord(f, "port-0:2", 1, []string{"phy-0:1"}, "", "", "", "")
-	f.file(sasPortsDir+"/port-0:2/sas_address", "0x500605b000000000\n")
-	addEnclosureRecord(f, "0:0:0", "0x500304800000007f", 1)
-	addEnclosureRecord(f, "0:0:1", "0x500304800000007f", 1)
+	addSASPortRecord(f, "port-0:1", 1, []string{"phy-0:1"},
+		"end_device-0:1", "0x500605b000000000", "")
+	addSASPortRecord(f, "port-0:2", 1, []string{"phy-0:1"},
+		"end_device-0:2", "0x500605b000000000", "")
 	found := discoverHardware(f, fixtureTime(), "linux")
 	set := buildObservationSet(found)
 
@@ -329,14 +299,6 @@ func TestTopologyDuplicateAddressesStaySeparate(t *testing.T) {
 			t.Fatalf("duplicate port identity was merged: %#v", port.Identity)
 		}
 	}
-	if len(set.Enclosures) != 2 {
-		t.Fatalf("duplicate-address enclosures = %#v", set.Enclosures)
-	}
-	for _, enclosure := range set.Enclosures {
-		if enclosure.Identity.Correlatable || enclosure.Identity.Status != IdentityAmbiguous {
-			t.Fatalf("duplicate enclosure identity was merged: %#v", enclosure.Identity)
-		}
-	}
 }
 
 func TestTopologyPHYMoveAndDisabledStateAreExplicit(t *testing.T) {
@@ -346,7 +308,7 @@ func TestTopologyPHYMoveAndDisabledStateAreExplicit(t *testing.T) {
 
 	moved := topologyFixture()
 	addSASPortRecord(moved, "port-0:1", 2, []string{"phy-0:0", "phy-0:1"},
-		"end_device-0:1", "0x5000c500a1b2c3d5", "sas", "0:0:0:0")
+		"end_device-0:1", "0x5000c500a1b2c3d5", "0:0:0:0")
 	// Re-point both PHYs at the new port; the old port remains a separate
 	// topology record instead of having its history rewritten.
 	moved.link(sasPhysDir+"/phy-0:0/device/port", "../../../sas_port/port-0:1")
@@ -376,6 +338,7 @@ func TestTopologyMultipleSCSIPathsAreExplicit(t *testing.T) {
 	deviceBase := sasDevicesDir + "/end_device-0:0"
 	f.dir(deviceBase + "/target1:0")
 	f.dir(deviceBase + "/target1:0/0:0:1:0")
+	addDevice(f, "sdc", "0:0:1:0", "ST4000NM0035", "5000c500a1b2c3d4")
 	found := discoverHardware(f, fixtureTime(), "linux")
 
 	if len(found.Topology.Devices) != 1 {
@@ -384,6 +347,10 @@ func TestTopologyMultipleSCSIPathsAreExplicit(t *testing.T) {
 	device := found.Topology.Devices[0]
 	if !device.SCSIAddressAmbiguous || len(device.SCSIAddresses) != 2 || device.SCSIAddresses[0] != "0:0:0:0" || device.SCSIAddresses[1] != "0:0:1:0" {
 		t.Fatalf("multipath SAS device = %#v", device)
+	}
+	set := buildObservationSet(found)
+	if len(set.SASPorts) != 1 || len(set.SASPorts[0].DeviceKeys) != 2 {
+		t.Fatalf("multipath port silently chose one path: %#v", set.SASPorts)
 	}
 }
 
@@ -405,7 +372,7 @@ func TestTopologyDevicePathChangeIsTimestamped(t *testing.T) {
 			delete(moved.files, name)
 		}
 	}
-	moved.dirs[deviceBase] = []string{"sas_address", "device_type", "target_port_protocols"}
+	moved.dirs[deviceBase] = []string{"sas_address"}
 	moved.dir(oldTarget)
 	moved.dir(oldTarget + "/0:0:1:0")
 	addDevice(moved, "sdc", "0:0:1:0", "ST4000NM0035", "5000c500a1b2c3d4")
@@ -433,15 +400,39 @@ func TestTopologyDevicePathChangeIsTimestamped(t *testing.T) {
 	}
 }
 
+func TestTopologyAddedRecordIsTimestamped(t *testing.T) {
+	tracker := newTopologyTracker()
+	first := discoverHardware(topologyFixture(), fixtureTime(), "linux")
+	tracker.observe(&first.Topology, fixtureTime())
+
+	added := topologyFixture()
+	addSASPHYRecord(added, "phy-0:8", "0x500605b000000008", "6.0 Gbit", 8)
+	second := discoverHardware(added, fixtureTime().Add(time.Minute), "linux")
+	tracker.observe(&second.Topology, fixtureTime().Add(time.Minute))
+	phy, ok := topologyPHYByName(second, "phy-0:8")
+	if !ok || !phy.Changed || phy.ChangedAt == "" {
+		t.Fatalf("hot-added PHY was not timestamped: %#v", phy)
+	}
+	found := false
+	for _, change := range second.Topology.Changes {
+		if change.Kind == "phy_changed" && change.ChangedAt != "" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("hot-added PHY missing from topology changes: %#v", second.Topology.Changes)
+	}
+}
+
 func TestTopologyEnclosureChangeIsTimestamped(t *testing.T) {
 	tracker := newTopologyTracker()
 	first := topologyFixture()
-	addEnclosureRecord(first, "0:0:0", "0x500304800000007f", 2)
+	addEnclosureRecord(first, "0:0:0", 2)
 	foundFirst := discoverHardware(first, fixtureTime(), "linux")
 	tracker.observe(&foundFirst.Topology, fixtureTime())
 
 	second := topologyFixture()
-	addEnclosureRecord(second, "0:0:0", "0x500304800000007f", 3)
+	addEnclosureRecord(second, "0:0:0", 3)
 	foundSecond := discoverHardware(second, fixtureTime().Add(time.Minute), "linux")
 	tracker.observe(&foundSecond.Topology, fixtureTime().Add(time.Minute))
 	if len(foundSecond.Topology.Enclosures) != 1 || !foundSecond.Topology.Enclosures[0].Changed || foundSecond.Topology.Enclosures[0].ChangedAt == "" {
@@ -450,21 +441,6 @@ func TestTopologyEnclosureChangeIsTimestamped(t *testing.T) {
 	set := buildObservationSet(foundSecond)
 	if len(set.Enclosures) != 1 || !set.Enclosures[0].Changed || set.Enclosures[0].ChangedAt == "" {
 		t.Fatalf("model enclosure change = %#v", set.Enclosures)
-	}
-}
-
-func TestCollectTablesCompatibilityWrapperIncludesTopology(t *testing.T) {
-	found := discoverHardware(topologyFixture(), fixtureTime(), "linux")
-	tables := hbaCollectTables(found)
-	seen := map[string]bool{}
-	for _, table := range tables {
-		name, _ := table["id"].(string)
-		seen[name] = true
-	}
-	for _, name := range []string{"hba_sas_ports", "hba_sas_phys", "hba_enclosures"} {
-		if !seen[name] {
-			t.Fatalf("compatibility wrapper omitted %q: %#v", name, seen)
-		}
 	}
 }
 
@@ -510,7 +486,6 @@ func movePortEndpointBelowDevice(f *fixtureSysfs, portName, endpoint string) {
 	f.dir(portBase + "/device")
 	f.dir(newBase)
 	f.file(newBase+"/sas_address", "0x5000c500a1b2c3d4\n")
-	f.file(newBase+"/target_port_protocols", "sas\n")
 }
 
 func TestTopologyPortEndpointBelowDeviceLink(t *testing.T) {
@@ -532,7 +507,7 @@ func TestTopologyPortEndpointBelowDeviceLink(t *testing.T) {
 	}
 }
 
-func TestTopologyDirectAttachedAddressFallbackWhenEndpointAddressMissing(t *testing.T) {
+func TestTopologyMissingEndpointAddressStaysUnavailable(t *testing.T) {
 	f := topologyFixture()
 	portBase := sasPortsDir + "/port-0:0"
 	delete(f.files, portBase+"/end_device-0:0/sas_address")
@@ -547,12 +522,11 @@ func TestTopologyDirectAttachedAddressFallbackWhenEndpointAddressMissing(t *test
 		}
 	}
 	f.dirs[sasDevicesDir] = []string{}
-	f.file(sasPhysDir+"/phy-0:0/attached_sas_address", "0x5000c500a1b2c3d4\n")
 	found := discoverHardware(f, fixtureTime(), "linux")
 	set := buildObservationSet(found)
 	phy, ok := topologyModelPHY(set, "phy-0:0")
-	if !ok || phy.AttachedSASAddress.Text != "0x5000c500a1b2c3d4" {
-		t.Fatalf("direct attached-address fallback = %#v", phy)
+	if !ok || phy.AttachedSASAddress.Availability == AvailabilityOK || phy.AttachedSASAddress.Text != "" {
+		t.Fatalf("missing endpoint address became evidence: %#v", phy.AttachedSASAddress)
 	}
 }
 
@@ -594,7 +568,7 @@ func TestTopologyDeviceMoveKeepsStableLinkAndRecordsPathChange(t *testing.T) {
 			fmt.Sprintf("0x500605b0000000%02x", index), "6.0 Gbit", index)
 	}
 	addSASPortRecord(moved, "port-0:1", 2, []string{"phy-0:0", "phy-0:1"},
-		"end_device-0:1", "0x5000c500a1b2c3d4", "sas", "0:0:1:0")
+		"end_device-0:1", "0x5000c500a1b2c3d4", "0:0:1:0")
 	addDevice(moved, "sdc", "0:0:1:0", "ST4000NM0035", "5000c500a1b2c3d4")
 
 	second := discoverHardware(moved, fixtureTime().Add(time.Minute), "linux")
@@ -628,14 +602,11 @@ func TestTopologyDeviceMoveKeepsStableLinkAndRecordsPathChange(t *testing.T) {
 	}
 }
 
-func TestTopologyHealthAndAttachedAddressFallbacks(t *testing.T) {
+func TestTopologyHealthAndIncompleteIdentity(t *testing.T) {
 	f := topologyFixture()
 	// A PHY with neither a rate nor an endpoint is unknown, not active.
 	delete(f.links, sasPhysDir+"/phy-0:4/device/port")
 	delete(f.files, sasPhysDir+"/phy-0:4/negotiated_linkrate")
-	// A direct attached-address attribute is used when no endpoint is linked.
-	delete(f.links, sasPhysDir+"/phy-0:5/device/port")
-	f.file(sasPhysDir+"/phy-0:5/attached_sas_address", "0x5000c500a1b2c3d6\n")
 	// An incomplete local SAS address stays visible as unresolved identity.
 	delete(f.files, sasPhysDir+"/phy-0:6/sas_address")
 
@@ -644,13 +615,23 @@ func TestTopologyHealthAndAttachedAddressFallbacks(t *testing.T) {
 	if set.Health.SASPHY.Availability != AvailabilityUnknown {
 		t.Fatalf("SAS PHY availability = %#v", set.Health.SASPHY)
 	}
-	fallback, ok := topologyModelPHY(set, "phy-0:5")
-	if !ok || fallback.AttachedSASAddress.Text != "0x5000c500a1b2c3d6" {
-		t.Fatalf("attached-address fallback = %#v", fallback.AttachedSASAddress)
-	}
 	incomplete, ok := topologyModelPHY(set, "phy-0:6")
 	if !ok || incomplete.Identity.Status != IdentityUnresolved || incomplete.Identity.Correlatable {
 		t.Fatalf("incomplete SAS identity = %#v", incomplete.Identity)
+	}
+}
+
+func TestTopologyZeroSASAddressIsIncomplete(t *testing.T) {
+	f := topologyFixture()
+	f.file(sasPhysDir+"/phy-0:2/sas_address", "0x0000000000000000\n")
+	found := discoverHardware(f, fixtureTime(), "linux")
+	set := buildObservationSet(found)
+	phy, ok := topologyModelPHY(set, "phy-0:2")
+	if !ok || phy.SASAddress.Availability == AvailabilityOK {
+		t.Fatalf("zero SAS address became usable evidence: %#v", phy.SASAddress)
+	}
+	if phy.Identity.Correlatable || phy.Identity.Status != IdentityUnresolved {
+		t.Fatalf("zero SAS identity was treated as stable: %#v", phy.Identity)
 	}
 }
 
@@ -689,11 +670,7 @@ func TestTopologySupportsRealSysfsLinkAndEnclosureLayouts(t *testing.T) {
 	// directories directly, with no legacy components directory.
 	enclosureBase := sasEnclosuresDir + "/0:0:0"
 	f.dir(enclosureBase)
-	f.file(enclosureBase+"/sas_address", "0x500304800000007f\n")
 	f.file(enclosureBase+"/components", "2\n")
-	f.file(enclosureBase+"/id", "0x500304800000007f\n")
-	f.dir(enclosureBase + "/Slot 00")
-	f.dir(enclosureBase + "/Slot 01")
 
 	found := discoverHardware(f, fixtureTime(), "linux")
 	phy, ok := topologyPHYByName(found, "phy-0:0")
@@ -704,7 +681,7 @@ func TestTopologySupportsRealSysfsLinkAndEnclosureLayouts(t *testing.T) {
 		t.Fatalf("enclosure = %#v", found.Topology.Enclosures)
 	}
 	enclosure := found.Topology.Enclosures[0]
-	if enclosure.SlotCount.Value != "2" || len(enclosure.SlotNames) != 2 || enclosure.LogicalID.Value != "0x500304800000007f" {
+	if enclosure.SlotCount.Value != "2" {
 		t.Fatalf("real enclosure layout = %#v", enclosure)
 	}
 }
@@ -726,8 +703,6 @@ func TestTopologyNestedSCSIDeviceTargetEndToEnd(t *testing.T) {
 	delete(f.dirs, deviceBase)
 	f.dir(deviceBase)
 	f.file(deviceBase+"/sas_address", "0x5000c500a1b2c3d4\n")
-	f.file(deviceBase+"/device_type", "end device\n")
-	f.file(deviceBase+"/target_port_protocols", "sas\n")
 	f.dir(deviceBase + "/device/target0:0")
 	f.dir(deviceBase + "/device/target0:0/0:0:0:0")
 
@@ -747,8 +722,25 @@ func TestTopologySCSIDeviceTargetFallback(t *testing.T) {
 	f.dir(base + "/device")
 	f.dir(base + "/device/target0:0")
 	f.dir(base + "/device/target0:0/0:0:0:0")
-	if got := scsiAddressOfSASDevice(f, base); got != "0:0:0:0" {
-		t.Fatalf("nested SCSI target = %q", got)
+	if addresses := scsiAddressesOfSASDevice(f, base); len(addresses) != 1 || addresses[0] != "0:0:0:0" {
+		t.Fatalf("nested SCSI target = %#v", addresses)
+	}
+}
+
+func TestTopologyExpanderAddressMergesAcrossClasses(t *testing.T) {
+	f := topologyFixture()
+	addSASExpanderRecord(f, "expander-0:0", "0x500304800000007f", "phy-0:0:0", "0x5003048000000001", "port-0:0:0")
+	delete(f.files, sasExpandersDir+"/expander-0:0/sas_address")
+	base := sasDevicesDir + "/expander-0:0"
+	f.dir(base)
+	f.file(base+"/sas_address", "0x500304800000007f\n")
+	found := discoverHardware(f, fixtureTime(), "linux")
+
+	if len(found.Topology.Expanders) != 1 {
+		t.Fatalf("merged expanders = %#v", found.Topology.Expanders)
+	}
+	if expander := found.Topology.Expanders[0]; expander.SASAddress.Value != "0x500304800000007f" {
+		t.Fatalf("expander address was lost across classes: %#v", expander)
 	}
 }
 
@@ -757,7 +749,6 @@ func TestTopologyExpanderAlsoAcceptedFromSASDeviceClass(t *testing.T) {
 	base := sasDevicesDir + "/expander-0:0"
 	f.dir(base)
 	f.file(base+"/sas_address", "0x500304800000007e\n")
-	f.file(base+"/device_type", "edge expander\n")
 	addSASExpanderRecord(f, "expander-0:0", "0x500304800000007e", "phy-0:0:0", "0x500304800000007f", "port-0:0:0")
 	found := discoverHardware(f, fixtureTime(), "linux")
 
@@ -769,7 +760,7 @@ func TestTopologyExpanderAlsoAcceptedFromSASDeviceClass(t *testing.T) {
 func TestTopologyExpanderAndEnclosureArePartialFriendly(t *testing.T) {
 	f := topologyFixture()
 	addSASExpanderRecord(f, "expander-0:0", "0x500304800000007f", "phy-0:0:0", "0x5003048000000001", "port-0:0:0")
-	addEnclosureRecord(f, "0:0:0", "0x500304800000007f", 2)
+	addEnclosureRecord(f, "0:0:0", 2)
 	found := discoverHardware(f, fixtureTime(), "linux")
 	set := buildObservationSet(found)
 
@@ -792,8 +783,8 @@ func TestTopologyExpanderAndEnclosureArePartialFriendly(t *testing.T) {
 	if len(set.Enclosures) != 1 || set.Enclosures[0].Slots.Value == nil || *set.Enclosures[0].Slots.Value != 2 {
 		t.Fatalf("enclosure model = %#v", set.Enclosures)
 	}
-	if rows := hbaEnclosureRows(found); len(rows) != 1 || rows[0][3] != "2" {
-		t.Fatalf("enclosure rows = %#v", rows)
+	if set.Enclosures[0].SASAddress.Availability != AvailabilityUnsupported {
+		t.Fatalf("enclosure exposed a nonexistent SAS address: %#v", set.Enclosures[0].SASAddress)
 	}
 }
 
@@ -801,7 +792,7 @@ func TestTopologyExpanderPortHasHostParent(t *testing.T) {
 	f := topologyFixture()
 	addSASExpanderRecord(f, "expander-0:0", "0x500304800000007f", "phy-0:0:0", "0x5003048000000001", "port-0:0:0")
 	addSASPortRecord(f, "port-0:1", 1, []string{"phy-0:7"},
-		"expander-0:0", "0x500304800000007f", "smp", "")
+		"expander-0:0", "0x500304800000007f", "")
 	found := discoverHardware(f, fixtureTime(), "linux")
 	set := buildObservationSet(found)
 

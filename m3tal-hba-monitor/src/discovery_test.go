@@ -593,7 +593,7 @@ func TestDiscoveryIdentifiesTheSAS2308Target(t *testing.T) {
 			t.Fatalf("adapter row[%d] = %q, want %q (%#v)", index, rows[0][index], value, rows[0])
 		}
 	}
-	if tables := hbaCollectTablesWithSettings(currentHbaSettings(), result); tables[0]["id"] != "hba_controllers" {
+	if tables := hbaCollectTables(result); tables[0]["id"] != "hba_controllers" {
 		t.Fatalf("first table = %#v", tables[0])
 	}
 }
@@ -790,7 +790,7 @@ func TestCollectResponseKeepsUnknownAdaptersHealthy(t *testing.T) {
 		t.Fatalf("collect message = %q", message)
 	}
 	tables, ok := response["tables"].([]map[string]interface{})
-	if !ok || len(tables) != 6 {
+	if !ok || len(tables) != 3 {
 		t.Fatalf("collect tables = %#v", response["tables"])
 	}
 	pcieTableFound := false

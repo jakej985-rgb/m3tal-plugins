@@ -254,7 +254,8 @@ func summarizePHYs(hosts []SCSIHost) Field {
 }
 
 // normalizeSASAddress accepts the kernel's 0x%016llx form and lowercases it.
-// Anything else is malformed rather than silently accepted as an address.
+// Anything else is malformed rather than silently accepted as an address. The
+// all-zero placeholder is not a usable SAS identity.
 func normalizeSASAddress(field Field) Field {
 	if !field.Available() {
 		return field
@@ -262,6 +263,9 @@ func normalizeSASAddress(field Field) Field {
 	digits, found := strings.CutPrefix(strings.ToLower(field.Value), "0x")
 	if !found || !hexValue(digits, 16) {
 		return Field{State: stateMalformed}
+	}
+	if digits == strings.Repeat("0", 16) {
+		return Field{State: stateMissing}
 	}
 	return Field{Value: "0x" + digits, State: stateOK}
 }
