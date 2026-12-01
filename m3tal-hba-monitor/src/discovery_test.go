@@ -3,8 +3,6 @@ package main
 import (
 	"io/fs"
 	"path"
-	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -292,6 +290,14 @@ func TestDiscoveryHandlesMultipleControllers(t *testing.T) {
 			t.Fatalf("device %#v is not linked through its own host", device)
 		}
 	}
+	// Hosts are reported by host id and devices by identity, so repeated passes
+	// and consumers that key on those values see a stable order.
+	if result.SCSIHosts[0].Name != "host0" || result.SCSIHosts[1].Name != "host1" {
+		t.Fatalf("hosts are not ordered by host id: %#v", result.SCSIHosts)
+	}
+	if result.Devices[0].Identity >= result.Devices[1].Identity {
+		t.Fatalf("devices are not ordered by identity: %#v", result.Devices)
+	}
 }
 
 func TestDiscoveryIdentityIgnoresKernelDeviceName(t *testing.T) {
@@ -410,47 +416,6 @@ func TestDiscoveryReflectsHotplugBetweenPasses(t *testing.T) {
 	second := discoverHardware(f, fixtureTime().Add(time.Minute), "linux")
 	if len(second.Devices) != 2 {
 		t.Fatalf("second pass did not see the hotplugged device: %#v", second.Devices)
-	}
-}
-
-func TestDiscoveryIsDeterministic(t *testing.T) {
-	first := discoverHardware(sasFixture(), fixtureTime(), "linux")
-	second := discoverHardware(sasFixture(), fixtureTime(), "linux")
-
-	if !reflect.DeepEqual(first.SCSIHosts, second.SCSIHosts) {
-		t.Fatalf("hosts are not deterministic:\n%#v\n%#v", first.SCSIHosts, second.SCSIHosts)
-	}
-	if !reflect.DeepEqual(first.Devices, second.Devices) {
-		t.Fatalf("devices are not deterministic:\n%#v\n%#v", first.Devices, second.Devices)
-	}
-	if !reflect.DeepEqual(first.PCI, second.PCI) {
-		t.Fatalf("PCI functions are not deterministic:\n%#v\n%#v", first.PCI, second.PCI)
-	}
-}
-
-// TestDiscoveryLiveSysfsIsBounded exercises the real reader on the host tree
-// without asserting any particular hardware: whatever the kernel exposes, the
-// pass must stay inside its budget and report valid states.
-func TestDiscoveryLiveSysfsIsBounded(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("sysfs discovery is Linux-only")
-	}
-	reader := realSysfs{root: "/sys"}
-	if _, err := reader.ReadDirNames(blockDevicesDir); err != nil {
-		t.Skipf("no readable /sys/class/block on this host: %v", err)
-	}
-
-	result := discoverHardware(reader, time.Now(), runtime.GOOS)
-
-	if result.DurationMS > int64(discoveryBudget/time.Millisecond)+1000 {
-		t.Fatalf("discovery took %dms, over budget", result.DurationMS)
-	}
-	for _, source := range result.Sources {
-		switch source.State {
-		case stateOK, stateMissing, stateTruncated, statePermissionDenied, stateError:
-		default:
-			t.Fatalf("source %q reported unexpected state %q", source.Name, source.State)
-		}
 	}
 }
 

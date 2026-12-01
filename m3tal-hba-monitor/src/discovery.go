@@ -102,7 +102,9 @@ type DiscoveryResult struct {
 }
 
 // discoveryPass carries what one pass accumulates, so each source can add
-// records and evidence without long argument lists.
+// records and evidence without long argument lists. The two maps are the
+// relationship tables built while scanning, so linking a host to its PCI
+// function and a device to its host never rescans a slice.
 type discoveryPass struct {
 	reader   sysfsReader
 	deadline time.Time
@@ -111,6 +113,8 @@ type discoveryPass struct {
 	hosts    []SCSIHost
 	devices  []BlockDevice
 	notes    []string
+	pciSeen  map[string]bool
+	hostPCI  map[string]string
 }
 
 // discoverHardware runs one pass: PCI functions, SCSI hosts, then the block
@@ -137,6 +141,8 @@ func discoverHardware(reader sysfsReader, now time.Time, platform string) Discov
 		pci:      []PCIDevice{},
 		hosts:    []SCSIHost{},
 		devices:  []BlockDevice{},
+		pciSeen:  map[string]bool{},
+		hostPCI:  map[string]string{},
 	}
 	pass.sources = append(pass.sources, pass.scan("pci", pciDevicesDir, pass.visitPCI))
 	pass.sources = append(pass.sources, pass.scan("scsi_host", scsiHostsDir, pass.visitHost))
@@ -222,6 +228,7 @@ func (p *discoveryPass) visitPCI(address string) bool {
 		Revision:        readField(p.reader, base+"/revision", pciRevision),
 		Driver:          readDriver(p.reader, base),
 	})
+	p.pciSeen[address] = true
 	return true
 }
 
@@ -241,12 +248,13 @@ func (p *discoveryPass) visitHost(name string) bool {
 		UniqueID: readField(p.reader, base+"/unique_id", nil),
 	}
 	if target, err := p.reader.Resolve(base + "/device"); err == nil {
-		if address := path.Base(target); p.isPCIDevice(address) {
+		if address := path.Base(target); p.pciSeen[address] {
 			host.PCIAddress = address
 			host.PCIKnown = true
 		}
 	}
 	p.hosts = append(p.hosts, host)
+	p.hostPCI[name] = host.PCIAddress
 	return true
 }
 
@@ -269,7 +277,7 @@ func (p *discoveryPass) visitBlock(kernelName string) bool {
 		KernelName:  kernelName,
 		SCSIAddress: scsiAddress,
 		HostName:    hostName,
-		PCIAddress:  p.pciAddressOf(hostName),
+		PCIAddress:  p.hostPCI[hostName],
 		Dev:         readField(p.reader, blockDevicesDir+"/"+kernelName+"/dev", nil),
 		Vendor:      readField(p.reader, scsiDir+"/vendor", nil),
 		Model:       readField(p.reader, scsiDir+"/model", nil),
@@ -283,27 +291,6 @@ func (p *discoveryPass) visitBlock(kernelName string) bool {
 	}
 	p.devices = append(p.devices, device)
 	return true
-}
-
-// pciAddressOf returns the PCI address of a discovered host, if it has one.
-func (p *discoveryPass) pciAddressOf(hostName string) string {
-	for _, host := range p.hosts {
-		if host.Name == hostName {
-			return host.PCIAddress
-		}
-	}
-	return ""
-}
-
-// isPCIDevice reports whether the address is a PCI function this pass found, so
-// a host is only linked to a device that actually exists.
-func (p *discoveryPass) isPCIDevice(address string) bool {
-	for _, device := range p.pci {
-		if device.Address == address {
-			return true
-		}
-	}
-	return false
 }
 
 // readDriver resolves the driver symlink and keeps only the driver name.
@@ -391,13 +378,15 @@ func discoveryStatus(sources []SourceReport) string {
 // unsupportedSources reports every source as unsupported when the platform has
 // no sysfs to read.
 func unsupportedSources() []SourceReport {
-	names := []string{"pci", "scsi_host", "block"}
-	dirs := []string{pciDevicesDir, scsiHostsDir, blockDevicesDir}
-	reports := make([]SourceReport, 0, len(dirs))
-	for index, dir := range dirs {
+	reports := []SourceReport{}
+	for _, source := range []struct{ name, dir string }{
+		{"pci", pciDevicesDir},
+		{"scsi_host", scsiHostsDir},
+		{"block", blockDevicesDir},
+	} {
 		reports = append(reports, SourceReport{
-			Name:   names[index],
-			Path:   "/sys/" + dir,
+			Name:   source.name,
+			Path:   "/sys/" + source.dir,
 			State:  stateUnsupported,
 			Detail: "sysfs discovery requires Linux",
 		})

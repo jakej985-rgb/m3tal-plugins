@@ -211,13 +211,12 @@ func hbaMetric(name string, value interface{}, unit string) map[string]interface
 	}
 }
 
-// discoveryRoot is the sysfs mount the collector reads. Tests point it at a
-// fixture tree instead of the host's /sys.
-var discoveryRoot = "/sys"
+// sysfsMount is the tree the collector reads.
+const sysfsMount = "/sys"
 
 // runDiscovery performs one bounded, read-only pass over sysfs.
 func runDiscovery() DiscoveryResult {
-	return discoverHardware(realSysfs{root: discoveryRoot}, time.Now(), runtime.GOOS)
+	return discoverHardware(realSysfs{root: sysfsMount}, time.Now(), runtime.GOOS)
 }
 
 // hbaFailedSources counts sources that could not be read, so a degraded pass
@@ -255,21 +254,14 @@ func sourceSummary(sources []SourceReport) string {
 
 // discoveryMessage summarizes one pass for the collector message.
 func discoveryMessage(found DiscoveryResult) string {
-	headline := fmt.Sprintf("Discovered %d SCSI host(s) and %d SCSI-attached block device(s).",
-		len(found.SCSIHosts), len(found.Devices))
-	if len(found.SCSIHosts) == 0 {
-		headline = "No SCSI hosts found; PCI, SCSI host and block discovery returned a valid empty result."
-	}
-	return headline + " Sources: " + sourceSummary(found.Sources) + "."
+	return fmt.Sprintf("Discovered %d SCSI host(s) and %d SCSI-attached block device(s). Sources: %s.",
+		len(found.SCSIHosts), len(found.Devices), sourceSummary(found.Sources))
 }
 
 // hbaCollectMetrics builds the collector metrics, including how much the last
 // discovery pass actually managed to read.
 func hbaCollectMetrics(settings hbaSettings, sample *sampler, found DiscoveryResult) []map[string]interface{} {
-	interval := 0.0
-	if value, ok := hbaSettingsPayload(settings)["sample_interval_seconds"].(float64); ok {
-		interval = value
-	}
+	interval := durationSeconds("sample_interval", settings.SampleInterval, 30*time.Second)
 	lastSampleUnix := 0.0
 	if lastSample := sample.lastSample(); !lastSample.IsZero() {
 		lastSampleUnix = float64(lastSample.Unix())
