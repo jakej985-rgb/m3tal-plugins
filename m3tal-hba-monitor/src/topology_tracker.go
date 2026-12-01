@@ -26,6 +26,14 @@ func newTopologyTracker() *topologyTracker {
 	return &topologyTracker{entries: map[string]*topologyTracked{}}
 }
 
+type topologyRecord struct {
+	key         string
+	changeKind  string
+	signature   string
+	label       string
+	markChanged func()
+}
+
 func (t *topologyTracker) observe(topology *TopologyEvidence, now time.Time) {
 	if topology == nil || !topology.Complete {
 		return
@@ -34,85 +42,138 @@ func (t *topologyTracker) observe(topology *TopologyEvidence, now time.Time) {
 	defer t.mu.Unlock()
 
 	t.pass++
+	seen := t.observeCurrent(topology, now)
+	t.expireMissing(topology, seen, now)
+}
+
+func (t *topologyTracker) observeCurrent(topology *TopologyEvidence, now time.Time) map[string]bool {
 	seen := map[string]bool{}
+	for _, record := range t.currentRecords(topology, now) {
+		t.observeOne(topology, record, now)
+		seen[record.key] = true
+	}
+	return seen
+}
+
+func (t *topologyTracker) currentRecords(topology *TopologyEvidence, now time.Time) []topologyRecord {
+	records := t.phyRecords(topology, now)
+	records = append(records, t.portRecords(topology, now)...)
+	records = append(records, t.deviceRecords(topology, now)...)
+	records = append(records, t.expanderRecords(topology, now)...)
+	records = append(records, t.enclosureRecords(topology, now)...)
+	return records
+}
+
+func (t *topologyTracker) phyRecords(topology *TopologyEvidence, now time.Time) []topologyRecord {
+	phys := make([]topologyRecord, 0, len(topology.PHYs))
 	for index := range topology.PHYs {
 		phy := &topology.PHYs[index]
 		key := "phy:" + phy.ControllerPCI + ":" + phy.Name
-		signature := phyTopologySignature(*phy)
-		label := phyTopologyLabel(*phy)
-		t.observeOne(topology, key, "phy_changed", signature, label, now, func() {
+		record := topologyRecord{
+			key:        key,
+			changeKind: "phy_changed",
+			signature:  phyTopologySignature(*phy),
+			label:      phyTopologyLabel(*phy),
+		}
+		record.markChanged = func() {
 			phy.Changed = true
 			phy.PreviousLinkState = t.previousLabel(key)
 			phy.ChangedAt = now.UTC().Format(time.RFC3339)
-		})
-		seen[key] = true
+		}
+		phys = append(phys, record)
 	}
+	return phys
+}
+
+func (t *topologyTracker) portRecords(topology *TopologyEvidence, now time.Time) []topologyRecord {
+	ports := make([]topologyRecord, 0, len(topology.Ports))
 	for index := range topology.Ports {
 		port := &topology.Ports[index]
 		key := "port:" + port.ControllerPCI + ":" + port.Name
-		signature := portTopologySignature(*port)
-		label := portTopologyLabel(*port)
-		t.observeOne(topology, key, "port_changed", signature, label, now, func() {
+		record := topologyRecord{
+			key:        key,
+			changeKind: "port_changed",
+			signature:  portTopologySignature(*port),
+			label:      portTopologyLabel(*port),
+		}
+		record.markChanged = func() {
 			port.Changed = true
 			port.PreviousState = t.previousLabel(key)
 			port.ChangedAt = now.UTC().Format(time.RFC3339)
-		})
-		seen[key] = true
+		}
+		ports = append(ports, record)
 	}
+	return ports
+}
+
+func (t *topologyTracker) deviceRecords(topology *TopologyEvidence, now time.Time) []topologyRecord {
+	devices := make([]topologyRecord, 0, len(topology.Devices))
 	for index := range topology.Devices {
 		device := &topology.Devices[index]
-		key := "device:" + device.ControllerPCI + ":" + device.Name
-		t.observeOne(topology, key, "device_changed", deviceTopologySignature(*device), deviceTopologyLabel(*device), now, func() {
+		record := topologyRecord{
+			key:        "device:" + device.ControllerPCI + ":" + device.Name,
+			changeKind: "device_changed",
+			signature:  deviceTopologySignature(*device),
+			label:      deviceTopologyLabel(*device),
+		}
+		record.markChanged = func() {
 			device.Changed = true
 			device.ChangedAt = now.UTC().Format(time.RFC3339)
-		})
-		seen[key] = true
+		}
+		devices = append(devices, record)
 	}
+	return devices
+}
+
+func (t *topologyTracker) expanderRecords(topology *TopologyEvidence, now time.Time) []topologyRecord {
+	expanders := make([]topologyRecord, 0, len(topology.Expanders))
 	for index := range topology.Expanders {
 		expander := &topology.Expanders[index]
-		key := "expander:" + expander.ControllerPCI + ":" + expander.Name
-		t.observeOne(topology, key, "expander_changed", expanderTopologySignature(*expander), expanderTopologyLabel(*expander), now, func() {
+		record := topologyRecord{
+			key:        "expander:" + expander.ControllerPCI + ":" + expander.Name,
+			changeKind: "expander_changed",
+			signature:  expanderTopologySignature(*expander),
+			label:      expanderTopologyLabel(*expander),
+		}
+		record.markChanged = func() {
 			expander.Changed = true
 			expander.ChangedAt = now.UTC().Format(time.RFC3339)
-		})
-		seen[key] = true
+		}
+		expanders = append(expanders, record)
 	}
+	return expanders
+}
+
+func (t *topologyTracker) enclosureRecords(topology *TopologyEvidence, now time.Time) []topologyRecord {
+	enclosureList := make([]topologyRecord, 0, len(topology.Enclosures))
 	for index := range topology.Enclosures {
 		enclosure := &topology.Enclosures[index]
-		key := "enclosure:" + enclosure.ControllerPCI + ":" + enclosure.Name
-		t.observeOne(topology, key, "enclosure_changed", enclosureTopologySignature(*enclosure), enclosureTopologyLabel(*enclosure), now, func() {
+		record := topologyRecord{
+			key:        "enclosure:" + enclosure.ControllerPCI + ":" + enclosure.Name,
+			changeKind: "enclosure_changed",
+			signature:  enclosureTopologySignature(*enclosure),
+			label:      enclosureTopologyLabel(*enclosure),
+		}
+		record.markChanged = func() {
 			enclosure.Changed = true
 			enclosure.ChangedAt = now.UTC().Format(time.RFC3339)
-		})
-		seen[key] = true
+		}
+		enclosureList = append(enclosureList, record)
 	}
+	return enclosureList
+}
 
+func (t *topologyTracker) expireMissing(
+	topology *TopologyEvidence,
+	seen map[string]bool,
+	now time.Time,
+) {
 	for key, entry := range t.entries {
 		if seen[key] || entry.lastSeen == t.pass {
 			continue
 		}
 		if entry.lastSeen == t.pass-1 {
-			kind := "topology_removed"
-			switch {
-			case strings.HasPrefix(key, "phy:"):
-				kind = "phy_removed"
-			case strings.HasPrefix(key, "port:"):
-				kind = "port_removed"
-			case strings.HasPrefix(key, "device:"):
-				kind = "device_removed"
-			case strings.HasPrefix(key, "expander:"):
-				kind = "expander_removed"
-			case strings.HasPrefix(key, "enclosure:"):
-				kind = "enclosure_removed"
-			}
-			topology.Changes = append(topology.Changes, TopologyChange{
-				Kind:       kind,
-				SubjectKey: key,
-				Previous:   entry.label,
-				ChangedAt:  now.UTC().Format(time.RFC3339),
-				Detail:     "topology entry was present in the previous complete pass",
-			})
-			delete(t.entries, key)
+			t.removeExpired(topology, key, entry, now)
 			continue
 		}
 		// A source can remain incomplete for several passes. Do not keep
@@ -123,41 +184,83 @@ func (t *topologyTracker) observe(topology *TopologyEvidence, now time.Time) {
 	}
 }
 
+func (t *topologyTracker) removeExpired(
+	topology *TopologyEvidence,
+	key string,
+	entry *topologyTracked,
+	now time.Time,
+) {
+	t.appendChange(
+		topology,
+		removalKind(key),
+		key,
+		entry.label,
+		"topology entry was present in the previous complete pass",
+		now,
+	)
+	delete(t.entries, key)
+}
+
+func removalKind(key string) string {
+	switch {
+	case strings.HasPrefix(key, "phy:"):
+		return "phy_removed"
+	case strings.HasPrefix(key, "port:"):
+		return "port_removed"
+	case strings.HasPrefix(key, "device:"):
+		return "device_removed"
+	case strings.HasPrefix(key, "expander:"):
+		return "expander_removed"
+	case strings.HasPrefix(key, "enclosure:"):
+		return "enclosure_removed"
+	default:
+		return "topology_removed"
+	}
+}
+
 func (t *topologyTracker) observeOne(
 	topology *TopologyEvidence,
-	key, changeKind, signature, label string,
+	record topologyRecord,
 	now time.Time,
-	markChanged func(),
 ) {
-	entry := t.entries[key]
+	entry := t.entries[record.key]
 	if entry == nil {
 		// The first complete pass is the baseline. A later complete pass that
 		// first sees an entry is a real hot-add: report it as a change with its
 		// new-record timestamp, not as a silent baseline update.
 		if t.pass > 1 {
-			markChanged()
-			topology.Changes = append(topology.Changes, TopologyChange{
-				Kind:       changeKind,
-				SubjectKey: key,
-				ChangedAt:  now.UTC().Format(time.RFC3339),
-				Detail:     "topology entry appeared after the baseline",
-			})
+			record.markChanged()
+			t.appendChange(
+				topology, record.changeKind, record.key, "",
+				"topology entry appeared after the baseline", now,
+			)
 		}
-		t.entries[key] = &topologyTracked{lastSeen: t.pass, signature: signature, label: label}
+		t.entries[record.key] = &topologyTracked{
+			lastSeen: t.pass, signature: record.signature, label: record.label,
+		}
 		return
 	}
-	if entry.signature != signature {
-		markChanged()
-		topology.Changes = append(topology.Changes, TopologyChange{
-			Kind:       changeKind,
-			SubjectKey: key,
-			Previous:   entry.label,
-			ChangedAt:  now.UTC().Format(time.RFC3339),
-		})
+	if entry.signature != record.signature {
+		record.markChanged()
+		t.appendChange(topology, record.changeKind, record.key, entry.label, "", now)
 	}
 	entry.lastSeen = t.pass
-	entry.signature = signature
-	entry.label = label
+	entry.signature = record.signature
+	entry.label = record.label
+}
+
+func (t *topologyTracker) appendChange(
+	topology *TopologyEvidence,
+	kind, key, previous, detail string,
+	now time.Time,
+) {
+	topology.Changes = append(topology.Changes, TopologyChange{
+		Kind:       kind,
+		SubjectKey: key,
+		Previous:   previous,
+		ChangedAt:  now.UTC().Format(time.RFC3339),
+		Detail:     detail,
+	})
 }
 
 func (t *topologyTracker) previousLabel(key string) string {

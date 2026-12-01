@@ -63,8 +63,8 @@ type SASPHYEvidence struct {
 // endpoint address comes from the attached sas_device or expander.
 type SASPortEvidence struct {
 	Name               string   `json:"name"`
-	ControllerPCI      string   `json:"pci_address,omitempty"`
 	HostName           string   `json:"host,omitempty"`
+	ControllerPCI      string   `json:"pci_address,omitempty"`
 	HostID             int      `json:"host_id"`
 	Kind               string   `json:"kind,omitempty"`
 	Target             string   `json:"expander_target,omitempty"`
@@ -104,8 +104,8 @@ type SASExpanderEvidence struct {
 	SASAddress    Field    `json:"sas_address"`
 	PHYNames      []string `json:"phy_names,omitempty"`
 	PortNames     []string `json:"port_names,omitempty"`
-	Changed       bool     `json:"changed,omitempty"`
 	ChangedAt     string   `json:"changed_at,omitempty"`
+	Changed       bool     `json:"changed,omitempty"`
 }
 
 // EnclosureEvidence is best-effort enclosure metadata. Slot-to-drive mapping is
@@ -115,8 +115,9 @@ type EnclosureEvidence struct {
 	Name          string `json:"name"`
 	ControllerPCI string `json:"pci_address,omitempty"`
 	SlotCount     Field  `json:"slot_count"`
-	Changed       bool   `json:"changed,omitempty"`
 	ChangedAt     string `json:"changed_at,omitempty"`
+	// Changed is set by the process-local tracker when this record transitions.
+	Changed bool `json:"changed,omitempty"`
 }
 
 // TopologyChange records a topology transition observed by the process-local
@@ -384,154 +385,230 @@ func (p *discoveryPass) visitEnclosure(name string) bool {
 // sources have been scanned. It deliberately tolerates missing pieces: a PHY
 // with no port or endpoint is still a valid topology observation.
 func (p *discoveryPass) buildTopology() {
-	portIndex := map[string]int{}
-	deviceByName := map[string]SASDeviceEvidence{}
-	expanderByName := map[string]SASExpanderEvidence{}
-	for _, device := range p.topology.Devices {
-		deviceByName[device.Name] = device
-	}
-	for _, expander := range p.topology.Expanders {
-		expanderByName[expander.Name] = expander
-	}
+	portIndex, devices, expanders := p.topologyIndexes()
+	p.joinPHYPorts(portIndex)
+	p.joinPortEndpoints(devices, expanders)
+	p.joinExpanderParents(expanders)
+	p.joinPHYEndpoints(portIndex)
+	p.joinExpanderMembers()
+	p.sortTopology()
+}
+
+func (p *discoveryPass) topologyIndexes() (
+	map[string]int,
+	map[string]SASDeviceEvidence,
+	map[string]SASExpanderEvidence,
+) {
+	portIndex := make(map[string]int, len(p.topology.Ports))
 	for index := range p.topology.Ports {
 		portIndex[p.topology.Ports[index].Name] = index
 	}
-
-	ensurePort := func(name string, phy SASPHYEvidence) int {
-		if index, ok := portIndex[name]; ok {
-			return index
-		}
-		p.topology.Ports = append(p.topology.Ports, SASPortEvidence{
-			Name:          name,
-			ControllerPCI: phy.ControllerPCI,
-			HostName:      phy.HostName,
-			HostID:        phy.HostID,
-			Kind:          phy.Kind,
-		})
-		index := len(p.topology.Ports) - 1
-		portIndex[name] = index
-		return index
+	deviceByName := make(map[string]SASDeviceEvidence, len(p.topology.Devices))
+	for _, device := range p.topology.Devices {
+		deviceByName[device.Name] = device
 	}
+	expanderByName := make(map[string]SASExpanderEvidence, len(p.topology.Expanders))
+	for _, expander := range p.topology.Expanders {
+		expanderByName[expander.Name] = expander
+	}
+	return portIndex, deviceByName, expanderByName
+}
 
+func (p *discoveryPass) joinPHYPorts(portIndex map[string]int) {
 	for index := range p.topology.PHYs {
-		if time.Now().After(p.deadline) {
-			p.topologyTruncated = true
-			p.note("topology: PHY port join stopped at the discovery bound")
+		if p.topologyExpired("PHY port join") {
 			break
 		}
 		phy := &p.topology.PHYs[index]
 		if phy.PortName == "" {
 			continue
 		}
-		portIdx := ensurePort(phy.PortName, *phy)
-		port := &p.topology.Ports[portIdx]
-		if port.Kind == "" || port.Kind == sasKindHost {
-			if phy.Kind == sasKindExpander {
-				port.Kind = sasKindExpander
-			} else if port.Kind == "" {
-				port.Kind = sasKindHost
-			}
-		}
+		portIndex := p.ensureTopologyPort(portIndex, phy.PortName, *phy)
+		port := &p.topology.Ports[portIndex]
+		applyPHYPortKind(port, phy.Kind)
 		port.PHYNames = appendUnique(port.PHYNames, phy.Name)
 	}
+}
 
+func applyPHYPortKind(port *SASPortEvidence, phyKind string) {
+	if port.Kind != "" && port.Kind != sasKindHost {
+		return
+	}
+	if phyKind == sasKindExpander {
+		port.Kind = sasKindExpander
+	} else if port.Kind == "" {
+		port.Kind = sasKindHost
+	}
+}
+
+func (p *discoveryPass) ensureTopologyPort(
+	portIndex map[string]int,
+	name string,
+	phy SASPHYEvidence,
+) int {
+	if index, ok := portIndex[name]; ok {
+		return index
+	}
+	p.topology.Ports = append(p.topology.Ports, SASPortEvidence{
+		Name:          name,
+		ControllerPCI: phy.ControllerPCI,
+		HostName:      phy.HostName,
+		HostID:        phy.HostID,
+		Kind:          phy.Kind,
+	})
+	index := len(p.topology.Ports) - 1
+	portIndex[name] = index
+	return index
+}
+
+func (p *discoveryPass) joinPortEndpoints(
+	devices map[string]SASDeviceEvidence,
+	expanders map[string]SASExpanderEvidence,
+) {
 	for index := range p.topology.Ports {
-		if time.Now().After(p.deadline) {
-			p.topologyTruncated = true
-			p.note("topology: port endpoint join stopped at the discovery bound")
+		if p.topologyExpired("port endpoint join") {
 			break
 		}
 		port := &p.topology.Ports[index]
-		if port.EndpointName != "" && !port.EndpointAmbiguous {
-			if device, ok := deviceByName[port.EndpointName]; ok && !port.EndpointSASAddress.Available() {
-				port.EndpointSASAddress = device.SASAddress
-			}
-			if expander, ok := expanderByName[port.EndpointName]; ok && !port.EndpointSASAddress.Available() {
-				port.EndpointSASAddress = expander.SASAddress
-			}
-		}
+		applyPortEndpointAddress(port, devices, expanders)
 		if port.Kind == "" {
 			port.Kind = sasKindHost
 		}
 		sort.Strings(port.PHYNames)
 	}
+}
 
-	// An expander port's parent is the host port that reaches the expander.
-	// This is derived from the endpoint link; it is never inferred from names.
+func applyPortEndpointAddress(
+	port *SASPortEvidence,
+	devices map[string]SASDeviceEvidence,
+	expanders map[string]SASExpanderEvidence,
+) {
+	if port.EndpointName == "" || port.EndpointAmbiguous || port.EndpointSASAddress.Available() {
+		return
+	}
+	if device, ok := devices[port.EndpointName]; ok {
+		port.EndpointSASAddress = device.SASAddress
+	}
+	if expander, ok := expanders[port.EndpointName]; ok && !port.EndpointSASAddress.Available() {
+		port.EndpointSASAddress = expander.SASAddress
+	}
+}
+
+// joinExpanderParents derives an expander port's parent from the host port
+// that reaches the expander. It never infers the relationship from names.
+func (p *discoveryPass) joinExpanderParents(expanders map[string]SASExpanderEvidence) {
 	for index := range p.topology.Ports {
 		port := &p.topology.Ports[index]
 		if port.Kind != sasKindExpander {
 			continue
 		}
-		for upstreamIndex := range p.topology.Ports {
-			if time.Now().After(p.deadline) {
-				p.topologyTruncated = true
-				p.note("topology: parent-port join stopped at the discovery bound")
-				break
-			}
-			upstream := &p.topology.Ports[upstreamIndex]
-			if upstream.Kind != sasKindHost || upstream.EndpointName == "" {
-				continue
-			}
-			expander, ok := expanderByName[upstream.EndpointName]
-			if !ok || expander.HostID != port.HostID || expander.Target != port.Target {
-				continue
-			}
-			port.ParentPortName = upstream.Name
-			break
+		if p.topologyExpired("parent-port join") {
+			return
+		}
+		parent, ok := p.findExpanderParent(port, expanders)
+		if !ok {
+			return
+		}
+		port.ParentPortName = parent
+	}
+}
+
+func (p *discoveryPass) findExpanderParent(
+	port *SASPortEvidence,
+	expanders map[string]SASExpanderEvidence,
+) (string, bool) {
+	for upstreamIndex := range p.topology.Ports {
+		if p.topologyExpired("parent-port join") {
+			return "", false
+		}
+		upstream := &p.topology.Ports[upstreamIndex]
+		if upstream.Kind != sasKindHost || upstream.EndpointName == "" {
+			continue
+		}
+		expander, ok := expanders[upstream.EndpointName]
+		if ok && expander.HostID == port.HostID && expander.Target == port.Target {
+			return upstream.Name, true
 		}
 	}
+	return "", true
+}
 
+func (p *discoveryPass) joinPHYEndpoints(portIndex map[string]int) {
 	for index := range p.topology.PHYs {
-		if time.Now().After(p.deadline) {
-			p.topologyTruncated = true
-			p.note("topology: PHY endpoint join stopped at the discovery bound")
+		if p.topologyExpired("PHY endpoint join") {
 			break
 		}
 		phy := &p.topology.PHYs[index]
-		if portIdx, ok := portIndex[phy.PortName]; ok {
-			port := p.topology.Ports[portIdx]
-			if port.EndpointName != "" && !port.EndpointAmbiguous {
-				phy.EndpointName = port.EndpointName
-				phy.EndpointSASAddress = port.EndpointSASAddress
-			}
+		portIdx, ok := portIndex[phy.PortName]
+		if !ok {
+			continue
 		}
+		copyPortEndpointToPHY(phy, &p.topology.Ports[portIdx])
 	}
+}
 
-	// Fill expander membership from the raw PHY/port records. A normalized
-	// expander is represented by its SAS address and its ports/PHYs; if the
-	// class did not expose those links, the expander remains a partial record.
+func copyPortEndpointToPHY(phy *SASPHYEvidence, port *SASPortEvidence) {
+	if port.EndpointName == "" || port.EndpointAmbiguous {
+		return
+	}
+	phy.EndpointName = port.EndpointName
+	phy.EndpointSASAddress = port.EndpointSASAddress
+}
+
+// joinExpanderMembers fills expander membership from raw PHY/port records. An
+// expander without exposed links remains a partial record.
+func (p *discoveryPass) joinExpanderMembers() {
 	for index := range p.topology.Expanders {
-		if time.Now().After(p.deadline) {
-			p.topologyTruncated = true
-			p.note("topology: expander membership join stopped at the discovery bound")
+		if p.topologyExpired("expander membership join") {
 			break
 		}
-		expander := &p.topology.Expanders[index]
-		for _, phy := range p.topology.PHYs {
-			if phy.Kind == sasKindExpander && phy.HostID == expander.HostID && phy.Target == expander.Target {
-				expander.PHYNames = appendUnique(expander.PHYNames, phy.Name)
-			}
-		}
-		for _, port := range p.topology.Ports {
-			if port.Kind == sasKindExpander && port.HostID == expander.HostID && port.Target == expander.Target {
-				expander.PortNames = appendUnique(expander.PortNames, port.Name)
-			}
-		}
-		sort.Strings(expander.PHYNames)
-		sort.Strings(expander.PortNames)
-		if time.Now().After(p.deadline) {
-			p.topologyTruncated = true
-			p.note("topology: expander membership join stopped at the discovery bound")
+		p.fillExpanderMembers(&p.topology.Expanders[index])
+		if p.topologyExpired("expander membership join") {
 			break
 		}
 	}
+}
 
-	sort.Slice(p.topology.PHYs, func(i, j int) bool { return p.topology.PHYs[i].Name < p.topology.PHYs[j].Name })
-	sort.Slice(p.topology.Ports, func(i, j int) bool { return p.topology.Ports[i].Name < p.topology.Ports[j].Name })
-	sort.Slice(p.topology.Devices, func(i, j int) bool { return p.topology.Devices[i].Name < p.topology.Devices[j].Name })
-	sort.Slice(p.topology.Expanders, func(i, j int) bool { return p.topology.Expanders[i].Name < p.topology.Expanders[j].Name })
-	sort.Slice(p.topology.Enclosures, func(i, j int) bool { return p.topology.Enclosures[i].Name < p.topology.Enclosures[j].Name })
+func (p *discoveryPass) fillExpanderMembers(expander *SASExpanderEvidence) {
+	for _, phy := range p.topology.PHYs {
+		if phy.Kind == sasKindExpander && phy.HostID == expander.HostID && phy.Target == expander.Target {
+			expander.PHYNames = appendUnique(expander.PHYNames, phy.Name)
+		}
+	}
+	for _, port := range p.topology.Ports {
+		if port.Kind == sasKindExpander && port.HostID == expander.HostID && port.Target == expander.Target {
+			expander.PortNames = appendUnique(expander.PortNames, port.Name)
+		}
+	}
+	sort.Strings(expander.PHYNames)
+	sort.Strings(expander.PortNames)
+}
+
+func (p *discoveryPass) sortTopology() {
+	sort.Slice(p.topology.PHYs, func(i, j int) bool {
+		return p.topology.PHYs[i].Name < p.topology.PHYs[j].Name
+	})
+	sort.Slice(p.topology.Ports, func(i, j int) bool {
+		return p.topology.Ports[i].Name < p.topology.Ports[j].Name
+	})
+	sort.Slice(p.topology.Devices, func(i, j int) bool {
+		return p.topology.Devices[i].Name < p.topology.Devices[j].Name
+	})
+	sort.Slice(p.topology.Expanders, func(i, j int) bool {
+		return p.topology.Expanders[i].Name < p.topology.Expanders[j].Name
+	})
+	sort.Slice(p.topology.Enclosures, func(i, j int) bool {
+		return p.topology.Enclosures[i].Name < p.topology.Enclosures[j].Name
+	})
+}
+
+func (p *discoveryPass) topologyExpired(operation string) bool {
+	if !time.Now().After(p.deadline) {
+		return false
+	}
+	p.topologyTruncated = true
+	p.note("topology: %s stopped at the discovery bound", operation)
+	return true
 }
 
 func appendUnique(values []string, value string) []string {
@@ -571,43 +648,47 @@ func scsiAddressesOfSASDevice(reader sysfsReader, base string) []string {
 	// device's addresses.
 	addresses := []string{}
 	for _, dir := range []string{base + "/device", base} {
-		entries, err := reader.ReadDirNames(dir)
-		if err != nil {
-			continue
-		}
-		sort.Strings(entries)
-		for _, target := range entries {
-			if !strings.HasPrefix(target, "target") {
-				continue
-			}
-			children, err := reader.ReadDirNames(dir + "/" + target)
-			if err != nil {
-				continue
-			}
-			sort.Strings(children)
-			for _, child := range children {
-				parts := strings.Split(child, ":")
-				if len(parts) != 4 {
-					continue
-				}
-				valid := true
-				for _, part := range parts {
-					if part == "" {
-						valid = false
-						break
-					}
-					if _, err := strconv.Atoi(part); err != nil {
-						valid = false
-						break
-					}
-				}
-				if valid {
-					addresses = appendUnique(addresses, child)
-				}
+		for _, target := range sortedSysfsNames(reader, dir) {
+			if strings.HasPrefix(target, "target") {
+				addresses = appendSCSIAddresses(reader, dir+"/"+target, addresses)
 			}
 		}
 	}
 	return addresses
+}
+
+func sortedSysfsNames(reader sysfsReader, dir string) []string {
+	names, err := reader.ReadDirNames(dir)
+	if err != nil {
+		return nil
+	}
+	sort.Strings(names)
+	return names
+}
+
+func appendSCSIAddresses(reader sysfsReader, targetDir string, addresses []string) []string {
+	for _, child := range sortedSysfsNames(reader, targetDir) {
+		if !validSCSIAddress(child) {
+			continue
+		}
+		addresses = appendUnique(addresses, child)
+	}
+	// Preserve discovery order for stable, reviewable topology output.
+	return addresses
+}
+
+func validSCSIAddress(value string) bool {
+	parts := strings.Split(value, ":")
+	valid := len(parts) == 4
+	for _, part := range parts {
+		valid = valid && validSCSIPart(part)
+	}
+	return valid
+}
+
+func validSCSIPart(part string) bool {
+	_, err := strconv.Atoi(part)
+	return part != "" && err == nil
 }
 
 // readIntegerField reads a decimal counter without accepting a malformed value
@@ -628,17 +709,27 @@ func readIntegerField(reader sysfsReader, name string) Field {
 // compare topology with the previous pass. A missing class is a normal empty
 // subsystem; a denied, errored or truncated source is not evidence of removal.
 func topologySourceUsable(sources []SourceReport) bool {
+	unusable := map[string]bool{
+		stateTruncated: true, statePermissionDenied: true, stateError: true,
+		stateMalformed: true, stateUnsupported: true,
+	}
 	for _, source := range sources {
-		switch source.Name {
-		case "sas_phy", "sas_port", "sas_device", "sas_expander", "enclosure":
-			switch source.State {
-			case stateOK, stateMissing:
-			case stateTruncated, statePermissionDenied, stateError, stateMalformed, stateUnsupported:
-				return false
-			default:
-				return false
-			}
+		if !topologySourceName(source.Name) {
+			continue
+		}
+		if unusable[source.State] {
+			return false
 		}
 	}
+	// Every relevant source is readable or absent, so removals are meaningful.
 	return true
+}
+
+func topologySourceName(name string) bool {
+	switch name {
+	case "sas_phy", "sas_port", "sas_device", "sas_expander", "enclosure":
+		return true
+	default:
+		return false
+	}
 }

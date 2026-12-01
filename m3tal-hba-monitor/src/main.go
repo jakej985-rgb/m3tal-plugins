@@ -274,8 +274,12 @@ func discoveryMessage(found DiscoveryResult) string {
 			identified++
 		}
 	}
-	return fmt.Sprintf("Discovered %d adapter(s) (%d identified), %d SCSI host(s), %d SCSI-attached block device(s), %d SAS port(s) and %d SAS PHY(s). Sources: %s.",
-		len(found.Adapters), identified, len(found.SCSIHosts), len(found.Devices), len(found.Topology.Ports), len(found.Topology.PHYs), sourceSummary(found.Sources))
+	return fmt.Sprintf(
+		"Discovered %d adapter(s) (%d identified), %d SCSI host(s), "+
+			"%d SCSI-attached block device(s), %d SAS port(s) and %d SAS PHY(s). Sources: %s.",
+		len(found.Adapters), identified, len(found.SCSIHosts), len(found.Devices),
+		len(found.Topology.Ports), len(found.Topology.PHYs), sourceSummary(found.Sources),
+	)
 }
 
 // hbaCollectMetrics builds the collector metrics, including how much the last

@@ -18,79 +18,16 @@ func topologyObservations(
 	devices []StorageDevice,
 	observedAt string,
 ) ([]SASPort, []SASPhy, []SASEnclosure, []DiagnosticFinding) {
-	// Use the already-normalized storage-device keys, including the local keys
-	// assigned to ambiguous identities. Deriving a key from raw evidence here
-	// would make a port reference a key that does not exist in the payload.
-	deviceKeysBySCSI := map[string]string{}
-	for _, device := range devices {
-		for _, ref := range device.Identity.Transient {
-			if ref.Kind == transientKindSCSIAddress && ref.Value != "" {
-				deviceKeysBySCSI[ref.Value] = device.Key
-			}
-		}
-	}
-	scsiByEndpoint := map[string][]string{}
-	for _, device := range found.Topology.Devices {
-		scsiByEndpoint[device.Name] = device.SCSIAddresses
-	}
+	deviceKeysBySCSI := indexDeviceKeysBySCSI(devices)
+	scsiByEndpoint := indexSCSIByEndpoint(found.Topology.Devices)
 
-	phys := make([]SASPhy, 0, len(found.Topology.PHYs))
-	phyNames := make([]string, 0, len(found.Topology.PHYs))
-	phyKeys := map[string]string{}
-	for _, evidence := range found.Topology.PHYs {
-		controllerKey := topologyControllerKey(controllerKeys, evidence.ControllerPCI)
-		phy := sasPhyFromEvidence(evidence, controllerKey, observedAt)
-		phys = append(phys, phy)
-		phyNames = append(phyNames, evidence.Name)
-		phyKeys[evidence.Name] = phy.Key
-	}
-
-	ports := make([]SASPort, 0, len(found.Topology.Ports))
-	portParentNames := make([]string, 0, len(found.Topology.Ports))
-	portKeys := map[string]string{}
-	portKeyByPHYName := map[string]string{}
-	for _, evidence := range found.Topology.Ports {
-		controllerKey := topologyControllerKey(controllerKeys, evidence.ControllerPCI)
-		port := sasPortFromEvidence(evidence, controllerKey, observedAt)
-		port.PHYKeys = []string{}
-		for _, name := range evidence.PHYNames {
-			if key := phyKeys[name]; key != "" {
-				port.PHYKeys = append(port.PHYKeys, key)
-			}
-		}
-		if !evidence.EndpointAmbiguous {
-			for _, scsiAddress := range scsiByEndpoint[evidence.EndpointName] {
-				if key := deviceKeysBySCSI[scsiAddress]; key != "" {
-					port.DeviceKeys = appendUnique(port.DeviceKeys, key)
-				}
-			}
-		}
-		sort.Strings(port.PHYKeys)
-		sort.Strings(port.DeviceKeys)
-		ports = append(ports, port)
-		portParentNames = append(portParentNames, evidence.ParentPortName)
-		portKeys[evidence.Name] = port.Key
-		for _, name := range evidence.PHYNames {
-			portKeyByPHYName[name] = port.Key
-		}
-	}
-
-	for index, name := range phyNames {
-		if key := portKeyByPHYName[name]; key != "" {
-			phys[index].PortKey = key
-		}
-	}
-	for index, parent := range portParentNames {
-		if key := portKeys[parent]; key != "" {
-			ports[index].ParentPortKey = key
-		}
-	}
-
-	enclosures := make([]SASEnclosure, 0, len(found.Topology.Enclosures))
-	for _, evidence := range found.Topology.Enclosures {
-		controllerKey := topologyControllerKey(controllerKeys, evidence.ControllerPCI)
-		enclosures = append(enclosures, sasEnclosureFromEvidence(evidence, controllerKey, observedAt))
-	}
+	phys, phyNames, phyKeys := topologyPHYs(found.Topology.PHYs, controllerKeys, observedAt)
+	ports, parentNames, portKeys, portKeysByPHY := topologyPorts(
+		found.Topology, controllerKeys, phyKeys, deviceKeysBySCSI, scsiByEndpoint, observedAt,
+	)
+	linkPHYPortKeys(phys, phyNames, portKeysByPHY)
+	linkPortParentKeys(ports, parentNames, portKeys)
+	enclosures := topologyEnclosures(found.Topology.Enclosures, controllerKeys, observedAt)
 
 	markAmbiguousTopologyIdentities(ports, phys)
 	sort.Slice(ports, func(i, j int) bool { return ports[i].Key < ports[j].Key })
@@ -99,6 +36,134 @@ func topologyObservations(
 
 	findings := topologyFindings(found.Topology.Changes, observedAt)
 	return ports, phys, enclosures, findings
+}
+
+func indexDeviceKeysBySCSI(devices []StorageDevice) map[string]string {
+	keys := map[string]string{}
+	for _, device := range devices {
+		for _, ref := range device.Identity.Transient {
+			if ref.Kind == transientKindSCSIAddress && ref.Value != "" {
+				keys[ref.Value] = device.Key
+			}
+		}
+	}
+	return keys
+}
+
+func indexSCSIByEndpoint(devices []SASDeviceEvidence) map[string][]string {
+	addresses := map[string][]string{}
+	for _, device := range devices {
+		addresses[device.Name] = device.SCSIAddresses
+	}
+	// Endpoint names are the raw sas_device links used by the port join.
+	return addresses
+}
+
+func topologyPHYs(
+	evidence []SASPHYEvidence,
+	controllerKeys map[string]string,
+	observedAt string,
+) ([]SASPhy, []string, map[string]string) {
+	phys := make([]SASPhy, 0, len(evidence))
+	names := make([]string, 0, len(evidence))
+	keys := make(map[string]string, len(evidence))
+	for _, record := range evidence {
+		controllerKey := topologyControllerKey(controllerKeys, record.ControllerPCI)
+		phy := sasPhyFromEvidence(record, controllerKey, observedAt)
+		phys = append(phys, phy)
+		names = append(names, record.Name)
+		keys[record.Name] = phy.Key
+	}
+	return phys, names, keys
+}
+
+func topologyPorts(
+	topology TopologyEvidence,
+	controllerKeys map[string]string,
+	phyKeys map[string]string,
+	deviceKeysBySCSI map[string]string,
+	scsiByEndpoint map[string][]string,
+	observedAt string,
+) ([]SASPort, []string, map[string]string, map[string]string) {
+	ports := make([]SASPort, 0, len(topology.Ports))
+	parentNames := make([]string, 0, len(topology.Ports))
+	portKeys := make(map[string]string, len(topology.Ports))
+	portKeysByPHY := map[string]string{}
+	for _, evidence := range topology.Ports {
+		controllerKey := topologyControllerKey(controllerKeys, evidence.ControllerPCI)
+		port := sasPortFromEvidence(evidence, controllerKey, observedAt)
+		port.PHYKeys = portPHYKeys(evidence.PHYNames, phyKeys)
+		port.DeviceKeys = portDeviceKeys(evidence, scsiByEndpoint, deviceKeysBySCSI)
+		ports = append(ports, port)
+		parentNames = append(parentNames, evidence.ParentPortName)
+		portKeys[evidence.Name] = port.Key
+		for _, name := range evidence.PHYNames {
+			portKeysByPHY[name] = port.Key
+		}
+	}
+	return ports, parentNames, portKeys, portKeysByPHY
+}
+
+func portPHYKeys(names []string, phyKeys map[string]string) []string {
+	keys := []string{}
+	for _, name := range names {
+		if key := phyKeys[name]; key != "" {
+			keys = append(keys, key)
+		}
+	}
+	return sortedStrings(keys)
+}
+
+func portDeviceKeys(
+	evidence SASPortEvidence,
+	scsiByEndpoint map[string][]string,
+	deviceKeysBySCSI map[string]string,
+) []string {
+	keys := []string{}
+	if evidence.EndpointAmbiguous {
+		return keys
+	}
+	for _, address := range scsiByEndpoint[evidence.EndpointName] {
+		if key := deviceKeysBySCSI[address]; key != "" {
+			keys = appendUnique(keys, key)
+		}
+	}
+	// Device paths can arrive from multiple target directories.
+	return sortedStrings(keys)
+}
+
+func sortedStrings(values []string) []string {
+	sort.Strings(values)
+	return values
+}
+
+func linkPHYPortKeys(phys []SASPhy, names []string, portKeysByPHY map[string]string) {
+	for index, name := range names {
+		if key := portKeysByPHY[name]; key != "" {
+			phys[index].PortKey = key
+		}
+	}
+}
+
+func linkPortParentKeys(ports []SASPort, parentNames []string, portKeys map[string]string) {
+	for index, parent := range parentNames {
+		if key := portKeys[parent]; key != "" {
+			ports[index].ParentPortKey = key
+		}
+	}
+}
+
+func topologyEnclosures(
+	evidence []EnclosureEvidence,
+	controllerKeys map[string]string,
+	observedAt string,
+) []SASEnclosure {
+	enclosures := make([]SASEnclosure, 0, len(evidence))
+	for _, record := range evidence {
+		controllerKey := topologyControllerKey(controllerKeys, record.ControllerPCI)
+		enclosures = append(enclosures, sasEnclosureFromEvidence(record, controllerKey, observedAt))
+	}
+	return enclosures
 }
 
 func topologyControllerKey(keys map[string]string, pciAddress string) string {
@@ -111,30 +176,50 @@ func topologyControllerKey(keys map[string]string, pciAddress string) string {
 	return "hba:controller:local:pci:" + pciAddress
 }
 
-func sasPhyFromEvidence(evidence SASPHYEvidence, controllerKey, observedAt string) SASPhy {
-	base := "/sys/class/sas_phy/" + evidence.Name
-	key := controllerKey + ":phy:"
-	if evidence.SASAddress.Available() && evidence.SASAddress.Value != "" {
-		key += "sas:" + strings.ToLower(evidence.SASAddress.Value)
-	} else {
-		key += "local:" + evidence.Name
+func topologyObjectKey(controllerKey, kind string, address Field, name string) string {
+	suffix := "local:" + name
+	if address.Available() && address.Value != "" {
+		suffix = "sas:" + strings.ToLower(address.Value)
 	}
-	key += "." + evidence.Name
+	return controllerKey + ":" + kind + ":" + suffix + "." + name
+}
 
-	transient := []TransientRef{
+func topologyTransientRefs(base, hostName, observedAt string) []TransientRef {
+	refs := []TransientRef{
 		{Kind: transientKindSysfsPath, Value: base, ObservedAt: observedAt},
-		{Kind: transientKindSCSIHost, Value: evidence.HostName, ObservedAt: observedAt},
 	}
-	if evidence.ControllerPCI != "" {
-		transient = append(transient, TransientRef{
-			Kind: transientKindPCIAddress, Value: evidence.ControllerPCI, ObservedAt: observedAt,
+	if hostName != "" {
+		refs = append(refs, TransientRef{
+			Kind: transientKindSCSIHost, Value: hostName, ObservedAt: observedAt,
 		})
 	}
+	return refs
+}
+
+func appendTopologyPCI(refs []TransientRef, pciAddress, observedAt string) []TransientRef {
+	if pciAddress == "" {
+		return refs
+	}
+	return append(refs, TransientRef{
+		Kind: transientKindPCIAddress, Value: pciAddress, ObservedAt: observedAt,
+	})
+}
+
+func sasPHYCounter(field Field, base, name, observedAt string) Measurement {
+	return sasCounterMeasurement(field, "sysfs:"+base+"/"+name, observedAt)
+}
+
+func sasPhyFromEvidence(evidence SASPHYEvidence, controllerKey, observedAt string) SASPhy {
+	base := "/sys/class/sas_phy/" + evidence.Name
+	key := topologyObjectKey(controllerKey, "phy", evidence.SASAddress, evidence.Name)
+	transient := topologyTransientRefs(base, evidence.HostName, observedAt)
+	transient = appendTopologyPCI(transient, evidence.ControllerPCI, observedAt)
 	if evidence.PortName != "" {
-		transient = append(transient, TransientRef{Kind: "sas_port", Value: evidence.PortName, ObservedAt: observedAt})
+		transient = append(transient, TransientRef{
+			Kind: "sas_port", Value: evidence.PortName, ObservedAt: observedAt,
+		})
 	}
 
-	linkState := sasPHYLinkState(evidence)
 	return SASPhy{
 		Key:                key,
 		Identity:           sasPHYIdentity(evidence, observedAt),
@@ -145,12 +230,12 @@ func sasPhyFromEvidence(evidence SASPHYEvidence, controllerKey, observedAt strin
 		SASAddress:         measurementFromField(evidence.SASAddress, "sysfs:"+base+"/sas_address", observedAt),
 		AttachedSASAddress: sasAttachedMeasurement(evidence, base, observedAt),
 		NegotiatedRate:     sasRateMeasurement(evidence.NegotiatedRate, "sysfs:"+base+"/negotiated_linkrate", observedAt),
-		InvalidDWORDs:      sasCounterMeasurement(evidence.InvalidDWORD, "sysfs:"+base+"/invalid_dword_count", observedAt),
-		DisparityErrors:    sasCounterMeasurement(evidence.DisparityErrors, "sysfs:"+base+"/running_disparity_error_count", observedAt),
-		LossOfSync:         sasCounterMeasurement(evidence.LossOfSync, "sysfs:"+base+"/loss_of_dword_sync_count", observedAt),
-		ResetProblems:      sasCounterMeasurement(evidence.ResetProblems, "sysfs:"+base+"/phy_reset_problem_count", observedAt),
-		LinkFailures:       sasCounterMeasurement(evidence.LinkFailures, "sysfs:"+base+"/link_failure_count", observedAt),
-		LinkState:          linkState,
+		InvalidDWORDs:      sasPHYCounter(evidence.InvalidDWORD, base, "invalid_dword_count", observedAt),
+		DisparityErrors:    sasPHYCounter(evidence.DisparityErrors, base, "running_disparity_error_count", observedAt),
+		LossOfSync:         sasPHYCounter(evidence.LossOfSync, base, "loss_of_dword_sync_count", observedAt),
+		ResetProblems:      sasPHYCounter(evidence.ResetProblems, base, "phy_reset_problem_count", observedAt),
+		LinkFailures:       sasPHYCounter(evidence.LinkFailures, base, "link_failure_count", observedAt),
+		LinkState:          sasPHYLinkState(evidence),
 		Changed:            evidence.Changed,
 		PreviousLinkState:  evidence.PreviousLinkState,
 		ChangedAt:          evidence.ChangedAt,
@@ -162,24 +247,8 @@ func sasPhyFromEvidence(evidence SASPHYEvidence, controllerKey, observedAt strin
 
 func sasPortFromEvidence(evidence SASPortEvidence, controllerKey, observedAt string) SASPort {
 	base := "/sys/class/sas_port/" + evidence.Name
-	key := controllerKey + ":port:"
-	if evidence.EndpointSASAddress.Available() && evidence.EndpointSASAddress.Value != "" {
-		key += "sas:" + strings.ToLower(evidence.EndpointSASAddress.Value)
-	} else {
-		key += "local:" + evidence.Name
-	}
-	key += "." + evidence.Name
+	key := topologyObjectKey(controllerKey, "port", evidence.EndpointSASAddress, evidence.Name)
 
-	transient := []TransientRef{
-		{Kind: transientKindSysfsPath, Value: base, ObservedAt: observedAt},
-		{Kind: transientKindSCSIHost, Value: evidence.HostName, ObservedAt: observedAt},
-	}
-	if evidence.ControllerPCI != "" {
-		transient = append(transient, TransientRef{
-			Kind: transientKindPCIAddress, Value: evidence.ControllerPCI, ObservedAt: observedAt,
-		})
-	}
-	state := sasPortState(evidence)
 	return SASPort{
 		Key:               key,
 		Identity:          sasPortIdentity(evidence, observedAt),
@@ -188,18 +257,19 @@ func sasPortFromEvidence(evidence SASPortEvidence, controllerKey, observedAt str
 		EndpointAmbiguous: evidence.EndpointAmbiguous,
 		SASAddress:        sasPortAddressMeasurement(evidence, observedAt),
 		NumPHYs:           sasIntegerMeasurement(evidence.NumPHYs, "sysfs:"+base+"/num_phys", observedAt),
-		State:             state,
+		State:             sasPortState(evidence),
 		PHYKeys:           []string{},
 		DeviceKeys:        []string{},
 		Changed:           evidence.Changed,
 		PreviousState:     evidence.PreviousState,
 		ChangedAt:         evidence.ChangedAt,
-		ObservedAt:        observedAt,
 		Availability:      AvailabilityOK,
+		ObservedAt:        observedAt,
 	}
 }
 
 func sasEnclosureFromEvidence(evidence EnclosureEvidence, controllerKey, observedAt string) SASEnclosure {
+	base := "/sys/class/enclosure/" + evidence.Name
 	key := controllerKey + ":enclosure:local:" + evidence.Name
 	state := "present"
 	availability := AvailabilityOK
@@ -211,10 +281,17 @@ func sasEnclosureFromEvidence(evidence EnclosureEvidence, controllerKey, observe
 		Key:           key,
 		Identity:      sasEnclosureIdentity(evidence, observedAt),
 		ControllerKey: controllerKey,
-		SASAddress: unavailableMeasurement(AvailabilityUnsupported,
-			"sysfs:/sys/class/enclosure/"+evidence.Name, observedAt,
-			"the enclosure class does not expose a SAS address"),
-		Slots:        sasIntegerMeasurement(evidence.SlotCount, "sysfs:/sys/class/enclosure/"+evidence.Name+"/components", observedAt),
+		SASAddress: unavailableMeasurement(
+			AvailabilityUnsupported,
+			"sysfs:"+base,
+			observedAt,
+			"the enclosure class does not expose a SAS address",
+		),
+		Slots: sasIntegerMeasurement(
+			evidence.SlotCount,
+			"sysfs:"+base+"/components",
+			observedAt,
+		),
 		State:        state,
 		Changed:      evidence.Changed,
 		ChangedAt:    evidence.ChangedAt,
@@ -224,45 +301,44 @@ func sasEnclosureFromEvidence(evidence EnclosureEvidence, controllerKey, observe
 }
 
 func sasPHYIdentity(evidence SASPHYEvidence, observedAt string) DeviceIdentity {
-	transient := []TransientRef{
-		{Kind: transientKindSysfsPath, Value: "/sys/class/sas_phy/" + evidence.Name, ObservedAt: observedAt},
-		{Kind: transientKindSCSIHost, Value: evidence.HostName, ObservedAt: observedAt},
-	}
-	if evidence.ControllerPCI != "" {
-		transient = append(transient, TransientRef{
-			Kind: transientKindPCIAddress, Value: evidence.ControllerPCI, ObservedAt: observedAt,
-		})
-	}
-	if evidence.SASAddress.Available() && evidence.SASAddress.Value != "" {
-		return DeviceIdentity{
-			StableID:     "phy:sas:" + strings.ToLower(evidence.SASAddress.Value),
-			Basis:        IdentityBasisSASAddress,
-			Status:       IdentityResolved,
-			Correlatable: true,
-			Transient:    transient,
-		}
-	}
-	return DeviceIdentity{
-		Basis:     IdentityBasisTransient,
-		Status:    IdentityUnresolved,
-		Detail:    "PHY has no readable SAS address; only transient paths are available",
-		Transient: transient,
-	}
+	base := "/sys/class/sas_phy/" + evidence.Name
+	transient := topologyTransientRefs(base, evidence.HostName, observedAt)
+	transient = appendTopologyPCI(transient, evidence.ControllerPCI, observedAt)
+	return topologyIdentity(
+		"phy:sas:", evidence.SASAddress, transient,
+		"PHY has no readable SAS address; only transient paths are available",
+	)
 }
 
 func sasPortIdentity(evidence SASPortEvidence, observedAt string) DeviceIdentity {
-	transient := []TransientRef{
-		{Kind: transientKindSysfsPath, Value: "/sys/class/sas_port/" + evidence.Name, ObservedAt: observedAt},
-		{Kind: transientKindSCSIHost, Value: evidence.HostName, ObservedAt: observedAt},
-	}
-	if evidence.ControllerPCI != "" {
-		transient = append(transient, TransientRef{
-			Kind: transientKindPCIAddress, Value: evidence.ControllerPCI, ObservedAt: observedAt,
-		})
-	}
-	if evidence.EndpointSASAddress.Available() && evidence.EndpointSASAddress.Value != "" {
+	base := "/sys/class/sas_port/" + evidence.Name
+	transient := topologyTransientRefs(base, evidence.HostName, observedAt)
+	transient = appendTopologyPCI(transient, evidence.ControllerPCI, observedAt)
+	return topologyIdentity(
+		"port:sas:", evidence.EndpointSASAddress, transient,
+		"no unique attached SAS address; only transient port paths are available",
+	)
+}
+
+func sasEnclosureIdentity(evidence EnclosureEvidence, observedAt string) DeviceIdentity {
+	base := "/sys/class/enclosure/" + evidence.Name
+	transient := topologyTransientRefs(base, "", observedAt)
+	transient = appendTopologyPCI(transient, evidence.ControllerPCI, observedAt)
+	return topologyIdentity(
+		"", Field{}, transient,
+		"the enclosure class has no stable SAS address; only its transient path is available",
+	)
+}
+
+func topologyIdentity(
+	stablePrefix string,
+	address Field,
+	transient []TransientRef,
+	unresolvedDetail string,
+) DeviceIdentity {
+	if address.Available() && address.Value != "" {
 		return DeviceIdentity{
-			StableID:     "port:sas:" + strings.ToLower(evidence.EndpointSASAddress.Value),
+			StableID:     stablePrefix + strings.ToLower(address.Value),
 			Basis:        IdentityBasisSASAddress,
 			Status:       IdentityResolved,
 			Correlatable: true,
@@ -272,57 +348,50 @@ func sasPortIdentity(evidence SASPortEvidence, observedAt string) DeviceIdentity
 	return DeviceIdentity{
 		Basis:     IdentityBasisTransient,
 		Status:    IdentityUnresolved,
-		Detail:    "no unique attached SAS address; only transient port paths are available",
-		Transient: transient,
-	}
-}
-
-func sasEnclosureIdentity(evidence EnclosureEvidence, observedAt string) DeviceIdentity {
-	transient := []TransientRef{
-		{Kind: transientKindSysfsPath, Value: "/sys/class/enclosure/" + evidence.Name, ObservedAt: observedAt},
-	}
-	if evidence.ControllerPCI != "" {
-		transient = append(transient, TransientRef{
-			Kind: transientKindPCIAddress, Value: evidence.ControllerPCI, ObservedAt: observedAt,
-		})
-	}
-	return DeviceIdentity{
-		Basis:     IdentityBasisTransient,
-		Status:    IdentityUnresolved,
-		Detail:    "the enclosure class has no stable SAS address; only its transient path is available",
+		Detail:    unresolvedDetail,
 		Transient: transient,
 	}
 }
 
 func markAmbiguousTopologyIdentities(ports []SASPort, phys []SASPhy) {
-	portCounts := map[string]int{}
-	for _, port := range ports {
-		if port.Identity.Correlatable && port.Identity.StableID != "" {
-			portCounts[port.Identity.StableID]++
-		}
+	markAmbiguousIdentities(ports, func(port *SASPort) *DeviceIdentity {
+		return &port.Identity
+	}, "ports")
+	markAmbiguousIdentities(phys, func(phy *SASPhy) *DeviceIdentity {
+		return &phy.Identity
+	}, "PHYs")
+}
+
+func markAmbiguousIdentities[T any](
+	items []T,
+	identity func(*T) *DeviceIdentity,
+	subject string,
+) {
+	counts := map[string]int{}
+	for index := range items {
+		incrementStableIdentity(identity(&items[index]), counts)
 	}
-	for index := range ports {
-		identity := &ports[index].Identity
-		if identity.Correlatable && identity.StableID != "" && portCounts[identity.StableID] > 1 {
-			identity.Status = IdentityAmbiguous
-			identity.Correlatable = false
-			identity.Detail = fmt.Sprintf("SAS address is shared by %d ports; identities are not merged", portCounts[identity.StableID])
-		}
+	for index := range items {
+		markAmbiguousIdentity(identity(&items[index]), counts, subject)
 	}
-	phyCounts := map[string]int{}
-	for _, phy := range phys {
-		if phy.Identity.Correlatable && phy.Identity.StableID != "" {
-			phyCounts[phy.Identity.StableID]++
-		}
+}
+
+func incrementStableIdentity(identity *DeviceIdentity, counts map[string]int) {
+	if identity.Correlatable && identity.StableID != "" {
+		counts[identity.StableID]++
 	}
-	for index := range phys {
-		identity := &phys[index].Identity
-		if identity.Correlatable && identity.StableID != "" && phyCounts[identity.StableID] > 1 {
-			identity.Status = IdentityAmbiguous
-			identity.Correlatable = false
-			identity.Detail = fmt.Sprintf("SAS address is shared by %d PHYs; identities are not merged", phyCounts[identity.StableID])
-		}
+}
+
+func markAmbiguousIdentity(identity *DeviceIdentity, counts map[string]int, subject string) {
+	if !identity.Correlatable || identity.StableID == "" || counts[identity.StableID] <= 1 {
+		return
 	}
+	identity.Status = IdentityAmbiguous
+	identity.Correlatable = false
+	identity.Detail = fmt.Sprintf(
+		"SAS address is shared by %d %s; identities are not merged",
+		counts[identity.StableID], subject,
+	)
 }
 
 const topologyJoinedSource = "sysfs:topology"
@@ -371,6 +440,7 @@ func sasIntegerMeasurement(field Field, source, observedAt string) Measurement {
 			return newNumber(float64(value), "count", source, observedAt)
 		}
 	}
+	// Preserve an unreadable count's state rather than turning it into zero.
 	return measurementFromField(field, source, observedAt)
 }
 
@@ -380,13 +450,17 @@ func sasCounterMeasurement(field Field, source, observedAt string) Measurement {
 		if err == nil {
 			return newNumber(float64(value), "errors", source, observedAt)
 		}
-		return unavailableMeasurement(AvailabilityMalformed, source, observedAt, "unparsable counter "+strconv.Quote(field.Value))
+		return unavailableMeasurement(
+			AvailabilityMalformed, source, observedAt,
+			"unparsable counter "+strconv.Quote(field.Value),
+		)
 	}
 	// The kernel does not expose every counter on every driver. A missing
 	// optional counter is unsupported, not a real zero.
 	if field.State == stateMissing {
 		return unavailableMeasurement(AvailabilityUnsupported, source, observedAt, "counter is not exposed by this driver")
 	}
+	// Keep denied or malformed evidence distinguishable from an absent counter.
 	return measurementFromField(field, source, observedAt)
 }
 
@@ -507,8 +581,11 @@ func sasPHYHealth(found DiscoveryResult, observedAt string) DomainHealth {
 	if state := sourceState(found.Sources, "sas_phy"); state != stateOK && state != stateMissing {
 		availability = availabilityForState(state)
 	}
-	summary := fmt.Sprintf("%d PHY(s): %d active, %d disabled, %d unknown; %d change(s) observed; counter trends are evaluated later",
-		len(phys), active, disabled, unknown, changed)
+	summary := fmt.Sprintf(
+		"%d PHY(s): %d active, %d disabled, %d unknown; "+
+			"%d change(s) observed; counter trends are evaluated later",
+		len(phys), active, disabled, unknown, changed,
+	)
 	return domainHealth(DomainSASPHY, HealthUnknown, availability, summary, observedAt)
 }
 
