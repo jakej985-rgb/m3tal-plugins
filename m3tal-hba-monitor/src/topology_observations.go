@@ -184,10 +184,14 @@ func topologyObjectKey(controllerKey, kind string, address Field, name string) s
 	return controllerKey + ":" + kind + ":" + suffix + "." + name
 }
 
-func topologyTransientRefs(base, hostName, observedAt string) []TransientRef {
-	refs := []TransientRef{
+func topologySysfsRefs(base, observedAt string) []TransientRef {
+	return []TransientRef{
 		{Kind: transientKindSysfsPath, Value: base, ObservedAt: observedAt},
 	}
+}
+
+func topologyTransientRefs(base, hostName, observedAt string) []TransientRef {
+	refs := topologySysfsRefs(base, observedAt)
 	// Keep the SCSI host ref even when discovery could not resolve a host name.
 	refs = append(refs, TransientRef{
 		Kind: transientKindSCSIHost, Value: hostName, ObservedAt: observedAt,
@@ -321,7 +325,7 @@ func sasPortIdentity(evidence SASPortEvidence, observedAt string) DeviceIdentity
 
 func sasEnclosureIdentity(evidence EnclosureEvidence, observedAt string) DeviceIdentity {
 	base := "/sys/class/enclosure/" + evidence.Name
-	transient := topologyTransientRefs(base, "", observedAt)
+	transient := topologySysfsRefs(base, observedAt)
 	transient = appendTopologyPCI(transient, evidence.ControllerPCI, observedAt)
 	return topologyIdentity(
 		"", Field{}, transient,

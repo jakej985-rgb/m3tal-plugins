@@ -315,6 +315,18 @@ func TestTopologySourceUsableRequiresReadableOrMissingState(t *testing.T) {
 	})
 }
 
+func TestTopologyEnclosureIdentityHasNoSCSIHostRef(t *testing.T) {
+	evidence := EnclosureEvidence{Name: "enclosure-0:0", ControllerPCI: "0000:03:00.0"}
+	identity := sasEnclosureIdentity(evidence, fixtureTime().Format(time.RFC3339))
+	if len(identity.Transient) != 2 {
+		t.Fatalf("enclosure transient refs = %#v, want sysfs and PCI", identity.Transient)
+	}
+	if identity.Transient[0].Kind != transientKindSysfsPath ||
+		identity.Transient[1].Kind != transientKindPCIAddress {
+		t.Fatalf("enclosure transient kinds = %#v", identity.Transient)
+	}
+}
+
 func TestTopologyTransientRefsKeepEmptySCSIHost(t *testing.T) {
 	refs := topologyTransientRefs("/sys/class/sas_phy/phy-0:0", "", fixtureTime().Format(time.RFC3339))
 	if len(refs) != 2 {
