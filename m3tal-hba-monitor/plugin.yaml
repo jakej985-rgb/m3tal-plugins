@@ -2,7 +2,7 @@ apiVersion: m3tal.io/v1alpha1
 kind: Plugin
 metadata:
   name: hba-monitor
-  version: "0.4.0"
+  version: "0.5.0"
   title: HBA Monitor
   description: Linux storage controller, PCIe, SAS/SATA link and drive health
     monitoring

@@ -94,6 +94,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.5.0] - 2026-12-01
+
+### 🚀 Changes & Improvements
+- **feat(hba-monitor): HBA-05 collection data model (#134)** (`6e09b53`)
+
+---
+
 ## [0.4.0] - 2026-12-01
 
 ### 🚀 Changes & Improvements
