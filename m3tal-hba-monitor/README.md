@@ -4,7 +4,10 @@
 [![Process Identity: m3tal-hba-monitor](https://img.shields.io/badge/Process-m3tal--hba--monitor-brightgreen.svg)](https://m3tal.io)
 [![Package: m3tal-plugin-hba-monitor](https://img.shields.io/badge/Package-m3tal--plugin--hba--monitor-blue.svg)](https://m3tal.io)
 
-The **M3TAL HBA Monitor Plugin** (`m3tal-hba-monitor`) owns Linux storage-controller and fabric health: PCIe HBAs, SAS/SATA PHY links, expanders, and the drives attached to them. It is the counterpart to `m3tal-smart`, which owns SATA/ATA SMART and NVMe telemetry; neither plugin requires the other at runtime.
+The **M3TAL HBA Monitor Plugin** (`m3tal-hba-monitor`) owns Linux storage-controller and fabric
+health: PCIe HBAs, SAS/SATA PHY links, expanders, and the drives attached to them. It is the
+counterpart to `m3tal-smart`, which owns SATA/ATA SMART and NVMe telemetry; neither plugin
+requires the other at runtime.
 
 ---
 
@@ -24,11 +27,14 @@ The **M3TAL HBA Monitor Plugin** (`m3tal-hba-monitor`) owns Linux storage-contro
 This directory is the HBA-01 scaffold:
 
 - Declarative manifest (`plugin.yaml`, `m3tal.io/v1alpha1`) with identity, capabilities, settings, widget, and UI tab.
-- JSON-RPC 2.0 newline-delimited stdio daemon: `m3tal.init`, `m3tal.collect`, `m3tal.action` (`get_settings`, `set_settings`), `m3tal.shutdown`.
+- JSON-RPC 2.0 newline-delimited stdio daemon: `m3tal.init`, `m3tal.collect`,
+  `m3tal.action` (`get_settings`, `set_settings`), `m3tal.shutdown`.
 - Validated, persisted settings for sampling, retention, SMART/event collection, and UI preferences.
 - Build, test, and IPC smoke-test targets in `Makefile`.
 
-Controller, PHY, and drive discovery is not implemented yet; the collector reports sampling configuration only until HBA-02 lands. Future tasks add PCIe/SAS topology, SMART passthrough for SAS/SCSI drives, event correlation, SQLite history, and the Ops Console view.
+Controller, PHY, and drive discovery is not implemented yet; the collector reports sampling
+configuration only until HBA-02 lands. Future tasks add PCIe/SAS topology, SMART passthrough for
+SAS/SCSI drives, event correlation, SQLite history, and the Ops Console view.
 
 ---
 
@@ -56,7 +62,9 @@ Controller, PHY, and drive discovery is not implemented yet; the collector repor
 | `ui_refresh_seconds` | integer (5–3600) | `30` | Dashboard refresh cadence |
 | `ui_show_empty_phys` | boolean | `false` | Show lanes without an attached drive |
 
-Settings persist to `~/.config/m3tal/plugins/hba-monitor/config.json`. Environment overrides exist for `M3TAL_HBA_SAMPLE_INTERVAL`, `M3TAL_HBA_RETENTION_DAYS`, `M3TAL_HBA_COLLECT_SMART`, and `M3TAL_HBA_COLLECT_EVENTS`.
+Settings persist to `~/.config/m3tal/plugins/hba-monitor/config.json`. Environment overrides
+exist for `M3TAL_HBA_SAMPLE_INTERVAL`, `M3TAL_HBA_RETENTION_DAYS`, `M3TAL_HBA_COLLECT_SMART`,
+and `M3TAL_HBA_COLLECT_EVENTS`.
 
 ---
 

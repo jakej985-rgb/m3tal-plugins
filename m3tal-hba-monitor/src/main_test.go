@@ -8,27 +8,56 @@ import (
 	"time"
 )
 
-func TestJSONRPCServerLifecycle(t *testing.T) {
-	input := strings.Join([]string{
-		`{"jsonrpc":"2.0","id":1,"method":"m3tal.init"}`,
-		`{"jsonrpc":"2.0","id":2,"method":"m3tal.collect"}`,
-		`{"jsonrpc":"2.0","id":3,"method":"m3tal.action","params":{"action_id":"test_action"}}`,
-		`{"jsonrpc":"2.0","id":4,"method":"m3tal.shutdown"}`,
-	}, "\n") + "\n"
+// hbaRequest joins request documents into a newline-terminated stdin stream.
+func hbaRequest(requests ...string) string {
+	return strings.Join(requests, "\n") + "\n"
+}
+
+// runRawHbaRPC serves raw stdin input and returns the decoded responses in
+// order.
+func runRawHbaRPC(t *testing.T, input string) []RPCResponse {
+	t.Helper()
 
 	var writer bytes.Buffer
 	runServer(strings.NewReader(input), &writer)
 
-	lines := strings.Split(strings.TrimSpace(writer.String()), "\n")
-	if len(lines) != 4 {
-		t.Fatalf("expected 4 responses, got %d: %v", len(lines), lines)
-	}
-
-	for i, line := range lines {
+	var responses []RPCResponse
+	for _, line := range strings.Split(strings.TrimSpace(writer.String()), "\n") {
 		var resp RPCResponse
 		if err := json.Unmarshal([]byte(line), &resp); err != nil {
-			t.Fatalf("line %d: invalid JSON: %v", i, err)
+			t.Fatalf("invalid response %q: %v", line, err)
 		}
+		responses = append(responses, resp)
+	}
+	return responses
+}
+
+// requireRPCError asserts that a response carries the expected JSON-RPC code.
+func requireRPCError(t *testing.T, resp RPCResponse, code int) {
+	t.Helper()
+
+	if resp.Error == nil {
+		t.Fatalf("expected JSON-RPC error %d, got %#v", code, resp)
+	}
+	if resp.Error.Code != code {
+		t.Fatalf("error code = %d, want %d (%s)", resp.Error.Code, code, resp.Error.Message)
+	}
+}
+
+func TestJSONRPCServerLifecycle(t *testing.T) {
+	input := hbaRequest(
+		`{"jsonrpc":"2.0","id":1,"method":"m3tal.init"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"m3tal.collect"}`,
+		`{"jsonrpc":"2.0","id":3,"method":"m3tal.action","params":{"action_id":"test_action"}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"m3tal.shutdown"}`,
+	)
+
+	responses := runRawHbaRPC(t, input)
+	if len(responses) != 4 {
+		t.Fatalf("expected 4 responses, got %d: %v", len(responses), responses)
+	}
+
+	for i, resp := range responses {
 		if resp.Error != nil {
 			t.Fatalf("line %d: unexpected error %v", i, resp.Error)
 		}
@@ -38,7 +67,7 @@ func TestJSONRPCServerLifecycle(t *testing.T) {
 func TestInitReturnsIdentityAndCapabilities(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
-	results := runHbaRPC(t, `{"jsonrpc":"2.0","id":1,"method":"m3tal.init"}`)
+	results := runHbaRPC(t, hbaInitRequest(1))
 	result := results[0]
 	if result["name"] != "hba-monitor" || result["process_name"] != "m3tal-hba-monitor" {
 		t.Fatalf("unexpected identity: %#v", result)
@@ -69,7 +98,7 @@ func TestCollectReturnsMetricsTablesAndMessage(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	results := runHbaRPC(t,
-		`{"jsonrpc":"2.0","id":1,"method":"m3tal.init"}`,
+		hbaInitRequest(1),
 		`{"jsonrpc":"2.0","id":2,"method":"m3tal.collect"}`,
 	)
 	result := results[1]
@@ -113,27 +142,14 @@ func TestCollectReturnsMetricsTablesAndMessage(t *testing.T) {
 func TestUnknownMethodAndParseErrors(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
-	var writer bytes.Buffer
-	runServer(strings.NewReader("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m3tal.unknown\"}\nnot json\n"), &writer)
+	input := `{"jsonrpc":"2.0","id":1,"method":"m3tal.unknown"}` + "\nnot json\n"
 
-	lines := strings.Split(strings.TrimSpace(writer.String()), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("expected 2 responses, got %v", lines)
+	responses := runRawHbaRPC(t, input)
+	if len(responses) != 2 {
+		t.Fatalf("expected 2 responses, got %v", responses)
 	}
-	var methodError RPCResponse
-	if err := json.Unmarshal([]byte(lines[0]), &methodError); err != nil {
-		t.Fatalf("invalid response %q: %v", lines[0], err)
-	}
-	if methodError.Error == nil || methodError.Error.Code != -32601 {
-		t.Fatalf("unknown method did not return -32601: %s", lines[0])
-	}
-	var parseError RPCResponse
-	if err := json.Unmarshal([]byte(lines[1]), &parseError); err != nil {
-		t.Fatalf("invalid response %q: %v", lines[1], err)
-	}
-	if parseError.Error == nil || parseError.Error.Code != -32700 {
-		t.Fatalf("invalid JSON did not return -32700: %s", lines[1])
-	}
+	requireRPCError(t, responses[0], -32601)
+	requireRPCError(t, responses[1], -32700)
 }
 
 func TestSamplerStopsOnClose(t *testing.T) {
@@ -153,49 +169,36 @@ func TestSamplerStopsOnClose(t *testing.T) {
 func TestShutdownStopsServing(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
-	input := strings.Join([]string{
+	responses := runRawHbaRPC(t, hbaRequest(
 		`{"jsonrpc":"2.0","id":1,"method":"m3tal.shutdown"}`,
 		`{"jsonrpc":"2.0","id":2,"method":"m3tal.collect"}`,
-	}, "\n") + "\n"
+	))
 
-	var writer bytes.Buffer
-	runServer(strings.NewReader(input), &writer)
-
-	if lines := strings.Split(strings.TrimSpace(writer.String()), "\n"); len(lines) != 1 {
-		t.Fatalf("requests after shutdown were served: %v", lines)
+	if len(responses) != 1 {
+		t.Fatalf("requests after shutdown were served: %v", responses)
 	}
 }
 
 func TestInvalidActionParametersAreRejected(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
-	input := strings.Join([]string{
-		`{"jsonrpc":"2.0","id":1,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"retention_days":90},"config":42}}`,
+	input := hbaRequest(
+		`{"jsonrpc":"2.0","id":1,"method":"m3tal.action",`+
+			`"params":{"action_id":"set_settings","args":{"retention_days":90},"config":42}}`,
 		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
-	}, "\n") + "\n"
+	)
 
-	var writer bytes.Buffer
-	runServer(strings.NewReader(input), &writer)
-	lines := strings.Split(strings.TrimSpace(writer.String()), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("expected 2 responses, got %v", lines)
+	responses := runRawHbaRPC(t, input)
+	if len(responses) != 2 {
+		t.Fatalf("expected 2 responses, got %v", responses)
 	}
+	requireRPCError(t, responses[0], -32602)
 
-	var paramsError RPCResponse
-	if err := json.Unmarshal([]byte(lines[0]), &paramsError); err != nil {
-		t.Fatalf("invalid response %q: %v", lines[0], err)
+	var settingsResult hbaRPCResult
+	if err := json.Unmarshal(responses[1].Result, &settingsResult); err != nil {
+		t.Fatalf("invalid response %q: %v", responses[1].Result, err)
 	}
-	if paramsError.Error == nil || paramsError.Error.Code != -32602 {
-		t.Fatalf("undecodable action parameters did not return -32602: %s", lines[0])
-	}
-
-	var settingsResponse struct {
-		Result hbaRPCResult `json:"result"`
-	}
-	if err := json.Unmarshal([]byte(lines[1]), &settingsResponse); err != nil {
-		t.Fatalf("invalid response %q: %v", lines[1], err)
-	}
-	settings := hbaResultSettings(t, settingsResponse.Result)
+	settings := hbaResultSettings(t, settingsResult)
 	if settings["retention_days"] != float64(30) {
 		t.Fatalf("invalid request changed settings: %#v", settings)
 	}

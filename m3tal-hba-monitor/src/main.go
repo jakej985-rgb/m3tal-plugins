@@ -43,6 +43,9 @@ type RPCError struct {
 	Data    string `json:"data,omitempty"`
 }
 
+// setProcessName sets the kernel process name shown by ps and top.
+// prctl(PR_SET_NAME) expects a C string, so the null-terminated name has to
+// cross into syscall territory with unsafe, as every m3tal daemon does.
 func setProcessName(name string) {
 	bytes := append([]byte(name), 0)
 	// PR_SET_NAME = 15
@@ -292,7 +295,8 @@ func handleAction(writer io.Writer, req *RPCRequest, sample *sampler) {
 			return
 		}
 		if err := saveHbaSettings(settings); err != nil {
-			sendResult(writer, req.ID, map[string]interface{}{"success": false, "error": "failed to persist settings: " + err.Error()})
+			message := "failed to persist settings: " + err.Error()
+			sendResult(writer, req.ID, map[string]interface{}{"success": false, "error": message})
 			return
 		}
 		storeHbaSettings(settings)

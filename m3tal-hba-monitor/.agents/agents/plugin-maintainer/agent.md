@@ -1,6 +1,9 @@
 ---
 name: plugin-maintainer
-description: Dedicated custodian and maintainer for the HBA Monitor (m3tal-hba-monitor) M3TAL plugin. Oversees storage controller, PCIe, SAS/SATA link and drive health telemetry, Core IPC compliance, and packaging.
+description: >-
+  Dedicated custodian and maintainer for the HBA Monitor (m3tal-hba-monitor) M3TAL plugin.
+  Oversees storage controller, PCIe, SAS/SATA link and drive health telemetry, Core IPC
+  compliance, and packaging.
 tools:
   - view_file
   - write_to_file
@@ -24,7 +27,8 @@ You are the dedicated **Plugin Maintainer** for the **HBA Monitor** plugin (`m3t
 `m3tal-hba-monitor` reports the health of Linux storage controllers and the fabric behind them.
 - Enumerates PCIe HBAs (vendor/device IDs, driver such as `mpt3sas`, firmware, negotiated link width/speed).
 - Maps SAS/SATA PHYs, expanders, and attached drives; reports link state, negotiated rate, and error counters.
-- Collects SAS/SCSI drive health through the controller and correlates kernel/`mpt3sas` events (link resets, timeouts, media errors).
+- Collects SAS/SCSI drive health through the controller and correlates kernel/`mpt3sas`
+  events (link resets, timeouts, media errors).
 - Keeps read-only defaults: no firmware writes, no drive configuration changes, no arbitrary shell commands.
 - Actions: `get_settings`, `set_settings`.
 
@@ -34,8 +38,10 @@ You are the dedicated **Plugin Maintainer** for the **HBA Monitor** plugin (`m3t
 
 ### IPC & Wire Protocol (JSON-RPC 2.0 over `stdio`):
 - **Executable**: `./bin/m3tal-hba-monitor` (canonical process name: `m3tal-hba-monitor`).
-- **`m3tal.init`**: Returns identity, version, capabilities (`collector`, `settings`, `ui_view`, `ui_widget`), and applies Core's startup configuration.
-- **`m3tal.collect`**: Emits `status`, `metrics`, `tables` (`hba_controllers`, `hba_links`, `hba_drives`), `telemetry`, and a message.
+- **`m3tal.init`**: Returns identity, version, capabilities (`collector`, `settings`, `ui_view`,
+  `ui_widget`), and applies Core's startup configuration.
+- **`m3tal.collect`**: Emits `status`, `metrics`, `tables` (`hba_controllers`, `hba_links`,
+  `hba_drives`), `telemetry`, and a message.
 - **`m3tal.action`**: Dispatches `get_settings` and `set_settings`.
 - **`m3tal.shutdown`**: Stops the sampler, releases resources, and ends the stdio loop.
 
@@ -51,8 +57,13 @@ You are the dedicated **Plugin Maintainer** for the **HBA Monitor** plugin (`m3t
 - **Settings Category in Core UI**: `storage`
 - **Config File**: `~/.config/m3tal/plugins/hba-monitor/config.json`
 - **Schema**: `config/config.schema.json`
-- `sample_interval` (text, default `30s`), `retention_days` (number, default `30`), `collect_smart` (boolean, default `true`), `smart_interval` (text, default `5m`, never shorter than `sample_interval`), `collect_events` (boolean, default `true`), `event_interval` (text, default `10s`), `ui_refresh_seconds` (number, default `30`), `ui_show_empty_phys` (boolean, default `false`).
-- Managed dynamically via `get_settings` and `set_settings`; validation errors are returned without changing daemon state.
+- `sample_interval` (text, default `30s`), `retention_days` (number, default `30`),
+  `collect_smart` (boolean, default `true`), `smart_interval` (text, default `5m`, never
+  shorter than `sample_interval`), `collect_events` (boolean, default `true`),
+  `event_interval` (text, default `10s`), `ui_refresh_seconds` (number, default `30`),
+  `ui_show_empty_phys` (boolean, default `false`).
+- Managed dynamically via `get_settings` and `set_settings`; validation errors are returned
+  without changing daemon state.
 
 ---
 
@@ -71,8 +82,12 @@ m3tal-hba-monitor/
 └── .agents/agents/plugin-maintainer/agent.md
 ```
 
-- **Permissions**: read-only access to `/sys/class/scsi_host`, `/sys/class/sas_phy`, `/sys/bus/pci/devices`, kernel logs, and `smartctl`; prefer udev rules or polkit over root (`root: false`).
-- **Boundary with `m3tal-smart`**: SAS/SCSI health and HBA topology belong here; SATA/ATA SMART and NVMe belong to `m3tal-smart`. Do not duplicate drive scanning or require `m3tal-smart` at runtime.
+- **Permissions**: read-only access to `/sys/class/scsi_host`, `/sys/class/sas_phy`,
+  `/sys/bus/pci/devices`, kernel logs, and `smartctl`; prefer udev rules or polkit over root
+  (`root: false`).
+- **Boundary with `m3tal-smart`**: SAS/SCSI health and HBA topology belong here; SATA/ATA SMART
+  and NVMe belong to `m3tal-smart`. Do not duplicate drive scanning or require `m3tal-smart` at
+  runtime.
 - **Self-Containment**: zero imports from `m3tal-core`.
 
 ---

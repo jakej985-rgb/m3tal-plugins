@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,31 @@ import (
 )
 
 type hbaRPCResult map[string]interface{}
+
+// hbaInitRequest builds a handshake request without startup configuration.
+func hbaInitRequest(id int) string {
+	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"m3tal.init"}`, id)
+}
+
+// hbaActionRequest builds an action request with no arguments.
+func hbaActionRequest(id int, actionID string) string {
+	return hbaActionWithParams(id, fmt.Sprintf(`{"action_id":"%s"}`, actionID))
+}
+
+// hbaSetSettingsRequest builds a set_settings request whose args object body is
+// supplied as raw JSON members.
+func hbaSetSettingsRequest(id int, args string) string {
+	return hbaActionWithParams(id, fmt.Sprintf(`{"action_id":"set_settings","args":{%s}}`, args))
+}
+
+// hbaActionWithParams wraps pre-encoded action parameters in a JSON-RPC request.
+func hbaActionWithParams(id int, params string) string {
+	return fmt.Sprintf(
+		`{"jsonrpc":"2.0","id":%d,"method":"m3tal.action","params":%s}`,
+		id,
+		params,
+	)
+}
 
 func runHbaRPC(t *testing.T, requests ...string) []hbaRPCResult {
 	t.Helper()
@@ -50,6 +76,16 @@ func hbaResultError(t *testing.T, result hbaRPCResult) string {
 	return message
 }
 
+// hbaFlag reads a boolean field out of an RPC result or a settings payload.
+func hbaFlag(t *testing.T, values hbaRPCResult, key string) bool {
+	t.Helper()
+	flag, ok := values[key].(bool)
+	if !ok {
+		t.Fatalf("%s is not a boolean in %#v", key, values)
+	}
+	return flag
+}
+
 func clearHbaEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
@@ -62,11 +98,20 @@ func clearHbaEnv(t *testing.T) {
 	}
 }
 
-func TestSettingsDefaults(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+// isolateHbaSettings points settings persistence at a temporary home directory
+// and clears the documented environment overrides.
+func isolateHbaSettings(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
 	clearHbaEnv(t)
+	return home
+}
 
-	results := runHbaRPC(t, `{"jsonrpc":"2.0","id":1,"method":"m3tal.action","params":{"action_id":"get_settings"}}`)
+func TestSettingsDefaults(t *testing.T) {
+	isolateHbaSettings(t)
+
+	results := runHbaRPC(t, hbaActionRequest(1, "get_settings"))
 	settings := hbaResultSettings(t, results[0])
 
 	expectations := map[string]interface{}{
@@ -89,27 +134,28 @@ func TestSettingsDefaults(t *testing.T) {
 }
 
 func TestSettingsRoundTripAppliesAndPersists(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	clearHbaEnv(t)
+	home := isolateHbaSettings(t)
 
 	results := runHbaRPC(t,
-		`{"jsonrpc":"2.0","id":1,"method":"m3tal.init"}`,
-		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"sample_interval":"45s","retention_days":90,"collect_smart":false,"smart_interval":"10m","collect_events":false,"event_interval":"20s","ui_refresh_seconds":60,"ui_show_empty_phys":true}}}`,
-		`{"jsonrpc":"2.0","id":3,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
+		hbaInitRequest(1),
+		hbaSetSettingsRequest(2, `"sample_interval":"45s","retention_days":90,`+
+			`"collect_smart":false,"smart_interval":"10m","collect_events":false,`+
+			`"event_interval":"20s","ui_refresh_seconds":60,"ui_show_empty_phys":true`),
+		hbaActionRequest(3, "get_settings"),
 		`{"jsonrpc":"2.0","id":4,"method":"m3tal.collect"}`,
 	)
 
-	if results[1]["success"] != true {
+	if !hbaFlag(t, results[1], "success") {
 		t.Fatalf("set_settings did not succeed: %#v", results[1])
 	}
 	updated := hbaResultSettings(t, results[1])
-	if updated["sample_interval"] != "45s" || updated["retention_days"] != float64(90) || updated["ui_show_empty_phys"] != true {
+	if updated["sample_interval"] != "45s" || updated["retention_days"] != float64(90) ||
+		!hbaFlag(t, updated, "ui_show_empty_phys") {
 		t.Fatalf("set_settings did not apply values: %#v", updated)
 	}
 
 	refreshed := hbaResultSettings(t, results[2])
-	if refreshed["smart_interval"] != "10m0s" || refreshed["collect_events"] != false {
+	if refreshed["smart_interval"] != "10m0s" || hbaFlag(t, refreshed, "collect_events") {
 		t.Fatalf("get_settings returned %#v", refreshed)
 	}
 
@@ -117,7 +163,7 @@ func TestSettingsRoundTripAppliesAndPersists(t *testing.T) {
 	if !ok {
 		t.Fatalf("collect returned no telemetry: %#v", results[3])
 	}
-	if telemetry["sample_interval_seconds"] != float64(45) || telemetry["collect_smart"] != false {
+	if telemetry["sample_interval_seconds"] != float64(45) || hbaFlag(t, telemetry, "collect_smart") {
 		t.Fatalf("collector did not apply settings: %#v", telemetry)
 	}
 
@@ -135,12 +181,12 @@ func TestSettingsRoundTripAppliesAndPersists(t *testing.T) {
 }
 
 func TestStartupConfigurationIsApplied(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	clearHbaEnv(t)
+	isolateHbaSettings(t)
 
 	results := runHbaRPC(t,
-		`{"jsonrpc":"2.0","id":1,"method":"m3tal.init","params":{"config":{"sample_interval":"15s","retention_days":7}}}`,
-		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"get_settings"}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"m3tal.init",`+
+			`"params":{"config":{"sample_interval":"15s","retention_days":7}}}`,
+		hbaActionRequest(2, "get_settings"),
 	)
 	result := results[0]
 	if result["status"] != "ok" {
@@ -156,17 +202,16 @@ func TestStartupConfigurationIsApplied(t *testing.T) {
 }
 
 func TestInvalidSettingsAreRejected(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	clearHbaEnv(t)
+	isolateHbaSettings(t)
 
 	results := runHbaRPC(t,
-		`{"jsonrpc":"2.0","id":1,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"sample_interval":"soon"}}}`,
-		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"retention_days":0}}}`,
-		`{"jsonrpc":"2.0","id":3,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"retention_days":5000}}}`,
-		`{"jsonrpc":"2.0","id":4,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"smart_interval":"5s"}}}`,
-		`{"jsonrpc":"2.0","id":5,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"ui_refresh_seconds":1}}}`,
-		`{"jsonrpc":"2.0","id":6,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"collect_smart":"yes"}}}`,
-		`{"jsonrpc":"2.0","id":7,"method":"m3tal.action","params":{"action_id":"restart_services"}}`,
+		hbaSetSettingsRequest(1, `"sample_interval":"soon"`),
+		hbaSetSettingsRequest(2, `"retention_days":0`),
+		hbaSetSettingsRequest(3, `"retention_days":5000`),
+		hbaSetSettingsRequest(4, `"smart_interval":"5s"`),
+		hbaSetSettingsRequest(5, `"ui_refresh_seconds":1`),
+		hbaSetSettingsRequest(6, `"collect_smart":"yes"`),
+		hbaActionRequest(7, "restart_services"),
 	)
 
 	cases := []struct {
@@ -182,7 +227,7 @@ func TestInvalidSettingsAreRejected(t *testing.T) {
 		{6, "unsupported action"},
 	}
 	for _, tc := range cases {
-		if results[tc.index]["success"] != false {
+		if hbaFlag(t, results[tc.index], "success") {
 			t.Fatalf("case %d was accepted: %#v", tc.index, results[tc.index])
 		}
 		if message := hbaResultError(t, results[tc.index]); !strings.Contains(message, tc.key) {
@@ -192,15 +237,13 @@ func TestInvalidSettingsAreRejected(t *testing.T) {
 }
 
 func TestEnvironmentOverridesWinOverSavedSettings(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	clearHbaEnv(t)
+	isolateHbaSettings(t)
 
 	results := runHbaRPC(t,
-		`{"jsonrpc":"2.0","id":1,"method":"m3tal.init"}`,
-		`{"jsonrpc":"2.0","id":2,"method":"m3tal.action","params":{"action_id":"set_settings","args":{"sample_interval":"45s","retention_days":90}}}`,
+		hbaInitRequest(1),
+		hbaSetSettingsRequest(2, `"sample_interval":"45s","retention_days":90`),
 	)
-	if results[1]["success"] != true {
+	if !hbaFlag(t, results[1], "success") {
 		t.Fatalf("set_settings did not succeed: %#v", results[1])
 	}
 
@@ -216,15 +259,15 @@ func TestEnvironmentOverridesWinOverSavedSettings(t *testing.T) {
 }
 
 func TestInvalidSavedSettingsFallBackToDefaults(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	clearHbaEnv(t)
+	home := isolateHbaSettings(t)
 
 	path := filepath.Join(home, ".config", "m3tal", "plugins", "hba-monitor", "config.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatalf("create config dir: %v", err)
 	}
-	if err := os.WriteFile(path, []byte(`{"sample_interval":"soon","retention_days":0,"smart_interval":"5m","event_interval":"10s","ui_refresh_seconds":30}`), 0o600); err != nil {
+	invalid := `{"sample_interval":"soon","retention_days":0,"smart_interval":"5m",` +
+		`"event_interval":"10s","ui_refresh_seconds":30}`
+	if err := os.WriteFile(path, []byte(invalid), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
 

@@ -60,13 +60,20 @@ func applyHbaEnvironment(settings hbaSettings) hbaSettings {
 			settings.RetentionDays = days
 		}
 	}
-	if value := strings.TrimSpace(os.Getenv("M3TAL_HBA_COLLECT_SMART")); value == "0" || strings.EqualFold(value, "false") {
+	if envFlagDisabled("M3TAL_HBA_COLLECT_SMART") {
 		settings.CollectSmart = false
 	}
-	if value := strings.TrimSpace(os.Getenv("M3TAL_HBA_COLLECT_EVENTS")); value == "0" || strings.EqualFold(value, "false") {
+	if envFlagDisabled("M3TAL_HBA_COLLECT_EVENTS") {
 		settings.CollectEvents = false
 	}
 	return settings
+}
+
+// envFlagDisabled reports whether a documented environment flag turns a boolean
+// setting off. "0" and "false" both count, in any letter case.
+func envFlagDisabled(key string) bool {
+	value := strings.TrimSpace(os.Getenv(key))
+	return value == "0" || strings.EqualFold(value, "false")
 }
 
 func hbaSettingsPath() string {
@@ -87,21 +94,35 @@ var (
 // active settings; environment overrides are applied last.
 func loadHbaSettings() hbaSettings {
 	settings := defaultHbaSettings()
-	if path := hbaSettingsPath(); path != "" {
-		if data, err := os.ReadFile(path); err == nil {
-			var persisted hbaSettings
-			if err := json.Unmarshal(data, &persisted); err == nil {
-				if err := validateCompleteHbaSettings(persisted); err == nil {
-					settings = persisted
-				}
-			}
-		}
+	if persisted, ok := readPersistedHbaSettings(hbaSettingsPath()); ok {
+		settings = persisted
 	}
 	overridden := applyHbaEnvironment(settings)
 	if err := validateCompleteHbaSettings(overridden); err == nil {
 		settings = overridden
 	}
 	return settings
+}
+
+// readPersistedHbaSettings reads the persisted settings file and reports
+// whether it holds usable settings. A missing, undecodable, or invalid file
+// reports false so the caller keeps its current value.
+func readPersistedHbaSettings(path string) (hbaSettings, bool) {
+	if path == "" {
+		return hbaSettings{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return hbaSettings{}, false
+	}
+	var persisted hbaSettings
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		return hbaSettings{}, false
+	}
+	if err := validateCompleteHbaSettings(persisted); err != nil {
+		return hbaSettings{}, false
+	}
+	return persisted, true
 }
 
 // initHbaSettings (re)loads the persisted settings into daemon state.
@@ -170,7 +191,11 @@ func validateHbaSettings(current hbaSettings, values map[string]interface{}) (hb
 	if raw, ok := values["retention_days"]; ok {
 		days, valid := settingInt(raw)
 		if !valid || days < minRetentionDays || days > maxRetentionDays {
-			return settings, fmt.Errorf("retention_days must be an integer between %d and %d", minRetentionDays, maxRetentionDays)
+			return settings, fmt.Errorf(
+				"retention_days must be an integer between %d and %d",
+				minRetentionDays,
+				maxRetentionDays,
+			)
 		}
 		settings.RetentionDays = days
 	}
@@ -205,7 +230,11 @@ func validateHbaSettings(current hbaSettings, values map[string]interface{}) (hb
 	if raw, ok := values["ui_refresh_seconds"]; ok {
 		seconds, valid := settingInt(raw)
 		if !valid || seconds < minUIRefreshSeconds || seconds > maxUIRefreshSeconds {
-			return settings, fmt.Errorf("ui_refresh_seconds must be an integer between %d and %d", minUIRefreshSeconds, maxUIRefreshSeconds)
+			return settings, fmt.Errorf(
+				"ui_refresh_seconds must be an integer between %d and %d",
+				minUIRefreshSeconds,
+				maxUIRefreshSeconds,
+			)
 		}
 		settings.UIRefreshSeconds = seconds
 	}
@@ -232,7 +261,11 @@ func validateCompleteHbaSettings(settings hbaSettings) error {
 		return fmt.Errorf("smart_interval must be a positive duration such as 5m")
 	}
 	if smartInterval < sampleInterval {
-		return fmt.Errorf("smart_interval (%s) cannot be shorter than sample_interval (%s)", settings.SmartInterval, settings.SampleInterval)
+		return fmt.Errorf(
+			"smart_interval (%s) cannot be shorter than sample_interval (%s)",
+			settings.SmartInterval,
+			settings.SampleInterval,
+		)
 	}
 	if interval, err := time.ParseDuration(settings.EventInterval); err != nil || interval <= 0 {
 		return fmt.Errorf("event_interval must be a positive duration such as 10s")
