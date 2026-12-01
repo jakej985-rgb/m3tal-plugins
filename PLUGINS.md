@@ -8,7 +8,9 @@ Machine-readable catalog data lives in [`catalog.json`](./catalog.json), with a 
 
 All plugins map cleanly into 5 primary workspace routes:
 - **Workloads & Containers** (`/containers`): [`m3tal-docker`](./m3tal-docker/) (Fleet, Compose Editor, Stack Templates)
-- **Storage & File Sharing** (`/storage`): [`m3tal-smart`](./m3tal-smart/) (Drives & Health) and [`m3tal-samba-nfs`](./m3tal-samba-nfs/) (File Shares)
+- **Storage & File Sharing** (`/storage`): [`m3tal-smart`](./m3tal-smart/) (Drives & Health),
+  [`m3tal-hba-monitor`](./m3tal-hba-monitor/) (HBAs & Links) and
+  [`m3tal-samba-nfs`](./m3tal-samba-nfs/) (File Shares)
 - **Networking & Fleet** (`/network`): [`m3tal-mesh`](./m3tal-mesh/), [`m3tal-traefik`](./m3tal-traefik/), [`m3tal-vpn`](./m3tal-vpn/)
 - **Diagnostics & Benchmarks** (`/diagnostics`): [`m3tal-bench`](./m3tal-bench/)
 - **Local AI & Copilot** (`/assistant`): [`m3tal-assistant`](./m3tal-assistant/)
@@ -21,6 +23,7 @@ All plugins map cleanly into 5 primary workspace routes:
 |---|---|---|---:|---|---:|
 | [`m3tal-docker`](./m3tal-docker/) | Containers & Compose | `m3tal-docker` | `m3tal-plugin-docker-monitor` | available | 0.9.0 |
 | [`m3tal-smart`](./m3tal-smart/) | Smart Disk Telemetry | `m3tal-smart` | `m3tal-plugin-smart` | available | 0.1.0 |
+| [`m3tal-hba-monitor`](./m3tal-hba-monitor/) | HBA Monitor | `m3tal-hba-monitor` | `m3tal-plugin-hba-monitor` | developing | 0.1.0 |
 | [`m3tal-samba-nfs`](./m3tal-samba-nfs/) | File Shares | `m3tal-samba-nfs` | `m3tal-plugin-samba-nfs` | available | 0.1.2 |
 | [`m3tal-mesh`](./m3tal-mesh/) | Mesh Fleet | `m3tal-mesh` | `m3tal-plugin-mesh`, `m3tal-plugin-mesh-cluster` | available | 0.6.0 |
 | [`m3tal-traefik`](./m3tal-traefik/) | Traefik Gateway | `m3tal-traefik` | `m3tal-plugin-traefik` | planned | 0.1.0 |
@@ -44,6 +47,18 @@ All plugins map cleanly into 5 primary workspace routes:
 - **Route**: `/storage` (`Drives` tab)
 - **Capabilities**: `collector`, `actions`, `ui_view`, `ui_widget`, `settings`
 - **What it does**: Drive health telemetry, NVMe wear life, S.M.A.R.T. self-tests, and temperature history.
+
+### HBA Monitor — `m3tal-hba-monitor`
+- **Package**: `m3tal-plugin-hba-monitor`
+- **Route**: `/storage` (`HBA` tab)
+- **Capabilities**: `collector`, `settings`, `ui_view`, `ui_widget`
+- **What it does**: Linux storage-controller and fabric health: PCIe HBAs, SAS/SATA PHY links,
+  expanders, and SAS/SCSI drives attached through the controller. SATA/ATA SMART and NVMe
+  telemetry stay with `m3tal-smart`; the plugins are independently installable and have no
+  runtime dependency on each other.
+- **Status**: scaffold (HBA-01). Identity, lifecycle, configuration, and a configuration-only
+  collector are implemented; topology discovery, SMART passthrough, event correlation, and
+  history storage follow in epic #84.
 
 ### File Shares — `m3tal-samba-nfs`
 - **Package**: `m3tal-plugin-samba-nfs`
