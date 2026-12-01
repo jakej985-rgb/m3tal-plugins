@@ -75,7 +75,9 @@ func deviceIdentity(device BlockDevice, observedAt string) DeviceIdentity {
 		{Kind: transientKindSysfsPath, Value: "/sys/class/block/" + device.KernelName, ObservedAt: observedAt},
 	}
 	if device.PCIAddress != "" {
-		transient = append(transient, TransientRef{Kind: transientKindPCIAddress, Value: device.PCIAddress, ObservedAt: observedAt})
+		transient = append(transient, TransientRef{
+			Kind: transientKindPCIAddress, Value: device.PCIAddress, ObservedAt: observedAt,
+		})
 	}
 
 	switch {

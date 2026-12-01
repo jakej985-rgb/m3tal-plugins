@@ -238,7 +238,7 @@ collection response contract.
 | Method | Description |
 |---|---|
 | `m3tal.init` | Handshake reporting identity, version, and capabilities; applies Core's startup configuration. |
-| `m3tal.collect` | Runs one discovery pass; returns `status`, `metrics`, `tables` (controllers, PCIe links and attached devices), `telemetry` (including the versioned `observations` model), and a message. |
+| `m3tal.collect` | Runs discovery; returns status, metrics, UI tables, telemetry with observations, and a message. |
 | `m3tal.action` | Dispatches `get_settings` and `set_settings`. |
 | `m3tal.shutdown` | Stops the sampler, releases resources, and ends the stdio loop. |
 

@@ -138,10 +138,12 @@ func pcieLinkFromAdapter(adapter Adapter, controllerKey, observedAt string) PCIe
 		Previous:  link.Previous,
 		ChangedAt: link.ChangedAt,
 		AER: AERState{
-			Correctable:   aerClassState(adapter.PCIe.AER.Correctable, base, aerCorrectableAttr, observedAt),
-			Fatal:         aerClassState(adapter.PCIe.AER.Fatal, base, aerFatalAttr, observedAt),
-			NonFatal:      aerClassState(adapter.PCIe.AER.NonFatal, base, aerNonFatalAttr, observedAt),
-			Uncorrectable: aerClassState(adapter.PCIe.AER.Uncorrectable, base, "derived:"+aerFatalAttr+"+"+aerNonFatalAttr, observedAt),
+			Correctable: aerClassState(adapter.PCIe.AER.Correctable, base, aerCorrectableAttr, observedAt),
+			Fatal:       aerClassState(adapter.PCIe.AER.Fatal, base, aerFatalAttr, observedAt),
+			NonFatal:    aerClassState(adapter.PCIe.AER.NonFatal, base, aerNonFatalAttr, observedAt),
+			Uncorrectable: aerClassState(
+				adapter.PCIe.AER.Uncorrectable, base, "derived:"+aerFatalAttr+"+"+aerNonFatalAttr, observedAt,
+			),
 		},
 	}
 }
@@ -154,7 +156,8 @@ func linkSpeedMeasurement(field Field, source, observedAt string) Measurement {
 	}
 	speed, ok := parseLinkSpeed(field.Value)
 	if !ok {
-		return unavailableMeasurement(AvailabilityMalformed, source, observedAt, "unparsable link speed "+strconv.Quote(field.Value))
+		return unavailableMeasurement(AvailabilityMalformed, source, observedAt,
+			"unparsable link speed "+strconv.Quote(field.Value))
 	}
 	return newNumber(speed, "GT/s", source, observedAt)
 }
@@ -167,7 +170,8 @@ func linkWidthMeasurement(field Field, source, observedAt string) Measurement {
 	}
 	width, ok := parseLinkWidth(field.Value)
 	if !ok {
-		return unavailableMeasurement(AvailabilityMalformed, source, observedAt, "unparsable link width "+strconv.Quote(field.Value))
+		return unavailableMeasurement(AvailabilityMalformed, source, observedAt,
+			"unparsable link width "+strconv.Quote(field.Value))
 	}
 	return newNumber(float64(width), "lanes", source, observedAt)
 }
@@ -286,20 +290,43 @@ func nvmeHealthOwnedBySmart(observedAt string) NVMeHealth {
 
 // healthSnapshotFrom grades every domain from its own evidence. No domain
 // consumes another domain's verdict, and there is no aggregate status.
-func healthSnapshotFrom(found DiscoveryResult, controllers []Controller, devices []StorageDevice, links []PCIeLinkState, observedAt string) HealthSnapshot {
+func healthSnapshotFrom(
+	found DiscoveryResult,
+	controllers []Controller,
+	devices []StorageDevice,
+	links []PCIeLinkState,
+	observedAt string,
+) HealthSnapshot {
 	return HealthSnapshot{
 		Collector:  collectorHealth(found, observedAt),
 		Controller: controllerHealth(len(controllers), observedAt),
 		PCIe:       pcieHealth(links, observedAt),
-		SASPHY:     domainHealth(DomainSASPHY, HealthUnknown, AvailabilityUnknown, "host PHY counters are not collected in this phase", observedAt),
-		Device:     deviceHealth(len(devices), observedAt),
-		SASSCSI:    domainHealth(DomainSASSCSI, HealthUnknown, AvailabilityUnknown, "SAS/SCSI drive health is not collected in this phase", observedAt),
-		ATASMART:   domainHealth(DomainATASMART, HealthUnsupported, AvailabilityUnsupported, "ATA SMART health is owned by m3tal-smart", observedAt),
-		NVMe:       domainHealth(DomainNVMe, HealthUnsupported, AvailabilityUnsupported, "NVMe health is owned by m3tal-smart", observedAt),
+		SASPHY: domainHealth(
+			DomainSASPHY, HealthUnknown, AvailabilityUnknown,
+			"host PHY counters are not collected in this phase", observedAt,
+		),
+		Device: deviceHealth(len(devices), observedAt),
+		SASSCSI: domainHealth(
+			DomainSASSCSI, HealthUnknown, AvailabilityUnknown,
+			"SAS/SCSI drive health is not collected in this phase", observedAt,
+		),
+		ATASMART: domainHealth(
+			DomainATASMART, HealthUnsupported, AvailabilityUnsupported,
+			"ATA SMART health is owned by m3tal-smart", observedAt,
+		),
+		NVMe: domainHealth(
+			DomainNVMe, HealthUnsupported, AvailabilityUnsupported,
+			"NVMe health is owned by m3tal-smart", observedAt,
+		),
 	}
 }
 
-func domainHealth(domain HealthDomain, status HealthStatus, availability Availability, summary, observedAt string) DomainHealth {
+func domainHealth(
+	domain HealthDomain,
+	status HealthStatus,
+	availability Availability,
+	summary, observedAt string,
+) DomainHealth {
 	return DomainHealth{
 		Domain:       domain,
 		Status:       status,
@@ -330,15 +357,24 @@ func collectorHealth(found DiscoveryResult, observedAt string) DomainHealth {
 // health evidence. Discovery proves presence, not health.
 func controllerHealth(count int, observedAt string) DomainHealth {
 	if count == 0 {
-		return domainHealth(DomainController, HealthUnknown, AvailabilityUnknown, "no storage controllers discovered", observedAt)
+		return domainHealth(
+			DomainController, HealthUnknown, AvailabilityUnknown,
+			"no storage controllers discovered", observedAt,
+		)
 	}
-	return domainHealth(DomainController, HealthUnknown, AvailabilityUnknown,
-		fmt.Sprintf("%d controller(s) identified; controller health probes are not collected in this phase", count), observedAt)
+	return domainHealth(
+		DomainController, HealthUnknown, AvailabilityUnknown,
+		fmt.Sprintf("%d controller(s) identified; controller health probes are not collected in this phase", count),
+		observedAt,
+	)
 }
 
 func pcieHealth(links []PCIeLinkState, observedAt string) DomainHealth {
 	if len(links) == 0 {
-		return domainHealth(DomainPCIe, HealthUnknown, AvailabilityUnknown, "no identified controllers to sample", observedAt)
+		return domainHealth(
+			DomainPCIe, HealthUnknown, AvailabilityUnknown,
+			"no identified controllers to sample", observedAt,
+		)
 	}
 	counts := map[string]int{}
 	changes := 0
@@ -368,8 +404,14 @@ func pcieHealth(links []PCIeLinkState, observedAt string) DomainHealth {
 // evidence. SAS/SCSI, ATA SMART and NVMe are separate domains.
 func deviceHealth(count int, observedAt string) DomainHealth {
 	if count == 0 {
-		return domainHealth(DomainDevice, HealthUnknown, AvailabilityUnknown, "no SCSI-attached storage devices discovered", observedAt)
+		return domainHealth(
+			DomainDevice, HealthUnknown, AvailabilityUnknown,
+			"no SCSI-attached storage devices discovered", observedAt,
+		)
 	}
-	return domainHealth(DomainDevice, HealthUnknown, AvailabilityUnknown,
-		fmt.Sprintf("%d storage device(s) present; device health probes are not collected in this phase", count), observedAt)
+	return domainHealth(
+		DomainDevice, HealthUnknown, AvailabilityUnknown,
+		fmt.Sprintf("%d storage device(s) present; device health probes are not collected in this phase", count),
+		observedAt,
+	)
 }
