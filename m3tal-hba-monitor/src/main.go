@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -214,9 +215,16 @@ func hbaMetric(name string, value interface{}, unit string) map[string]interface
 // sysfsMount is the tree the collector reads.
 const sysfsMount = "/sys"
 
+// pcieHistory holds the per-pass link/AER comparison state. Raw evidence is
+// snapshotted per pass; only deltas and change annotations depend on this state.
+var pcieHistory = newPCIeTracker()
+
 // runDiscovery performs one bounded, read-only pass over sysfs.
 func runDiscovery() DiscoveryResult {
-	return discoverHardware(realSysfs{root: sysfsMount}, time.Now(), runtime.GOOS)
+	now := time.Now()
+	found := discoverHardware(realSysfs{root: sysfsMount}, now, runtime.GOOS)
+	pcieHistory.observe(found.Adapters, now)
+	return found
 }
 
 // hbaFailedSources counts sources that could not be read, so a degraded pass
@@ -272,7 +280,7 @@ func hbaCollectMetrics(settings hbaSettings, sample *sampler, found DiscoveryRes
 	if lastSample := sample.lastSample(); !lastSample.IsZero() {
 		lastSampleUnix = float64(lastSample.Unix())
 	}
-	return []map[string]interface{}{
+	metrics := []map[string]interface{}{
 		hbaMetric("hba_sample_interval_seconds", interval, "seconds"),
 		hbaMetric("hba_retention_days", float64(settings.RetentionDays), "days"),
 		hbaMetric("hba_last_sample_timestamp", lastSampleUnix, "unix"),
@@ -282,6 +290,63 @@ func hbaCollectMetrics(settings hbaSettings, sample *sampler, found DiscoveryRes
 		hbaMetric("hba_devices_total", float64(len(found.Devices)), "count"),
 		hbaMetric("hba_discovery_duration_ms", float64(found.DurationMS), "milliseconds"),
 		hbaMetric("hba_discovery_sources_failed", float64(hbaFailedSources(found.Sources)), "count"),
+	}
+	return append(metrics, hbaPCIeMetrics(found.Adapters)...)
+}
+
+// hbaPCIeMetrics reports the additive PCIe/AER counts. AER sums include only
+// readable totals and numeric deltas; unavailable adapters stay visible through
+// the unavailable count and table states instead of being counted as zero.
+func hbaPCIeMetrics(adapters []Adapter) []map[string]interface{} {
+	limited := 0
+	down := 0
+	unavailable := 0
+	changes := 0
+	aerUnavailable := 0
+	correctableTotal := 0.0
+	correctableDelta := 0.0
+	uncorrectableTotal := 0.0
+	uncorrectableDelta := 0.0
+
+	for _, adapter := range adapters {
+		switch adapter.PCIe.Link.State {
+		case pcieLinkLimited:
+			limited++
+		case pcieLinkDown:
+			down++
+		case pcieLinkUnknown, "":
+			unavailable++
+		}
+		if adapter.PCIe.Link.Changed {
+			changes++
+		}
+		if pcieAERUnavailable(adapter.PCIe.AER) {
+			aerUnavailable++
+		}
+		if total, ok := aerTotalValue(adapter.PCIe.AER.Correctable); ok {
+			correctableTotal += float64(total)
+		}
+		if adapter.PCIe.AER.Correctable.Delta != nil {
+			correctableDelta += float64(*adapter.PCIe.AER.Correctable.Delta)
+		}
+		if total, ok := aerTotalValue(adapter.PCIe.AER.Uncorrectable); ok {
+			uncorrectableTotal += float64(total)
+		}
+		if adapter.PCIe.AER.Uncorrectable.Delta != nil {
+			uncorrectableDelta += float64(*adapter.PCIe.AER.Uncorrectable.Delta)
+		}
+	}
+
+	return []map[string]interface{}{
+		hbaMetric("hba_pcie_link_limited_total", float64(limited), "count"),
+		hbaMetric("hba_pcie_link_down_total", float64(down), "count"),
+		hbaMetric("hba_pcie_link_unavailable_total", float64(unavailable), "count"),
+		hbaMetric("hba_pcie_link_changes_total", float64(changes), "count"),
+		hbaMetric("hba_pcie_aer_unavailable_total", float64(aerUnavailable), "count"),
+		hbaMetric("hba_pcie_aer_correctable_total", correctableTotal, "count"),
+		hbaMetric("hba_pcie_aer_correctable_delta", correctableDelta, "count"),
+		hbaMetric("hba_pcie_aer_uncorrectable_total", uncorrectableTotal, "count"),
+		hbaMetric("hba_pcie_aer_uncorrectable_delta", uncorrectableDelta, "count"),
 	}
 }
 
@@ -352,6 +417,46 @@ func hbaDeviceRows(found DiscoveryResult) [][]string {
 	return rows
 }
 
+// hbaPCIeRows renders one row per adapter. PCIe fields are never blank: an
+// unavailable value carries its state, and a first observation says baseline.
+func hbaPCIeRows(found DiscoveryResult) [][]string {
+	adapters := append([]Adapter{}, found.Adapters...)
+	sort.Slice(adapters, func(i, j int) bool { return adapters[i].PCIAddress < adapters[j].PCIAddress })
+	rows := make([][]string, 0, len(adapters))
+	for _, adapter := range adapters {
+		name := adapter.Family
+		if name == "" {
+			name = modelUnknown
+		}
+		if adapter.Model != "" && adapter.Model != modelUnknown {
+			name += " " + adapter.Model
+		}
+		linkState := adapter.PCIe.Link.State
+		if linkState == "" {
+			linkState = pcieLinkUnknown
+		}
+		changed := "no"
+		if adapter.PCIe.Link.Baseline {
+			changed = "baseline"
+		} else if adapter.PCIe.Link.Changed {
+			changed = "yes"
+		}
+		rows = append(rows, []string{
+			adapter.PCIAddress,
+			name,
+			pcieCapabilityText(adapter.PCIe.Link),
+			pcieNegotiatedText(adapter.PCIe.Link),
+			linkState,
+			changed,
+			pcieFieldText(adapter.PCIe.AER.Correctable.Total),
+			pcieDeltaText(adapter.PCIe.AER.Correctable),
+			pcieFieldText(adapter.PCIe.AER.Uncorrectable.Total),
+			pcieDeltaText(adapter.PCIe.AER.Uncorrectable),
+		})
+	}
+	return rows
+}
+
 // hbaCollectTables builds the collector tables from one discovery pass.
 func hbaCollectTables(found DiscoveryResult) []map[string]interface{} {
 	return []map[string]interface{}{
@@ -366,6 +471,12 @@ func hbaCollectTables(found DiscoveryResult) []map[string]interface{} {
 			"title":   "Attached Block Devices",
 			"headers": []string{"Identity", "Kernel Name", "Vendor", "Model", "Serial", "Host", "Identity Basis"},
 			"rows":    hbaDeviceRows(found),
+		},
+		{
+			"id":      "hba_pcie_links",
+			"title":   "PCIe Links",
+			"headers": []string{"PCI Address", "Adapter", "Capability", "Negotiated", "Link", "Changed", "AER Correctable", "Δ Correctable", "AER Uncorrectable", "Δ Uncorrectable"},
+			"rows":    hbaPCIeRows(found),
 		},
 	}
 }

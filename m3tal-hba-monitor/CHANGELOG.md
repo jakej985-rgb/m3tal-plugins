@@ -35,8 +35,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the collector; non-LSI controllers are not claimed as adapters.
 - A fourth discovery source, `sas_phy`, counts host PHYs per controller. Expander PHYs are
   excluded, and a denied enumeration reports `permission_denied` rather than zero PHYs.
+- HBA-04 PCIe link and AER monitoring for identified adapters: maximum capability and negotiated
+  speed/width as independent fields, derived `ok`/`limited`/`down`/`unknown` link state, observed
+  link changes, and raw AER correctable/fatal/nonfatal category counts and totals.
+- Per-pass AER deltas with `baseline`, `clean`, `sticky`, `rising`, `reset`, and `unavailable`
+  states, including `previous_at`; counter decreases are resets, never negative deltas, and a
+  restart starts from baseline. A missing/denied/malformed AER file is unavailable, not zero.
+- The `hba_pcie_links` collector table and nine additive `hba_pcie_*` metrics. A limited link or
+  rising AER counter is reported without changing discovery health.
+- Fixture tests for the SAS2308 Gen3 x8/Gen2 x4 target, link stability/change/unavailable/down,
+  AER parsing, resets, sticky/rising counters, the adapter cap/deadline and the collector contract.
 
 ### Changed
+- PCIe enrichment adds at most seven reads per identified adapter under the existing pass budget;
+  `plugin.yaml`, settings, the discovery source list and `hba_controllers` are unchanged.
 - `hba_controllers` rows are adapter-centric (PCI address, family, model, status, hosts, driver,
   firmware, SAS address, PHYs, drives) instead of host-centric.
 - `hba_controllers_total` now counts adapters; `hba_scsi_hosts_total` carries the previous

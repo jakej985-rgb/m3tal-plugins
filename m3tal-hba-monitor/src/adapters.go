@@ -67,6 +67,7 @@ type Adapter struct {
 	Firmware        Field    `json:"firmware"`
 	PHYs            Field    `json:"phys"`
 	Hosts           []string `json:"hosts"`
+	PCIe            PCIeInfo `json:"pcie"`
 }
 
 // noteFunc records identification evidence. Discovery supplies its diagnostics

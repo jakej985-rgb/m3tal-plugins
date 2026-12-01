@@ -22,7 +22,7 @@ requires the other at runtime.
 
 ---
 
-## 2. Task Status (HBA-01, HBA-02, HBA-03)
+## 2. Task Status (HBA-01 through HBA-04)
 
 - **HBA-01** — declarative manifest (`plugin.yaml`, `m3tal.io/v1alpha1`) with identity,
   capabilities, settings, widget, and UI tab; JSON-RPC 2.0 newline-delimited stdio daemon
@@ -30,19 +30,22 @@ requires the other at runtime.
   build, test, and IPC smoke-test targets in `Makefile`.
 - **HBA-02** — Linux hardware discovery engine: PCI functions, SCSI/SAS hosts and the block devices
   behind them, with their relationships, per-value availability states, and a bounded read-only
-  pass (see [Discovery](#3-discovery-hba-02-hba-03)).
+  pass (see [Discovery](#3-discovery-hba-02-through-hba-04)).
 - **HBA-03** — LSI/Broadcom controller identification: an adapter registry that maps PCI identity
   onto SAS2008/SAS2308/SAS3008 families and board models, capturing driver, firmware, SAS address
   and host PHY count. Unknown LSI controllers stay visible as unsupported (see
   [Controller identification](#controller-identification-hba-03)).
+- **HBA-04** — PCIe link and AER monitoring: per-adapter maximum capability versus negotiated
+  link speed/width, observed link changes, raw AER correctable/fatal/nonfatal counters, per-pass
+  deltas, and sticky/rising/reset/clean states (see
+  [PCIe link and AER monitoring](#pcie-link-and-aer-monitoring-hba-04)).
 
-PCIe link/AER monitoring (HBA-04), the collection data model (HBA-05), SAS topology and PHY
-counters (HBA-06), SAS/SCSI drive health, events, SQLite history, and the Ops Console views follow
-in epic #84.
+The collection data model (HBA-05), SAS topology and PHY counters (HBA-06), SAS/SCSI drive health,
+events, SQLite history, and the Ops Console views follow in epic #84.
 
 ---
 
-## 3. Discovery (HBA-02, HBA-03)
+## 3. Discovery (HBA-02 through HBA-04)
 
 `m3tal.collect` runs one bounded, read-only pass over sysfs. Four sources are read in order, and
 each reports its own state:
@@ -98,9 +101,69 @@ PHYs, the known subtotal is reported and a diagnostic says the count is partial.
 An unidentified controller does not degrade the pass: it is a `supported: false` row, not a source
 failure.
 
-**Bounds.** One pass is capped at 2 s and 2048 records per source, and every attribute read stops
-at 4 KiB. A source that fails (permissions, absent class, malformed data) is recorded and the rest
-of the pass still returns; a pass with no supported HBA returns a valid empty result.
+### PCIe link and AER monitoring (HBA-04)
+
+Every identified adapter is enriched with four PCIe link attributes and, when the kernel exposes
+them, three AER statistics files. The reads stay inside the same pass: there is no new source,
+directory scan, helper or privilege.
+
+**Link state.** `max_link_speed` and `max_link_width` are the adapter's own capability;
+`current_link_speed` and `current_link_width` are the instantaneous negotiated link. They are four
+independent fields, never collapsed into one. The derived link state is:
+
+- `ok` — current speed and width equal the adapter's own capability.
+- `limited` — negotiated speed or width is below the adapter's own capability. A Gen3 x8 adapter
+  trained at Gen2 x4 is `limited`, not a fault: the port above can be the real ceiling, and link
+  power management can change `current_*` while idle. This state does not affect collector health.
+- `down` — the current width is `0`, meaning the link is not trained.
+- `unknown` — evidence is missing, denied or malformed, or current values exceed the reported
+  capability.
+
+Link changes between passes record `changed`, the previous negotiated value and `changed_at`.
+Sysfs exposes no retrain counter, so a retrain that returns to the same speed and width between
+two passes is not observable.
+
+**AER.** `aer_dev_correctable`, `aer_dev_fatal` and `aer_dev_nonfatal` provide raw category counts
+and a cumulative `TOTAL_ERR_*` line. The total is authoritative; it can differ from the sum of the
+categories because one error message can report several conditions. Fatal and nonfatal are kept
+separate and combined into an `uncorrectable` aggregate only when both totals were readable; the
+aggregate delta is emitted only when both classes also cover the same observation window, because
+one class can miss a pass while the other keeps advancing. A mismatched window keeps the raw
+totals and reports the aggregate delta as unavailable.
+
+A present file with zeros is `ok` with count `0`; a missing, denied or malformed file is
+unavailable and is never turned into zero. Endpoint AER counters can legitimately be zero while
+the link partner or root port sees errors; root-port totals are topology work (HBA-06) and are not
+read here.
+
+Per class, the first pass is `baseline`. A later non-decreasing total produces a per-pass `delta`,
+with `previous_at` recording the prior observation time. A decrease is `reset` (no negative
+delta), an unreadable class is `unavailable`, a non-zero total with zero delta is `sticky`, a
+positive delta is `rising`, and an all-zero total is `clean`. These states live in process memory:
+a daemon restart starts again at baseline, and the delta is per collection pass, not a rate.
+
+**Collector surface.** The `hba_pcie_links` table has one row per adapter with PCI address, adapter,
+capability, negotiated link, link state, change state, correctable total/delta and uncorrectable
+total/delta. Deltas carry their trend, for example `4 (rising)` or `0 (sticky)`. The additive
+metrics are:
+
+- `hba_pcie_link_limited_total`, `hba_pcie_link_down_total`,
+  `hba_pcie_link_unavailable_total`, `hba_pcie_link_changes_total`
+- `hba_pcie_aer_unavailable_total`, `hba_pcie_aer_correctable_total`,
+  `hba_pcie_aer_correctable_delta`, `hba_pcie_aer_uncorrectable_total`,
+  `hba_pcie_aer_uncorrectable_delta`
+
+AER sums include only readable totals and numeric deltas; adapters with all three AER classes
+unavailable remain visible in the unavailable count, and partial unavailability stays visible in
+the table instead of being summed as zero. A limited link or rising AER counter does not change
+the discovery status or `healthy` flag.
+
+**Bounds.** One pass is capped at 2 s and 2048 records per source, and every attribute read stops
+at 4 KiB. PCIe adds at most seven reads per identified adapter and is capped at 64 adapters per
+pass; adapters skipped by the cap or the deadline report `truncated` PCIe fields rather than zero.
+
+A source that fails (permissions, absent class, malformed data) is recorded and the rest of the
+pass still returns; a pass with no supported HBA returns a valid empty result.
 
 `discovery.status` is `ok` when every source was read, `degraded` when some source failed but data
 came back, and `unavailable` when nothing usable was read. An absent subsystem (for example no
@@ -114,7 +177,7 @@ degrade the pass.
 | Method | Description |
 |---|---|
 | `m3tal.init` | Handshake reporting identity, version, and capabilities; applies Core's startup configuration. |
-| `m3tal.collect` | Runs one discovery pass; returns `status`, `metrics`, `tables` (adapters and attached devices), `telemetry`, and a message. |
+| `m3tal.collect` | Runs one discovery pass; returns `status`, `metrics`, `tables` (controllers, PCIe links and attached devices), `telemetry`, and a message. |
 | `m3tal.action` | Dispatches `get_settings` and `set_settings`. |
 | `m3tal.shutdown` | Stops the sampler, releases resources, and ends the stdio loop. |
 
