@@ -5,43 +5,13 @@
 - **Process Name**: `m3tal-docker`
 - **Debian Package**: `m3tal-plugin-docker-monitor`
 - **Release Unit**: `docker`
-- **UI Route**: `/containers` — tabs: `Fleet` (`docker_containers`), `Compose` (`compose_editor`), `Templates` (`stacks_templates`)
+- **UI Route**: `/containers`
+- **Tabs**: Fleet (`docker_containers`), Compose (`compose_editor`), Templates (`stacks_templates`)
 - **Capabilities**: `collector`, `actions`, `ui_view`, `ui_widget`, `settings`
 
 ## Overview
 
-Monitors Docker containers through the host Docker socket, displays fleet state and container logs, and provides container lifecycle controls and image pruning. The same plugin also hosts the Compose visual editor (formerly the standalone `m3tal-compose` plugin) and the curated 1-click template database (formerly `m3tal-stacks`).
-
-## Implemented Actions
-
-Fleet:
-
-- `start_container`
-- `stop_container`
-- `restart_container`
-- `prune_images`
-- `get_logs`
-- `inspect_container`
-
-Compose:
-
-- `list_stacks`, `discover_stacks`
-- `save_stack`
-- `validate_yaml`
-- `get_stack_logs`
-- `compose_up`
-- `compose_down`
-- `compose_restart`
-
-Templates:
-
-- `list_templates`
-- `get_template`
-- `launch_template`
-
-Settings:
-
-- `set_settings`
+Unified container fleet supervision, visual and YAML Compose editing, syntax validation, stack lifecycle controls (`up`/`down`/`restart`), and curated 1-click templates (Home Assistant, Plex, Nextcloud, Ollama, Prometheus/Grafana, Traefik, Uptime Kuma). Consolidates the former `m3tal-compose` and `m3tal-stacks` plugins.
 
 ## Installation
 

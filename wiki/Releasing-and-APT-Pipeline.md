@@ -4,18 +4,19 @@ This runbook describes how plugins in `m3tal-plugins` are versioned, built, pack
 
 ## Release Topology (`release-units.json`)
 
-Release automation runs via `.github/workflows/release-plugins.yml`, driven by **release units** declared in `release-units.json`. A unit is the set of plugin directories that must be versioned, built, and published together:
+Release automation runs via `.github/workflows/release-plugins.yml`, driven by **release units** declared in `release-units.json`:
 
-- `docker` → `m3tal-docker`
-- `mesh` → `m3tal-mesh` (`"cluster": true` also builds `m3tal-plugin-mesh-cluster`)
-- `smart` → `m3tal-smart`
-- `samba-nfs` → `m3tal-samba-nfs`
+- `assistant` → `m3tal-assistant`
 - `bench` → `m3tal-bench`
+- `docker` → `m3tal-docker` (includes Compose & Stack Templates)
+- `hba-monitor` → `m3tal-hba-monitor`
+- `mesh` → `m3tal-mesh` (`"cluster": true` also builds `m3tal-plugin-mesh-cluster`; `m3tal-mesh-node` is merged into `m3tal-mesh`)
+- `samba-nfs` → `m3tal-samba-nfs`
+- `smart` → `m3tal-smart`
 - `traefik` → `m3tal-traefik`
 - `vpn` → `m3tal-vpn`
-- `assistant` → `m3tal-assistant`
 
-> A plugin is only `available` once its Debian package is indexed in `m3tal-apt-key`.
+Every directory with a `plugin.yaml` must belong to a unit; `scripts/release-units.py --verify` enforces this in CI.
 
 ## Versioning & Local Commands
 
@@ -49,10 +50,6 @@ Units with `"cluster": true` additionally run `scripts/build-cluster-deb.sh` to 
 4. `.deb` artifacts are built and attached to the rolling GitHub Release tag `plugins-latest`.
 5. The workflow dispatches `publish-deb` to `jakej985-rgb/m3tal-apt-key` with `package_id`, `version`, `deb_url`, and `allow_replace`.
 6. `m3tal-apt-key` validates, GPG-signs, indexes, commits, and deploys the APT repository.
-
-## Adding Release Automation to a New Plugin
-
-Add the plugin directory to a release unit in `release-units.json`. No workflow edit is required — `scripts/release-units.py --verify` enforces that every directory containing a `plugin.yaml` belongs to a unit.
 
 ## Verification & Rollback
 

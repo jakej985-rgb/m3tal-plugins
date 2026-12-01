@@ -7,8 +7,24 @@
 - **Release Unit**: `bench`
 - **UI Route**: `/diagnostics` (`Benchmarks` tab, `system_bench`)
 - **Capabilities**: `collector`, `actions`, `ui_view`, `settings`
-- **Required host binaries**: `sysbench`, `fio`
 
 ## Overview
 
-One-click benchmarking for multi-core CPU compute, GPU matrix compute, and sequential/4K random disk I/O throughput for M3TAL Core. CPU thread count and the disk benchmark target are configurable through plugin settings.
+Multi-core CPU computational stress testing, GPU matrix compute, and sequential/4K random disk I/O throughput benchmarking for M3TAL Core.
+
+## Installation
+
+```bash
+sudo apt update
+sudo apt install -y m3tal-plugin-bench
+sudo systemctl reload-or-restart m3tal-api
+```
+
+## Development Commands
+
+```bash
+make build PLUGIN=m3tal-bench
+make test PLUGIN=m3tal-bench
+make audit PLUGIN=m3tal-bench
+make package PLUGIN=m3tal-bench
+```
