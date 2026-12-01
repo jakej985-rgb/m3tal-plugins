@@ -25,7 +25,9 @@ func runActionCapture(t *testing.T, params string) RPCResponse {
 	if err != nil {
 		t.Fatalf("read action response: %v", err)
 	}
-	_ = reader.Close()
+	if err := reader.Close(); err != nil {
+		t.Fatalf("close action response reader: %v", err)
+	}
 
 	var response RPCResponse
 	if err := json.Unmarshal(output, &response); err != nil {
