@@ -273,28 +273,10 @@ func CorrelateObservations(observations []PluginObservation) []CorrelatedDevice 
 	return result
 }
 
-// observationsConflict reports whether two observations of one stable ID carry
-// different non-empty vendor, model or serial values. A missing attribute from
-// one plugin is not a conflict: it simply does not corroborate the other.
-func observationsConflict(group []PluginObservation) bool {
-	for _, attribute := range observationAttributes() {
-		values := map[string]bool{}
-		for _, observation := range group {
-			value := strings.ToLower(strings.TrimSpace(attribute.value(observation)))
-			if value != "" {
-				values[value] = true
-			}
-		}
-		if len(values) > 1 {
-			return true
-		}
-	}
-	return false
-}
-
-// conflictDetail names the attributes that disagree, so a conflicted result is
-// actionable rather than just a status.
-func conflictDetail(group []PluginObservation) string {
+// conflictingAttributes lists the non-empty vendor, model or serial attributes
+// that disagree within one stable ID. A missing attribute from one plugin is not
+// a conflict: it simply does not corroborate the other.
+func conflictingAttributes(group []PluginObservation) []string {
 	conflicts := []string{}
 	for _, attribute := range observationAttributes() {
 		values := map[string]bool{}
@@ -308,6 +290,19 @@ func conflictDetail(group []PluginObservation) string {
 			conflicts = append(conflicts, attribute.name)
 		}
 	}
+	return conflicts
+}
+
+// observationsConflict reports whether the group carries any disagreeing hard
+// attribute. It uses the same pass as conflictDetail so the two cannot disagree.
+func observationsConflict(group []PluginObservation) bool {
+	return len(conflictingAttributes(group)) > 0
+}
+
+// conflictDetail names the attributes that disagree, so a conflicted result is
+// actionable rather than just a status.
+func conflictDetail(group []PluginObservation) string {
+	conflicts := conflictingAttributes(group)
 	if len(conflicts) == 0 {
 		return "observations share a stable identity but cannot be attributed to one device"
 	}

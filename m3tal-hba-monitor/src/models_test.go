@@ -473,7 +473,7 @@ func TestPCIeHealthAvailability(t *testing.T) {
 	}{
 		{"no links", nil, HealthUnknown, AvailabilityUnknown},
 		{"all unknown", []PCIeLinkState{{State: pcieLinkUnknown}}, HealthUnknown, AvailabilityUnknown},
-		{"mixed known and unknown", []PCIeLinkState{{State: pcieLinkOK}, {State: pcieLinkUnknown}}, HealthUnknown, AvailabilityOK},
+		{"mixed known and unknown", []PCIeLinkState{{State: pcieLinkOK}, {State: pcieLinkUnknown}}, HealthUnknown, AvailabilityUnknown},
 		{"down", []PCIeLinkState{{State: pcieLinkDown}}, HealthDegraded, AvailabilityOK},
 		{"ok", []PCIeLinkState{{State: pcieLinkOK}}, HealthOK, AvailabilityOK},
 	}
@@ -645,6 +645,99 @@ func TestAmbiguousIdentitiesStaySeparate(t *testing.T) {
 		if device.Identity.Status != IdentityAmbiguous || device.Identity.Correlatable {
 			t.Fatalf("duplicate device identity was merged: %#v", device.Identity)
 		}
+	}
+}
+
+func TestDeviceObservationKeyFallbacks(t *testing.T) {
+	observedAt := observationTime()
+	cases := []struct {
+		name     string
+		identity DeviceIdentity
+		want     string
+	}{
+		{
+			name:     "resolved uses the stable ID",
+			identity: DeviceIdentity{StableID: "device:wwid:abc", Status: IdentityResolved, Correlatable: true},
+			want:     "device:wwid:abc",
+		},
+		{
+			name: "unresolved falls back to the transient SCSI address",
+			identity: DeviceIdentity{
+				Basis:  IdentityBasisTransient,
+				Status: IdentityUnresolved,
+				Transient: []TransientRef{
+					{Kind: transientKindSCSIAddress, Value: "0:0:0:0", ObservedAt: observedAt},
+				},
+			},
+			want: "hba:device:local:scsi:0:0:0:0",
+		},
+		{
+			name: "first ambiguous device keeps its own local key",
+			identity: DeviceIdentity{
+				StableID: "device:wwid:same",
+				Status:   IdentityAmbiguous,
+				Transient: []TransientRef{
+					{Kind: transientKindSCSIAddress, Value: "0:0:1:0", ObservedAt: observedAt},
+				},
+			},
+			want: "hba:device:local:scsi:0:0:1:0",
+		},
+		{
+			name: "second ambiguous device keeps a distinct local key",
+			identity: DeviceIdentity{
+				StableID: "device:wwid:same",
+				Status:   IdentityAmbiguous,
+				Transient: []TransientRef{
+					{Kind: transientKindSCSIAddress, Value: "0:0:2:0", ObservedAt: observedAt},
+				},
+			},
+			want: "hba:device:local:scsi:0:0:2:0",
+		},
+		{
+			name:     "no evidence has a local unresolved key",
+			identity: DeviceIdentity{Status: IdentityUnresolved},
+			want:     "hba:device:local:unresolved",
+		},
+	}
+	keys := map[string]bool{}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := deviceObservationKey(testCase.identity)
+			if got != testCase.want {
+				t.Fatalf("deviceObservationKey = %q, want %q", got, testCase.want)
+			}
+			keys[got] = true
+		})
+	}
+	if len(keys) != len(cases) {
+		t.Fatalf("fallback keys collide: %#v", keys)
+	}
+}
+
+func TestAERDeltaStates(t *testing.T) {
+	observedAt := observationTime()
+	zero := int64(0)
+	cases := []struct {
+		name      string
+		class     PCIeAERClass
+		wantAvail Availability
+		wantValue bool
+	}{
+		{"ok zero delta", PCIeAERClass{Delta: &zero, DeltaState: aerDeltaOK}, AvailabilityOK, true},
+		{"baseline", PCIeAERClass{DeltaState: aerDeltaBaseline}, AvailabilityUnknown, false},
+		{"reset", PCIeAERClass{DeltaState: aerDeltaReset}, AvailabilityUnavailable, false},
+		{"unknown state", PCIeAERClass{}, AvailabilityUnavailable, false},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := aerDeltaMeasurement(testCase.class, "sysfs:aer_dev_correctable", observedAt)
+			if got.Availability != testCase.wantAvail {
+				t.Fatalf("aerDeltaMeasurement availability = %q, want %q", got.Availability, testCase.wantAvail)
+			}
+			if (got.Value != nil) != testCase.wantValue {
+				t.Fatalf("aerDeltaMeasurement value presence = %v, want %v (%#v)", got.Value != nil, testCase.wantValue, got)
+			}
+		})
 	}
 }
 

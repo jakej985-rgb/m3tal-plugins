@@ -62,7 +62,7 @@ func buildObservationSet(found DiscoveryResult) ObservationSet {
 		Events:           events,
 		Findings:         findings,
 		Alerts:           alerts,
-		Health:           healthSnapshotFrom(found, controllers, len(devices), links, observedAt),
+		Health:           healthSnapshotFrom(found, controllers, devices, links, observedAt),
 		Summary: ObservationSummary{
 			Controllers:    len(controllers),
 			PCIeLinks:      len(links),
@@ -237,63 +237,62 @@ func storageDeviceFromBlock(device BlockDevice, controllerKey, observedAt string
 	}
 }
 
+func notCollectedMeasurement(observedAt string) Measurement {
+	return unavailableMeasurement(AvailabilityUnknown, "none", observedAt, "not collected")
+}
+
+func smartOwnedMeasurement(observedAt string) Measurement {
+	return unavailableMeasurement(AvailabilityUnsupported, "m3tal-smart", observedAt, "not collected by m3tal-hba-monitor")
+}
+
 func sasSCSIHealthNotCollected(observedAt string) SASSCSIHealth {
-	measure := func() Measurement {
-		return unavailableMeasurement(AvailabilityUnknown, "none", observedAt, "not collected")
-	}
 	return SASSCSIHealth{
 		Availability: AvailabilityUnknown,
 		Status:       HealthUnknown,
 		Source:       "none",
 		ObservedAt:   observedAt,
 		Reason:       "SAS/SCSI drive health collection is not implemented in this phase",
-		Temperature:  measure(),
-		MediaErrors:  measure(),
-		GrownDefects: measure(),
+		Temperature:  notCollectedMeasurement(observedAt),
+		MediaErrors:  notCollectedMeasurement(observedAt),
+		GrownDefects: notCollectedMeasurement(observedAt),
 	}
 }
 
 func ataSMARTHealthOwnedBySmart(observedAt string) ATASMARTHealth {
-	measure := func() Measurement {
-		return unavailableMeasurement(AvailabilityUnsupported, "m3tal-smart", observedAt, "not collected by m3tal-hba-monitor")
-	}
 	return ATASMARTHealth{
 		Availability:       AvailabilityUnsupported,
 		Status:             HealthUnsupported,
 		Source:             "m3tal-smart",
 		ObservedAt:         observedAt,
 		Reason:             "ATA SMART health is owned by m3tal-smart and not collected by m3tal-hba-monitor",
-		Temperature:        measure(),
-		ReallocatedSectors: measure(),
-		PendingSectors:     measure(),
+		Temperature:        smartOwnedMeasurement(observedAt),
+		ReallocatedSectors: smartOwnedMeasurement(observedAt),
+		PendingSectors:     smartOwnedMeasurement(observedAt),
 	}
 }
 
 func nvmeHealthOwnedBySmart(observedAt string) NVMeHealth {
-	measure := func() Measurement {
-		return unavailableMeasurement(AvailabilityUnsupported, "m3tal-smart", observedAt, "not collected by m3tal-hba-monitor")
-	}
 	return NVMeHealth{
 		Availability:   AvailabilityUnsupported,
 		Status:         HealthUnsupported,
 		Source:         "m3tal-smart",
 		ObservedAt:     observedAt,
 		Reason:         "NVMe health is owned by m3tal-smart and not collected by m3tal-hba-monitor",
-		Temperature:    measure(),
-		PercentageUsed: measure(),
-		MediaErrors:    measure(),
+		Temperature:    smartOwnedMeasurement(observedAt),
+		PercentageUsed: smartOwnedMeasurement(observedAt),
+		MediaErrors:    smartOwnedMeasurement(observedAt),
 	}
 }
 
 // healthSnapshotFrom grades every domain from its own evidence. No domain
 // consumes another domain's verdict, and there is no aggregate status.
-func healthSnapshotFrom(found DiscoveryResult, controllers []Controller, deviceCount int, links []PCIeLinkState, observedAt string) HealthSnapshot {
+func healthSnapshotFrom(found DiscoveryResult, controllers []Controller, devices []StorageDevice, links []PCIeLinkState, observedAt string) HealthSnapshot {
 	return HealthSnapshot{
 		Collector:  collectorHealth(found, observedAt),
 		Controller: controllerHealth(len(controllers), observedAt),
 		PCIe:       pcieHealth(links, observedAt),
 		SASPHY:     domainHealth(DomainSASPHY, HealthUnknown, AvailabilityUnknown, "host PHY counters are not collected in this phase", observedAt),
-		Device:     deviceHealth(deviceCount, observedAt),
+		Device:     deviceHealth(len(devices), observedAt),
 		SASSCSI:    domainHealth(DomainSASSCSI, HealthUnknown, AvailabilityUnknown, "SAS/SCSI drive health is not collected in this phase", observedAt),
 		ATASMART:   domainHealth(DomainATASMART, HealthUnsupported, AvailabilityUnsupported, "ATA SMART health is owned by m3tal-smart", observedAt),
 		NVMe:       domainHealth(DomainNVMe, HealthUnsupported, AvailabilityUnsupported, "NVMe health is owned by m3tal-smart", observedAt),
@@ -357,7 +356,7 @@ func pcieHealth(links []PCIeLinkState, observedAt string) DomainHealth {
 		status = HealthUnknown
 	}
 	availability := AvailabilityOK
-	if counts[pcieLinkUnknown] == len(links) {
+	if counts[pcieLinkUnknown] > 0 {
 		availability = AvailabilityUnknown
 	}
 	summary := fmt.Sprintf("%d link(s): %d ok, %d limited, %d down, %d unknown; %d change(s) observed",

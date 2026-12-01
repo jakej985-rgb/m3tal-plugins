@@ -217,9 +217,11 @@ correlate a drive without a runtime dependency.
 **Health domains.** `HealthSnapshot` reports collector, controller, PCIe, SAS PHY, device, SAS/SCSI,
 ATA SMART and NVMe health separately and deliberately has no aggregate status. A limited PCIe link
 does not become a drive fault, and a missing ATA SMART reading does not change controller health.
-In this phase only the collector and PCIe domains have real health evidence. Controller and device
-health stay `unknown` (with their record counts in the summary) until those probes are collected;
-presence, identity and registry support are not turned into a health verdict. SAS/SCSI health is
+In this phase only the collector and PCIe domains have real health evidence. PCIe availability is
+`ok` only when every sampled link has usable state; any unknown link makes the domain availability
+`unknown`, while a down link still makes the status `degraded`. Controller and device health stay
+`unknown` (with their record counts in the summary) until those probes are collected; presence,
+identity and registry support are not turned into a health verdict. SAS/SCSI health is
 `unknown` until its collector lands, and ATA SMART/NVMe are `unsupported` here because `m3tal-smart`
 owns those probes. The existing `healthy` flag and `hba_pcie_*` metrics keep their HBA-02/HBA-04
 meaning.

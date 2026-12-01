@@ -65,8 +65,8 @@ The versioned collection payload is documented in the
   are transient references only, and ambiguous or conflicting identities stay separate.
 - Health domains are independent and have no aggregate status: collector, controller, PCIe, SAS
   PHY, device, SAS/SCSI, ATA SMART and NVMe. Controller and device health stay `unknown` until their
-  probes exist; SAS/SCSI is also unknown in this phase. ATA SMART and NVMe telemetry remain owned by
-  `m3tal-smart`.
+  probes exist, PCIe availability is unknown if any sampled link lacks usable state, and SAS/SCSI is
+  also unknown in this phase. ATA SMART and NVMe telemetry remain owned by `m3tal-smart`.
 - No REST or WebSocket API is added; the existing JSON-RPC `m3tal.collect` response is the only
   transport.
 
