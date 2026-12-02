@@ -17,26 +17,25 @@ var (
 // ResolveContainedPath resolves relPath inside rootDir while deterministically preventing
 // directory traversal ('..') and symlink escapes outside rootDir.
 func ResolveContainedPath(rootDir, relPath string, allowMissingLeaf bool) (string, error) {
-	if strings.ContainsRune(relPath, 0) {
-		return "", ErrInvalidRelPath
-	}
-
-	canonicalRoot, err := filepath.EvalSymlinks(filepath.Clean(rootDir))
+	canonicalRoot, err := validateWorkspaceRootDir(rootDir)
 	if err != nil {
-		return "", fmt.Errorf("resolve workspace root: %w", err)
+		return "", err
 	}
 
-	cleaned := filepath.Clean("/" + strings.ReplaceAll(relPath, "\\", "/"))
-	trimmed := strings.TrimPrefix(cleaned, "/")
+	trimmed, err := sanitizeRelativePath(relPath)
+	if err != nil {
+		return "", err
+	}
 	if trimmed == "" || trimmed == "." {
 		return canonicalRoot, nil
 	}
 
 	parts := strings.Split(trimmed, "/")
 	cur := canonicalRoot
-	for idx, seg := range parts {
-		if seg == "" || seg == "." || seg == ".." {
-			return "", ErrPathEscape
+	for idx, rawSeg := range parts {
+		seg, err := sanitizePathSegment(rawSeg)
+		if err != nil {
+			return "", err
 		}
 		candidate := filepath.Join(cur, seg)
 		info, err := os.Lstat(candidate)
@@ -73,4 +72,27 @@ func isWithinRoot(canonicalRoot, target string) bool {
 		return false
 	}
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)))
+}
+
+func validateWorkspaceRootDir(rootDir string) (string, error) {
+	canonicalRoot, err := filepath.EvalSymlinks(filepath.Clean(rootDir))
+	if err != nil {
+		return "", fmt.Errorf("resolve workspace root: %w", err)
+	}
+	return canonicalRoot, nil
+}
+
+func sanitizeRelativePath(relPath string) (string, error) {
+	if strings.ContainsRune(relPath, 0) {
+		return "", ErrInvalidRelPath
+	}
+	cleaned := filepath.Clean("/" + strings.ReplaceAll(relPath, "\\", "/"))
+	return strings.TrimPrefix(cleaned, "/"), nil
+}
+
+func sanitizePathSegment(seg string) (string, error) {
+	if seg == "" || seg == "." || seg == ".." || strings.ContainsAny(seg, "/\\") {
+		return "", ErrPathEscape
+	}
+	return seg, nil
 }

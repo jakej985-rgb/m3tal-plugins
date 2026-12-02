@@ -150,8 +150,29 @@ func sanitizeTag(s string) string {
 // Cleanup removes the ephemeral sandbox staging directory.
 func (s *SandboxSpec) Cleanup() {
 	if s != nil && s.TempDir != "" {
-		_ = os.RemoveAll(s.TempDir)
+		removeValidatedTempDir(s.TempDir)
 	}
+}
+
+func removeValidatedTempDir(rawDir string) {
+	target, ok := cleanStagingTempDir(rawDir)
+	if !ok {
+		return
+	}
+	_ = os.RemoveAll(target)
+}
+
+func cleanStagingTempDir(rawDir string) (string, bool) {
+	if rawDir == "" {
+		return "", false
+	}
+	base := filepath.Clean(os.TempDir())
+	cleaned := filepath.Clean(rawDir)
+	rel, err := filepath.Rel(base, cleaned)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return filepath.Join(base, rel), true
 }
 
 // FilterAuthorizedWorkspaces returns only enabled workspaces from cfg.

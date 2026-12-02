@@ -21,13 +21,8 @@ type ProbeOptions struct {
 func DetectCapabilities(ctx context.Context, opts ProbeOptions) execution.SystemCapabilities {
 	caps := execution.SystemCapabilities{}
 
-	bwrap := opts.BwrapPath
-	if bwrap == "" {
-		if resolved, err := exec.LookPath("bwrap"); err == nil {
-			bwrap = resolved
-		}
-	}
-	if bwrap != "" && (bwrap == "bwrap" || strings.HasSuffix(bwrap, "/bwrap")) {
+	bwrap, ok := validateBwrapBinary(opts.BwrapPath)
+	if ok {
 		if info, err := os.Stat(bwrap); err == nil && !info.IsDir() {
 			pctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
@@ -99,4 +94,19 @@ func EvaluateNativeStatus(caps execution.SystemCapabilities) execution.BackendSt
 		st.Warnings = append(st.Warnings, "cgroups v2 controller file not detected; falling back to POSIX rlimits")
 	}
 	return st
+}
+
+func validateBwrapBinary(rawPath string) (string, bool) {
+	bwrap := rawPath
+	if bwrap == "" {
+		resolved, err := exec.LookPath("bwrap")
+		if err != nil {
+			return "", false
+		}
+		bwrap = resolved
+	}
+	if bwrap == "bwrap" || strings.HasSuffix(bwrap, "/bwrap") {
+		return bwrap, true
+	}
+	return "", false
 }

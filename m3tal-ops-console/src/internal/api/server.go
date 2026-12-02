@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -427,12 +428,19 @@ func (s *Server) handleWorkspaceWriteFile(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleWorkspaceDownload(w http.ResponseWriter, r *http.Request) {
 	p := principalFromCtx(r)
-	rel := strings.TrimPrefix(r.URL.Query().Get("path"), "/")
-	if rel == "" || strings.ContainsRune(rel, 0) || strings.Contains(rel, "..") {
-		writeError(w, http.StatusForbidden, "DOWNLOAD_FAILED", "invalid workspace file path")
+	rawID := r.PathValue("id")
+	wsID, err := sanitizeWorkspaceID(rawID)
+	if err != nil {
+		writeError(w, http.StatusForbidden, "DOWNLOAD_FAILED", err.Error())
 		return
 	}
-	f, info, err := s.deps.Workspaces.OpenDownload(p.Subject, r.PathValue("id"), rel)
+	rawPath := r.URL.Query().Get("path")
+	cleanRel, err := sanitizeWorkspaceRelPath(rawPath)
+	if err != nil {
+		writeError(w, http.StatusForbidden, "DOWNLOAD_FAILED", err.Error())
+		return
+	}
+	f, info, err := s.deps.Workspaces.OpenDownload(p.Subject, wsID, cleanRel)
 	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, workspace.ErrPathEscape) || errors.Is(err, workspace.ErrSymlinkEscape) {
@@ -698,4 +706,22 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 			"message": msg,
 		},
 	})
+}
+
+var workspaceIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+func sanitizeWorkspaceID(raw string) (string, error) {
+	id := strings.TrimSpace(raw)
+	if !workspaceIDPattern.MatchString(id) || strings.Contains(id, "..") {
+		return "", errors.New("invalid workspace id")
+	}
+	return id, nil
+}
+
+func sanitizeWorkspaceRelPath(raw string) (string, error) {
+	rel := strings.TrimPrefix(strings.TrimSpace(raw), "/")
+	if rel == "" || strings.ContainsRune(rel, 0) || strings.Contains(rel, "..") {
+		return "", errors.New("invalid workspace file path")
+	}
+	return rel, nil
 }

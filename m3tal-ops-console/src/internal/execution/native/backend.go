@@ -128,7 +128,7 @@ func (n *NativeBackend) StartSession(_ context.Context, handle *execution.Execut
 		return nil, errors.New("unexpected stream type")
 	}
 	if err := stream.start(); err != nil {
-		_ = os.RemoveAll(handle.TempDir)
+		removeValidatedTempDir(handle.TempDir)
 		return nil, err
 	}
 	if stream.cmd != nil && stream.cmd.Process != nil {
@@ -160,7 +160,7 @@ func (n *NativeBackend) StopSession(_ context.Context, handle *execution.Executi
 		err = handle.Stream.Close()
 	}
 	if handle.TempDir != "" {
-		_ = os.RemoveAll(handle.TempDir)
+		removeValidatedTempDir(handle.TempDir)
 	}
 	return err
 }
@@ -341,7 +341,7 @@ func (s *nativePTYStream) Close() error {
 		}
 	}
 	if tempDir != "" {
-		_ = os.RemoveAll(tempDir)
+		removeValidatedTempDir(tempDir)
 	}
 	return nil
 }
