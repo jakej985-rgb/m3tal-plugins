@@ -10,6 +10,7 @@ bin/
 
 # Node / JS
 node_modules/
+m3tal-ops-console/ui/dist/
 
 # OS specific
 .DS_Store

@@ -1,0 +1,29 @@
+[Unit]
+Description=M3tal Ops Console Daemon (Optional Standalone Service)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=m3tal-ops
+Group=m3tal-ops
+ExecStart=/usr/lib/m3tal/plugins/m3tal-ops-console/bin/m3tal-ops-console --http-only
+Restart=on-failure
+RestartSec=5s
+
+# Security Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/m3tal-ops-console
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryMax=1G
+TasksMax=512
+
+[Install]
+WantedBy=multi-user.target
