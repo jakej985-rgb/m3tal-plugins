@@ -1,11 +1,17 @@
-### Navigation
+### User Manual
+
+- [User Manual](User-Manual)
+- [Plugin Catalog](Plugin-Catalog)
+- [Troubleshooting](Troubleshooting)
+
+---
+
+### Developer & Operator Guides
 
 - [Home](Home)
-- [Plugin Catalog](Plugin-Catalog)
 - [Plugin Authoring](Plugin-Authoring)
 - [IPC Protocol](IPC-Protocol)
 - [Releasing & APT Pipeline](Releasing-and-APT-Pipeline)
-- [Troubleshooting](Troubleshooting)
 
 ---
 

@@ -29,10 +29,14 @@ sudo apt install -y m3tal-plugin-docker-monitor
 
 After installation, Core discovers the plugin automatically (or on `sudo systemctl reload-or-restart m3tal-api` / `SIGHUP`).
 
-## Wiki Guides
+## User Manual
 
+- [User Manual](User-Manual) — Installing, configuring, and operating plugins across the 5 workspace pillars
 - [Plugin Catalog](Plugin-Catalog) — Status vocabulary, full catalog table, and maintenance rules
+- [Troubleshooting](Troubleshooting) — Discovery, IPC, APT, Mesh, UI, and packaging diagnostics
+
+## Developer & Operator Guides
+
 - [Plugin Authoring](Plugin-Authoring) — Directory layout, `plugin.yaml` manifest, UI/settings/actions, and checklists
 - [IPC Protocol](IPC-Protocol) — JSON-RPC 2.0 stdio transport and `m3tal.init` / `m3tal.collect` / `m3tal.action`
 - [Releasing & APT Pipeline](Releasing-and-APT-Pipeline) — `release-units.json`, `smart-bump.py`, `.deb` packaging, and `m3tal-apt-key`
-- [Troubleshooting](Troubleshooting) — Discovery, IPC, APT, Mesh, UI, and packaging diagnostics
