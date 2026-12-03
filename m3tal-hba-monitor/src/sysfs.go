@@ -68,20 +68,43 @@ func (r realSysfs) ReadDirNames(name string) ([]string, error) {
 }
 
 // Resolve follows one symlink and returns the target relative to the sysfs
-// root, so callers never mix absolute kernel paths with fixture paths.
+// root, so callers never mix absolute kernel paths with fixture paths. sysfs
+// stores a link target relative to the directory that physically holds the
+// link, not relative to the /class path used to reach it: resolving
+// class/block/sda/device must first follow the class symlink to
+// devices/.../block/sda and then apply the stored target. Resolving the parent
+// through the filesystem keeps both the attribute directory and the target
+// basename correct.
 func (r realSysfs) Resolve(name string) (string, error) {
-	target, err := os.Readlink(r.join(name))
+	full := r.join(name)
+	parent, err := filepath.EvalSymlinks(filepath.Dir(full))
 	if err != nil {
 		return "", err
 	}
-	if !filepath.IsAbs(target) {
-		return filepath.Clean(filepath.Join(filepath.Dir(name), target)), nil
+	target, err := os.Readlink(full)
+	if err != nil {
+		return "", err
 	}
-	root := filepath.Clean(r.root)
-	if trimmed, found := strings.CutPrefix(filepath.Clean(target), root+"/"); found {
-		return trimmed, nil
+	resolved := target
+	if !filepath.IsAbs(resolved) {
+		resolved = filepath.Join(parent, resolved)
 	}
-	return "", errors.New("symlink target outside the sysfs root")
+	resolved = filepath.Clean(resolved)
+	// Follow a link to a link when the target exists. A dangling target stays
+	// lexical so callers still get its basename and can report the missing
+	// attribute instead of treating the link itself as absent.
+	if final, evalErr := filepath.EvalSymlinks(resolved); evalErr == nil {
+		resolved = final
+	}
+	root, err := filepath.EvalSymlinks(filepath.Clean(r.root))
+	if err != nil {
+		return "", err
+	}
+	relative, err := filepath.Rel(root, resolved)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return "", errors.New("symlink target outside the sysfs root")
+	}
+	return filepath.ToSlash(relative), nil
 }
 
 // stateForError maps a sysfs error onto the state reported to Core.

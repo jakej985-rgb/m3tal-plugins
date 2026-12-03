@@ -167,14 +167,18 @@ func identifyAdapters(pci []PCIDevice, hosts []SCSIHost, note noteFunc) []Adapte
 // plugin may identify. The scope is LSI/Broadcom only: other vendors stay in the
 // PCI snapshot instead of being claimed as unsupported adapters.
 func isAdapterCandidate(device PCIDevice) bool {
-	if !device.Vendor.Available() || device.Vendor.Value != lsiVendorID {
-		return false
-	}
-	if !device.Class.Available() {
+	return device.Vendor.Available() && device.Vendor.Value == lsiVendorID &&
+		monitoredStorageClass(device.Class)
+}
+
+// monitoredStorageClass reports whether a readable PCI class is one of the
+// storage classes that can carry an adapter this plugin monitors.
+func monitoredStorageClass(class Field) bool {
+	if !class.Available() {
 		return false
 	}
 	for _, prefix := range adapterClassPrefixes {
-		if strings.HasPrefix(device.Class.Value, prefix) {
+		if strings.HasPrefix(class.Value, prefix) {
 			return true
 		}
 	}

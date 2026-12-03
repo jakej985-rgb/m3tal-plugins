@@ -304,7 +304,7 @@ type SASSCSIHealth struct {
 	GrownDefects Measurement  `json:"grown_defects"`
 }
 
-// ATASMARTHealth carries ATA SMART attributes. m3tal-smart owns this telemetry;
+// ATASMARTHealth carries ATA SMART attributes. The smart-disk plugin owns this telemetry;
 // the model exists here so a device observation can carry it without coupling
 // the plugins.
 type ATASMARTHealth struct {
@@ -318,7 +318,7 @@ type ATASMARTHealth struct {
 	PendingSectors     Measurement  `json:"pending_sectors"`
 }
 
-// NVMeHealth carries NVMe SMART/health log values, owned by m3tal-smart.
+// NVMeHealth carries NVMe SMART/health log values, owned by smart-disk.
 type NVMeHealth struct {
 	Availability   Availability `json:"availability"`
 	Status         HealthStatus `json:"status"`
@@ -339,15 +339,41 @@ type DriveHealth struct {
 	NVMe     NVMeHealth     `json:"nvme"`
 }
 
+// HealthOwnership names the plugin that owns each protocol health domain for a
+// drive. It keeps the SAS/SCSI and ATA SMART/NVMe split explicit without adding
+// a runtime dependency between the plugins.
+type HealthOwnership struct {
+	SASSCSI  string `json:"sas_scsi"`
+	ATASMART string `json:"ata_smart"`
+	NVMe     string `json:"nvme"`
+}
+
 // StorageDevice is one block device reached through a monitored controller.
+// Attachment, protocol and controller/port links are evidence-based: a device
+// on a motherboard SATA, NVMe, USB or virtio path never appears here. LinuxPath
+// and SCSIAddress are transient references; Identity is the stable one.
 type StorageDevice struct {
 	Key           string         `json:"key"`
 	Identity      DeviceIdentity `json:"identity"`
 	ControllerKey string         `json:"controller_key,omitempty"`
-	Vendor        Measurement    `json:"vendor"`
-	Model         Measurement    `json:"model"`
-	Serial        Measurement    `json:"serial"`
-	Health        DriveHealth    `json:"health"`
+	PortKeys      []string       `json:"port_keys,omitempty"`
+	DriveEvidence
+	LinuxPath         string          `json:"linux_path,omitempty"`
+	SCSIAddress       string          `json:"scsi_address,omitempty"`
+	Vendor            Measurement     `json:"vendor"`
+	Model             Measurement     `json:"model"`
+	Serial            Measurement     `json:"serial"`
+	WWN               Measurement     `json:"wwn"`
+	SASAddress        Measurement     `json:"sas_address"`
+	Capacity          Measurement     `json:"capacity"`
+	Firmware          Measurement     `json:"firmware"`
+	FirstSeen         string          `json:"first_seen,omitempty"`
+	LastSeen          string          `json:"last_seen,omitempty"`
+	PathChanged       bool            `json:"path_changed,omitempty"`
+	PreviousLinuxPath string          `json:"previous_linux_path,omitempty"`
+	Rediscovered      bool            `json:"rediscovered,omitempty"`
+	HealthOwnership   HealthOwnership `json:"health_ownership"`
+	Health            DriveHealth     `json:"health"`
 }
 
 // ControllerEvent is one normalized controller/fabric event. Collection arrives
