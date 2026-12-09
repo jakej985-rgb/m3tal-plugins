@@ -2,8 +2,10 @@ package main
 
 import (
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -82,6 +84,114 @@ func historyRowCount(t *testing.T, db *sql.DB, table string) int {
 		t.Fatalf("count %s: %v", table, err)
 	}
 	return count
+}
+
+// forceHistoryDiskFull caps the SQLite database at its current size. DELETE
+// journal mode makes the page cap apply during a write instead of growing the
+// WAL first.
+func forceHistoryDiskFull(t *testing.T, store *historyStore) {
+	t.Helper()
+	var mode string
+	if err := store.db.QueryRow(`PRAGMA journal_mode = DELETE`).Scan(&mode); err != nil {
+		t.Fatalf("set journal mode: %v", err)
+	}
+	if mode != "delete" {
+		t.Fatalf("journal mode = %q, want delete", mode)
+	}
+	var pages int
+	if err := store.db.QueryRow(`PRAGMA page_count`).Scan(&pages); err != nil {
+		t.Fatalf("read page count: %v", err)
+	}
+	if _, err := store.db.Exec(fmt.Sprintf(`PRAGMA max_page_count = %d`, pages)); err != nil {
+		t.Fatalf("set page cap: %v", err)
+	}
+}
+
+// historyDiskFullRecord has enough events that the transaction starts before
+// the page cap stops it.
+func historyDiskFullRecord(observedAt string) historyRecord {
+	record := historyTestRecord(observedAt)
+	for index := 0; index < 512; index++ {
+		record.Events = append(record.Events, ControllerEvent{
+			ID: fmt.Sprintf("event:full:%d", index), DedupeKey: fmt.Sprintf("cursor-full-%d", index),
+			Type: eventTypeSCSITimeout, Severity: eventSeverityWarning, Source: eventSourceJournal,
+			Message: strings.Repeat("x", 256), ObservedAt: observedAt, Availability: AvailabilityOK,
+		})
+	}
+	return record
+}
+
+func TestHistoryStoreFullDiskErrorIsSurfaced(t *testing.T) {
+	path := filepath.Join(t.TempDir(), historyFileName)
+	store, err := openHistoryStore(path, 30)
+	if err != nil {
+		t.Fatalf("open history: %v", err)
+	}
+	defer store.Close()
+	forceHistoryDiskFull(t, store)
+
+	if !store.Record(historyDiskFullRecord("2026-12-09T12:00:00Z")) {
+		t.Fatal("full-disk record was not queued")
+	}
+	if !store.flush(historyFlushTimeout) {
+		t.Fatal("full-disk write did not finish")
+	}
+	status := store.Status()
+	if status.Available {
+		t.Fatalf("full disk was reported as available: %#v", status)
+	}
+	if !strings.Contains(strings.ToLower(status.LastError), "full") {
+		t.Fatalf("last error = %q, want a full-disk error", status.LastError)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("full-disk error deleted the database: %v", err)
+	}
+	if historyRowCount(t, store.db, "passes") != 0 {
+		t.Fatal("failed full-disk write left a partial pass")
+	}
+}
+
+func TestHistoryStoreRecoversAfterInterruptedWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), historyFileName)
+	store, err := openHistoryStore(path, 30)
+	if err != nil {
+		t.Fatalf("open history: %v", err)
+	}
+	defer store.Close()
+	forceHistoryDiskFull(t, store)
+
+	if !store.Record(historyDiskFullRecord("2026-12-09T12:00:00Z")) {
+		t.Fatal("interrupted record was not queued")
+	}
+	if !store.flush(historyFlushTimeout) {
+		t.Fatal("interrupted write did not finish")
+	}
+	if historyRowCount(t, store.db, "passes") != 0 {
+		t.Fatal("interrupted transaction left a partial pass")
+	}
+
+	if _, err := store.db.Exec(`PRAGMA max_page_count = 100000`); err != nil {
+		t.Fatalf("raise page cap: %v", err)
+	}
+	if !store.Record(historyTestRecord("2026-12-09T12:10:00Z")) {
+		t.Fatal("recovery record was not queued")
+	}
+	if !store.flush(historyFlushTimeout) {
+		t.Fatal("recovery write did not finish")
+	}
+	status := store.Status()
+	if !status.Available || status.Writes != 1 {
+		t.Fatalf("status after recovery = %#v, want one available write", status)
+	}
+	if historyRowCount(t, store.db, "passes") != 1 {
+		t.Fatal("recovery write did not create exactly one pass")
+	}
+	if historyRowCount(t, store.db, "events") != 1 {
+		t.Fatal("interrupted events were not rolled back")
+	}
+	if historyRowCount(t, store.db, "controllers") != 1 {
+		t.Fatal("interrupted controllers were not rolled back")
+	}
 }
 
 func TestHistoryStoreMigratesWritesAndPersists(t *testing.T) {
