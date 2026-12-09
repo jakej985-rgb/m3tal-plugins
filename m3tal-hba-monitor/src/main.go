@@ -233,6 +233,10 @@ var driveHistory = newDriveTracker()
 // process-local like the other baselines; HBA-10 owns durable history.
 var sasHealthHistory = newSASHealthCache()
 
+// kernelEventHistory keeps the recent kernel event ring. It is process-local
+// until HBA-10 persists the records.
+var kernelEventHistory = newEventHistory()
+
 // runDiscovery performs one bounded, read-only pass over sysfs.
 func runDiscovery() DiscoveryResult {
 	now := time.Now()
@@ -737,11 +741,54 @@ func collectResponseWithHealth(
 	}
 }
 
+// collectResponseWithHealthAndEvents adds the kernel event ring and its source
+// report. Events never change the discovery status or the healthy flag.
+func collectResponseWithHealthAndEvents(
+	settings hbaSettings,
+	sample *sampler,
+	found DiscoveryResult,
+	sasHealth map[string]SASSCSIHealth,
+	events []ControllerEvent,
+	eventReport EventSourceReport,
+) map[string]interface{} {
+	telemetry := hbaSettingsPayload(settings)
+	telemetry["discovery"] = found
+	telemetry["event_source"] = eventReport
+	// The normalized model is derived from the same snapshot as the tables, but
+	// it is a separate contract: no table, header or row is consulted here.
+	telemetry["observations"] = buildObservationSetWithHealthAndEvents(found, sasHealth, events)
+	metrics := append(hbaCollectMetricsWithHealth(settings, sample, found, sasHealth), hbaEventMetrics(eventReport)...)
+	tables := append(hbaCollectTablesWithHealth(found, sasHealth),
+		map[string]interface{}{
+			"id":      "hba_events",
+			"title":   "Kernel Events",
+			"headers": []string{"Observed", "Type", "Severity", "Controller", "Device", "Message", "Source"},
+			"rows":    hbaEventRows(events),
+		},
+		map[string]interface{}{
+			"id":      "hba_event_source",
+			"title":   "Kernel Event Source",
+			"headers": []string{"Source", "State", "Events", "Detail"},
+			"rows":    hbaEventSourceRow(eventReport),
+		},
+	)
+	return map[string]interface{}{
+		"status":    "ok",
+		"timestamp": time.Now().Unix(),
+		"healthy":   found.Status == discoveryOK,
+		"metrics":   metrics,
+		"tables":    tables,
+		"telemetry": telemetry,
+		"message":   discoveryMessage(found),
+	}
+}
+
 func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
 	settings := currentHbaSettings()
 	found := runDiscovery()
 	sasHealth := collectSASHealth(settings, found, newSASHealthProber(), sasHealthHistory, time.Now())
-	sendResult(writer, req.ID, collectResponseWithHealth(settings, sample, found, sasHealth))
+	events, eventReport := kernelEventHistory.poll(settings, found, time.Now())
+	sendResult(writer, req.ID, collectResponseWithHealthAndEvents(settings, sample, found, sasHealth, events, eventReport))
 }
 
 func handleAction(writer io.Writer, req *RPCRequest, sample *sampler) {
