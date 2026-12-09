@@ -37,7 +37,7 @@ curl -fsS http://127.0.0.1:5050/api/v2/plugins | python3 -m json.tool
 
 1. Confirm `spec.command` exists inside the plugin directory and is executable.
 2. Check `journalctl -u m3tal-api` for manifest or startup errors.
-3. Confirm required host binaries exist (`docker`, `smbd`, `testparm`, `lspci`, `smartctl`, etc.).
+3. Confirm required host binaries exist (`docker`, `smbd`, `testparm`, `smartctl`, etc.).
 4. Confirm `spec.process_name` is canonical (`m3tal-<name>`).
 5. For root-requiring plugins, verify package/service permissions.
 

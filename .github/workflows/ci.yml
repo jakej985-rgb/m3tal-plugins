@@ -157,3 +157,19 @@ jobs:
             ls dist/packages/
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify HBA package dependency
+        if: matrix.unit == 'hba-monitor'
+        run: |
+          set -euo pipefail
+          deb=$(find dist/packages -maxdepth 1 -name 'm3tal-plugin-hba-monitor_*.deb' -print -quit)
+          if [ -z "$deb" ]; then
+            echo "::error::HBA package artifact was not built."
+            exit 1
+          fi
+          deps=$(dpkg-deb -f "$deb" Depends)
+          printf 'HBA package Depends: %s\n' "$deps"
+          if ! printf '%s\n' "$deps" | grep -Eq '(^|,[[:space:]]*)smartmontools([[:space:]]*,|$)'; then
+            echo "::error::HBA package does not depend on smartmontools."
+            exit 1
+          fi

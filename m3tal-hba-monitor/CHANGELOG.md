@@ -155,6 +155,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   paths, SATA exclusion, caching/retry, probe limits and collector table/metrics wiring.
 
 ### Changed
+- The Debian package now depends on `smartmontools`, and the manifest no longer lists the unused
+  `lspci` binary.
 - PCIe enrichment adds at most seven reads per identified adapter under the existing pass budget;
   `plugin.yaml` and settings are unchanged.
 - Discovery now reads eight sources in order (`pci`, `scsi_host`, `sas_phy`, `sas_port`,
