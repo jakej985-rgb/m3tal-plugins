@@ -52,18 +52,9 @@
     "apt_command": "sudo apt install -y m3tal-plugin-mesh",
     "modes": [
       {
-        "id": "cluster",
-        "label": "Cluster",
-        "sublabel": "Full Peer",
-        "description": "Full peer (Send + Receive). Broadcasts local machine metrics AND renders the multi-node fleet dashboard. Recommended for primary workstations.",
-        "package_name": "m3tal-plugin-mesh-cluster",
-        "apt_command": "sudo apt install -y m3tal-plugin-mesh-cluster",
-        "process_name": "m3tal-mesh"
-      },
-      {
         "id": "mesh",
         "label": "Mesh",
-        "sublabel": "Viewer",
+        "sub_label": "Viewer",
         "description": "Reader and dashboard UI. Scans LAN to view and monitor other connected M3TAL nodes from your desktop.",
         "package_name": "m3tal-plugin-mesh",
         "apt_command": "sudo apt install -y m3tal-plugin-mesh",
@@ -72,30 +63,13 @@
       {
         "id": "node",
         "label": "Node",
-        "sublabel": "Sender",
+        "sub_label": "Sender",
         "description": "Headless sender daemon. Broadcasts CPU, GPU, and disk metrics without running a GUI. Ideal for servers and NAS.",
         "package_name": "m3tal-plugin-mesh-node",
         "apt_command": "sudo apt install -y m3tal-plugin-mesh-node",
         "process_name": "m3tal-mesh-node"
       }
     ]
-  },
-  {
-    "name": "mesh-node",
-    "title": "Mesh Node",
-    "process_name": "m3tal-mesh-node",
-    "package_name": "m3tal-plugin-mesh-node",
-    "category": "Networking & Fleet",
-    "description": "Headless telemetry broadcaster for servers, NAS devices, and secondary machines.",
-    "capabilities": [
-      "collector",
-      "actions",
-      "ui_view",
-      "settings"
-    ],
-    "version": "0.5.0",
-    "status": "available",
-    "apt_command": "sudo apt install -y m3tal-plugin-mesh-node"
   },
   {
     "name": "samba-nfs",
