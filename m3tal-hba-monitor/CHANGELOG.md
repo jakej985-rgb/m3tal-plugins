@@ -201,6 +201,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.8.0] - 2026-12-09
+
+### 🚀 Changes & Improvements
+- **feat(hba-monitor): add HBA-08 SAS/SCSI drive health (#142)** (`c1cf8c0`)
+- **fix(hba-monitor): use a literal smartctl executable path** (`00528e1`)
+- **feat(hba-monitor): add HBA-08 SAS/SCSI drive health** (`0a30104`)
+
+---
+
 ## [0.7.0] - 2026-12-09
 
 ### 🚀 Changes & Improvements
