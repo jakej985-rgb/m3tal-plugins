@@ -76,6 +76,14 @@ func historyRowCount(t *testing.T, db *sql.DB, table string) int {
 		query = `SELECT COUNT(*) FROM collection_health`
 	case "counter_samples":
 		query = `SELECT COUNT(*) FROM counter_samples`
+	case "pcie_links":
+		query = `SELECT COUNT(*) FROM pcie_links`
+	case "sas_phys":
+		query = `SELECT COUNT(*) FROM sas_phys`
+	case "findings":
+		query = `SELECT COUNT(*) FROM findings`
+	case "alerts":
+		query = `SELECT COUNT(*) FROM alerts`
 	default:
 		t.Fatalf("unexpected table %q", table)
 	}
@@ -86,18 +94,10 @@ func historyRowCount(t *testing.T, db *sql.DB, table string) int {
 	return count
 }
 
-// forceHistoryDiskFull caps the SQLite database at its current size. DELETE
-// journal mode makes the page cap apply during a write instead of growing the
-// WAL first.
+// forceHistoryDiskFull caps the SQLite database at its current size. SQLite
+// enforces the cap in the production WAL mode as well as in rollback mode.
 func forceHistoryDiskFull(t *testing.T, store *historyStore) {
 	t.Helper()
-	var mode string
-	if err := store.db.QueryRow(`PRAGMA journal_mode = DELETE`).Scan(&mode); err != nil {
-		t.Fatalf("set journal mode: %v", err)
-	}
-	if mode != "delete" {
-		t.Fatalf("journal mode = %q, want delete", mode)
-	}
 	var pages int
 	if err := store.db.QueryRow(`PRAGMA page_count`).Scan(&pages); err != nil {
 		t.Fatalf("read page count: %v", err)
@@ -107,8 +107,8 @@ func forceHistoryDiskFull(t *testing.T, store *historyStore) {
 	}
 }
 
-// historyDiskFullRecord has enough events that the transaction starts before
-// the page cap stops it.
+// historyDiskFullRecord has enough events that the pass and its first child
+// rows are inserted before the page cap stops the transaction at an event.
 func historyDiskFullRecord(observedAt string) historyRecord {
 	record := historyTestRecord(observedAt)
 	for index := 0; index < 512; index++ {
@@ -118,7 +118,31 @@ func historyDiskFullRecord(observedAt string) historyRecord {
 			Message: strings.Repeat("x", 256), ObservedAt: observedAt, Availability: AvailabilityOK,
 		})
 	}
+	record.Observations.Events = record.Events
 	return record
+}
+
+func queueHistoryDiskFullWrite(t *testing.T, store *historyStore, observedAt string) HistoryStatus {
+	t.Helper()
+	if !store.Record(historyDiskFullRecord(observedAt)) {
+		t.Fatal("full-disk record was not queued")
+	}
+	if !store.flush(historyFlushTimeout) {
+		t.Fatal("full-disk write did not finish")
+	}
+	return store.Status()
+}
+
+func assertHistoryTablesEmpty(t *testing.T, db *sql.DB) {
+	t.Helper()
+	for _, table := range []string{
+		"passes", "events", "controllers", "pcie_links", "sas_phys",
+		"storage_devices", "findings", "alerts", "collection_health", "counter_samples",
+	} {
+		if rows := historyRowCount(t, db, table); rows != 0 {
+			t.Fatalf("%s has %d rows after a failed transaction", table, rows)
+		}
+	}
 }
 
 func TestHistoryStoreFullDiskErrorIsSurfaced(t *testing.T) {
@@ -129,26 +153,25 @@ func TestHistoryStoreFullDiskErrorIsSurfaced(t *testing.T) {
 	}
 	defer store.Close()
 	forceHistoryDiskFull(t, store)
-
-	if !store.Record(historyDiskFullRecord("2026-12-09T12:00:00Z")) {
-		t.Fatal("full-disk record was not queued")
-	}
-	if !store.flush(historyFlushTimeout) {
-		t.Fatal("full-disk write did not finish")
-	}
-	status := store.Status()
+	status := queueHistoryDiskFullWrite(t, store, "2026-12-09T12:00:00Z")
 	if status.Available {
 		t.Fatalf("full disk was reported as available: %#v", status)
 	}
 	if !strings.Contains(strings.ToLower(status.LastError), "full") {
 		t.Fatalf("last error = %q, want a full-disk error", status.LastError)
 	}
+	// The event insert runs after the pass and its earlier child rows. A failure
+	// there proves the transaction reached child writes before it rolled back.
+	if !strings.Contains(status.LastError, "insert event") {
+		t.Fatalf("last error = %q, want a failure after the pass insert", status.LastError)
+	}
+	if status.Writes != 0 || status.Dropped != 0 {
+		t.Fatalf("failed write counters = %#v, want zero", status)
+	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("full-disk error deleted the database: %v", err)
 	}
-	if historyRowCount(t, store.db, "passes") != 0 {
-		t.Fatal("failed full-disk write left a partial pass")
-	}
+	assertHistoryTablesEmpty(t, store.db)
 }
 
 func TestHistoryStoreRecoversAfterInterruptedWrite(t *testing.T) {
@@ -159,38 +182,45 @@ func TestHistoryStoreRecoversAfterInterruptedWrite(t *testing.T) {
 	}
 	defer store.Close()
 	forceHistoryDiskFull(t, store)
+	failed := queueHistoryDiskFullWrite(t, store, "2026-12-09T12:00:00Z")
+	if failed.Available || !strings.Contains(failed.LastError, "insert event") {
+		t.Fatalf("interrupted write status = %#v", failed)
+	}
+	assertHistoryTablesEmpty(t, store.db)
+	store.Close()
 
-	if !store.Record(historyDiskFullRecord("2026-12-09T12:00:00Z")) {
-		t.Fatal("interrupted record was not queued")
+	reopened, err := openHistoryStore(path, 30)
+	if err != nil {
+		t.Fatalf("reopen history after interruption: %v", err)
 	}
-	if !store.flush(historyFlushTimeout) {
-		t.Fatal("interrupted write did not finish")
-	}
-	if historyRowCount(t, store.db, "passes") != 0 {
-		t.Fatal("interrupted transaction left a partial pass")
-	}
+	defer reopened.Close()
+	assertHistoryTablesEmpty(t, reopened.db)
 
-	if _, err := store.db.Exec(`PRAGMA max_page_count = 100000`); err != nil {
-		t.Fatalf("raise page cap: %v", err)
-	}
-	if !store.Record(historyTestRecord("2026-12-09T12:10:00Z")) {
+	if !reopened.Record(historyTestRecord("2026-12-09T12:10:00Z")) {
 		t.Fatal("recovery record was not queued")
 	}
-	if !store.flush(historyFlushTimeout) {
+	if !reopened.flush(historyFlushTimeout) {
 		t.Fatal("recovery write did not finish")
 	}
-	status := store.Status()
+	status := reopened.Status()
 	if !status.Available || status.Writes != 1 {
 		t.Fatalf("status after recovery = %#v, want one available write", status)
 	}
-	if historyRowCount(t, store.db, "passes") != 1 {
+	if historyRowCount(t, reopened.db, "passes") != 1 {
 		t.Fatal("recovery write did not create exactly one pass")
 	}
-	if historyRowCount(t, store.db, "events") != 1 {
-		t.Fatal("interrupted events were not rolled back")
+	if historyRowCount(t, reopened.db, "events") != 1 {
+		t.Fatalf("recovery events = %d, want 1", historyRowCount(t, reopened.db, "events"))
 	}
-	if historyRowCount(t, store.db, "controllers") != 1 {
-		t.Fatal("interrupted controllers were not rolled back")
+	if historyRowCount(t, reopened.db, "controllers") != 1 {
+		t.Fatalf("recovery controllers = %d, want 1", historyRowCount(t, reopened.db, "controllers"))
+	}
+	var interruptedEvents int
+	if err := reopened.db.QueryRow(`SELECT COUNT(*) FROM events WHERE event_id LIKE 'event:full:%'`).Scan(&interruptedEvents); err != nil {
+		t.Fatalf("count interrupted events: %v", err)
+	}
+	if interruptedEvents != 0 {
+		t.Fatalf("interrupted events = %d, want 0", interruptedEvents)
 	}
 }
 
