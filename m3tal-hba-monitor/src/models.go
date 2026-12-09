@@ -486,6 +486,7 @@ type ObservationSet struct {
 	Events           []ControllerEvent   `json:"events"`
 	Findings         []DiagnosticFinding `json:"findings"`
 	Alerts           []Alert             `json:"alerts"`
+	Diagnostics      DiagnosticResult    `json:"diagnostics"`
 	Health           HealthSnapshot      `json:"health"`
 	Summary          ObservationSummary  `json:"summary"`
 }

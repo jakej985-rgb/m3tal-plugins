@@ -84,6 +84,10 @@ func buildObservationSetWithHealthAndEvents(
 	sort.Slice(links, func(i, j int) bool { return links[i].ControllerKey < links[j].ControllerKey })
 	sort.Slice(devices, func(i, j int) bool { return devices[i].Key < devices[j].Key })
 
+	diagnostics := evaluateDiagnostics(found, devices, phys, links, events, observedAt)
+	findings = append(findings, diagnostics.Findings...)
+	sort.SliceStable(findings, func(i, j int) bool { return findings[i].ID < findings[j].ID })
+
 	return ObservationSet{
 		ModelVersion:     ModelVersion,
 		IdentityContract: IdentityContractVersion,
@@ -97,6 +101,7 @@ func buildObservationSetWithHealthAndEvents(
 		Events:           events,
 		Findings:         findings,
 		Alerts:           alerts,
+		Diagnostics:      diagnostics,
 		Health:           healthSnapshotFrom(found, controllers, devices, links, observedAt),
 		Summary: ObservationSummary{
 			Controllers:    len(controllers),

@@ -731,13 +731,30 @@ func collectResponseWithHealth(
 	telemetry["discovery"] = found
 	// The normalized model is derived from the same snapshot as the tables, but
 	// it is a separate contract: no table, header or row is consulted here.
-	telemetry["observations"] = buildObservationSetWithHealth(found, sasHealth)
+	observations := buildObservationSetWithHealth(found, sasHealth)
+	telemetry["observations"] = observations
+	telemetry["diagnostics"] = observations.Diagnostics
+	metrics := append(hbaCollectMetricsWithHealth(settings, sample, found, sasHealth), hbaFindingMetrics(observations.Diagnostics)...)
+	tables := append(hbaCollectTablesWithHealth(found, sasHealth),
+		map[string]interface{}{
+			"id":      "hba_findings",
+			"title":   "Diagnostic Findings",
+			"headers": []string{"Observed", "Domain", "Code", "Severity", "Confidence", "Subject", "Message"},
+			"rows":    hbaFindingRows(observations.Findings),
+		},
+		map[string]interface{}{
+			"id":      "hba_diagnostics",
+			"title":   "Diagnostic Rules",
+			"headers": []string{"Rule Version", "Evaluated", "Status", "Findings", "Inconclusive"},
+			"rows":    hbaDiagnosticRows(observations.Diagnostics),
+		},
+	)
 	return map[string]interface{}{
 		"status":    "ok",
 		"timestamp": time.Now().Unix(),
 		"healthy":   found.Status == discoveryOK,
-		"metrics":   hbaCollectMetricsWithHealth(settings, sample, found, sasHealth),
-		"tables":    hbaCollectTablesWithHealth(found, sasHealth),
+		"metrics":   metrics,
+		"tables":    tables,
 		"telemetry": telemetry,
 		"message":   discoveryMessage(found),
 	}
@@ -760,9 +777,12 @@ func collectResponseWithHealthAndEvents(
 	telemetry["history"] = history
 	// The normalized model is derived from the same snapshot as the tables, but
 	// it is a separate contract: no table, header or row is consulted here.
-	telemetry["observations"] = buildObservationSetWithHealthAndEvents(found, sasHealth, events)
+	observations := buildObservationSetWithHealthAndEvents(found, sasHealth, events)
+	telemetry["observations"] = observations
+	telemetry["diagnostics"] = observations.Diagnostics
 	metrics := append(hbaCollectMetricsWithHealth(settings, sample, found, sasHealth), hbaEventMetrics(eventReport)...)
 	metrics = append(metrics, hbaHistoryMetrics(history)...)
+	metrics = append(metrics, hbaFindingMetrics(observations.Diagnostics)...)
 	tables := append(hbaCollectTablesWithHealth(found, sasHealth),
 		map[string]interface{}{
 			"id":      "hba_events",
@@ -781,6 +801,18 @@ func collectResponseWithHealthAndEvents(
 			"title":   "History Store",
 			"headers": []string{"Available", "Path", "Schema", "Writes", "Dropped", "Last Error"},
 			"rows":    hbaHistoryRow(history),
+		},
+		map[string]interface{}{
+			"id":      "hba_findings",
+			"title":   "Diagnostic Findings",
+			"headers": []string{"Observed", "Domain", "Code", "Severity", "Confidence", "Subject", "Message"},
+			"rows":    hbaFindingRows(observations.Findings),
+		},
+		map[string]interface{}{
+			"id":      "hba_diagnostics",
+			"title":   "Diagnostic Rules",
+			"headers": []string{"Rule Version", "Evaluated", "Status", "Findings", "Inconclusive"},
+			"rows":    hbaDiagnosticRows(observations.Diagnostics),
 		},
 	)
 	return map[string]interface{}{

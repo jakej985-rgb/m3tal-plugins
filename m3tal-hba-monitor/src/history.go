@@ -437,6 +437,8 @@ func (s *historyStore) write(record historyRecord) error {
 	}
 	for _, finding := range record.Findings {
 		evidence, _ := json.Marshal(finding.Evidence)
+		alternatives, _ := json.Marshal(finding.Alternatives)
+		checks, _ := json.Marshal(finding.RecommendedChecks)
 		if _, err := tx.Exec(`INSERT OR REPLACE INTO findings(
 			finding_id, pass_id, observed_at, domain, code, severity, subject_key,
 			confidence, message, evidence_json, alternatives_json, checks_json,
@@ -444,7 +446,7 @@ func (s *historyStore) write(record historyRecord) error {
 		) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			finding.ID, passID, finding.ObservedAt, string(finding.Domain), finding.Code,
 			finding.Severity, finding.SubjectKey, finding.Confidence, finding.Message,
-			string(evidence), "[]", "[]", finding.WindowStart, finding.WindowEnd,
+			string(evidence), string(alternatives), string(checks), finding.WindowStart, finding.WindowEnd,
 			finding.RuleVersion); err != nil {
 			return fmt.Errorf("insert finding: %w", err)
 		}
