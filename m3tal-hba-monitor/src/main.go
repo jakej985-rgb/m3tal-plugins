@@ -20,7 +20,7 @@ import (
 const (
 	CanonicalProcessName = "m3tal-hba-monitor"
 	PluginName           = "hba-monitor"
-	PluginVersion        = "0.1.0"
+	PluginVersion        = "0.13.0"
 )
 
 // RPCRequest represents a standard JSON-RPC 2.0 request.
@@ -135,6 +135,8 @@ func (s *sampler) close() {
 // responses are written to writer; diagnostics belong on stderr.
 func runServer(reader io.Reader, writer io.Writer) {
 	initHbaSettings()
+	hbaHistory.ensure(time.Now(), currentHbaSettings().RetentionDays)
+	defer hbaHistory.close()
 	sample := startSampler()
 	defer sample.close()
 
@@ -232,6 +234,10 @@ var driveHistory = newDriveTracker()
 // sasHealthHistory keeps smartctl results for smart_interval. It is
 // process-local like the other baselines; HBA-10 owns durable history.
 var sasHealthHistory = newSASHealthCache()
+
+// kernelEventHistory keeps the recent kernel event ring. It is process-local
+// until HBA-10 persists the records.
+var kernelEventHistory = newEventHistory()
 
 // runDiscovery performs one bounded, read-only pass over sysfs.
 func runDiscovery() DiscoveryResult {
@@ -725,13 +731,137 @@ func collectResponseWithHealth(
 	telemetry["discovery"] = found
 	// The normalized model is derived from the same snapshot as the tables, but
 	// it is a separate contract: no table, header or row is consulted here.
-	telemetry["observations"] = buildObservationSetWithHealth(found, sasHealth)
+	observations := buildObservationSetWithHealth(found, sasHealth)
+	telemetry["observations"] = observations
+	telemetry["diagnostics"] = observations.Diagnostics
+	telemetry["alerts"] = observations.AlertReport
+	metrics := append(hbaCollectMetricsWithHealth(settings, sample, found, sasHealth), hbaFindingMetrics(observations.Diagnostics)...)
+	metrics = append(metrics, hbaAlertMetrics(observations.AlertReport)...)
+	tables := append(hbaCollectTablesWithHealth(found, sasHealth),
+		map[string]interface{}{
+			"id":      "hba_findings",
+			"title":   "Diagnostic Findings",
+			"headers": []string{"Observed", "Domain", "Code", "Severity", "Confidence", "Subject", "Message"},
+			"rows":    hbaFindingRows(observations.Findings),
+		},
+		map[string]interface{}{
+			"id":      "hba_diagnostics",
+			"title":   "Diagnostic Rules",
+			"headers": []string{"Rule Version", "Evaluated", "Status", "Findings", "Inconclusive"},
+			"rows":    hbaDiagnosticRows(observations.Diagnostics),
+		},
+		map[string]interface{}{
+			"id":      "hba_alerts",
+			"title":   "Alerts",
+			"headers": []string{"Severity", "State", "Code", "Domain", "Subject", "First Seen", "Last Seen", "Occurrences", "Message"},
+			"rows":    hbaAlertRows(observations.Alerts),
+		},
+		map[string]interface{}{
+			"id":      "hba_alert_rules",
+			"title":   "Alert Rules",
+			"headers": []string{"Rule Version", "Enabled", "State", "Active", "Resolved", "Suppressed", "Delivery", "Delivery Failures", "Last Error"},
+			"rows":    hbaAlertReportRows(observations.AlertReport),
+		},
+	)
 	return map[string]interface{}{
 		"status":    "ok",
 		"timestamp": time.Now().Unix(),
 		"healthy":   found.Status == discoveryOK,
-		"metrics":   hbaCollectMetricsWithHealth(settings, sample, found, sasHealth),
-		"tables":    hbaCollectTablesWithHealth(found, sasHealth),
+		"metrics":   metrics,
+		"tables":    tables,
+		"telemetry": telemetry,
+		"message":   discoveryMessage(found),
+	}
+}
+
+// collectResponseWithHealthAndEvents adds the kernel event ring and its source
+// report. Events never change the discovery status or the healthy flag.
+func collectResponseWithHealthAndEvents(
+	settings hbaSettings,
+	sample *sampler,
+	found DiscoveryResult,
+	sasHealth map[string]SASSCSIHealth,
+	events []ControllerEvent,
+	eventReport EventSourceReport,
+) map[string]interface{} {
+	observations := buildObservationSetWithHealthAndEvents(found, sasHealth, events)
+	return collectResponseFromObservations(settings, sample, found, sasHealth, events, eventReport, observations)
+}
+
+// collectResponseFromObservations builds the response from the one observation
+// set already used for history. Building it twice would advance counters and
+// alerts twice for the same pass.
+func collectResponseFromObservations(
+	settings hbaSettings,
+	sample *sampler,
+	found DiscoveryResult,
+	sasHealth map[string]SASSCSIHealth,
+	events []ControllerEvent,
+	eventReport EventSourceReport,
+	observations ObservationSet,
+) map[string]interface{} {
+	telemetry := hbaSettingsPayload(settings)
+	telemetry["discovery"] = found
+	telemetry["event_source"] = eventReport
+	history := hbaHistory.status()
+	telemetry["history"] = history
+	telemetry["observations"] = observations
+	telemetry["diagnostics"] = observations.Diagnostics
+	telemetry["alerts"] = observations.AlertReport
+	metrics := append(hbaCollectMetricsWithHealth(settings, sample, found, sasHealth), hbaEventMetrics(eventReport)...)
+	metrics = append(metrics, hbaHistoryMetrics(history)...)
+	metrics = append(metrics, hbaFindingMetrics(observations.Diagnostics)...)
+	metrics = append(metrics, hbaAlertMetrics(observations.AlertReport)...)
+	tables := append(hbaCollectTablesWithHealth(found, sasHealth),
+		map[string]interface{}{
+			"id":      "hba_events",
+			"title":   "Kernel Events",
+			"headers": []string{"Observed", "Type", "Severity", "Controller", "Device", "Message", "Source"},
+			"rows":    hbaEventRows(events),
+		},
+		map[string]interface{}{
+			"id":      "hba_event_source",
+			"title":   "Kernel Event Source",
+			"headers": []string{"Source", "State", "Events", "Detail"},
+			"rows":    hbaEventSourceRow(eventReport),
+		},
+		map[string]interface{}{
+			"id":      "hba_history",
+			"title":   "History Store",
+			"headers": []string{"Available", "Path", "Schema", "Writes", "Dropped", "Last Error"},
+			"rows":    hbaHistoryRow(history),
+		},
+		map[string]interface{}{
+			"id":      "hba_findings",
+			"title":   "Diagnostic Findings",
+			"headers": []string{"Observed", "Domain", "Code", "Severity", "Confidence", "Subject", "Message"},
+			"rows":    hbaFindingRows(observations.Findings),
+		},
+		map[string]interface{}{
+			"id":      "hba_diagnostics",
+			"title":   "Diagnostic Rules",
+			"headers": []string{"Rule Version", "Evaluated", "Status", "Findings", "Inconclusive"},
+			"rows":    hbaDiagnosticRows(observations.Diagnostics),
+		},
+		map[string]interface{}{
+			"id":      "hba_alerts",
+			"title":   "Alerts",
+			"headers": []string{"Severity", "State", "Code", "Domain", "Subject", "First Seen", "Last Seen", "Occurrences", "Message"},
+			"rows":    hbaAlertRows(observations.Alerts),
+		},
+		map[string]interface{}{
+			"id":      "hba_alert_rules",
+			"title":   "Alert Rules",
+			"headers": []string{"Rule Version", "Enabled", "State", "Active", "Resolved", "Suppressed", "Delivery", "Delivery Failures", "Last Error"},
+			"rows":    hbaAlertReportRows(observations.AlertReport),
+		},
+	)
+	return map[string]interface{}{
+		"status":    "ok",
+		"timestamp": time.Now().Unix(),
+		"healthy":   found.Status == discoveryOK,
+		"metrics":   metrics,
+		"tables":    tables,
 		"telemetry": telemetry,
 		"message":   discoveryMessage(found),
 	}
@@ -739,9 +869,16 @@ func collectResponseWithHealth(
 
 func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
 	settings := currentHbaSettings()
+	if interval, err := time.ParseDuration(settings.SampleInterval); err == nil && interval > 0 {
+		hbaCounters.setExpected(interval)
+	}
+	hbaAlerts.configure(settings.AlertsEnabled, settings.AlertCooldown)
 	found := runDiscovery()
 	sasHealth := collectSASHealth(settings, found, newSASHealthProber(), sasHealthHistory, time.Now())
-	sendResult(writer, req.ID, collectResponseWithHealth(settings, sample, found, sasHealth))
+	events, eventReport := kernelEventHistory.poll(settings, found, time.Now())
+	observations := buildObservationSetWithHealthAndEvents(found, sasHealth, events)
+	hbaHistory.record(historyRecordFromCollect(settings, found, events, eventReport, observations))
+	sendResult(writer, req.ID, collectResponseFromObservations(settings, sample, found, sasHealth, events, eventReport, observations))
 }
 
 func handleAction(writer io.Writer, req *RPCRequest, sample *sampler) {
@@ -799,6 +936,7 @@ func handleAction(writer io.Writer, req *RPCRequest, sample *sampler) {
 
 func handleShutdown(writer io.Writer, req *RPCRequest, sample *sampler) {
 	sample.close()
+	hbaHistory.close()
 	sendResult(writer, req.ID, map[string]string{"status": "ok"})
 }
 

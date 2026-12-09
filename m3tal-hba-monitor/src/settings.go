@@ -22,6 +22,8 @@ type hbaSettings struct {
 	SmartInterval    string `json:"smart_interval"`
 	CollectEvents    bool   `json:"collect_events"`
 	EventInterval    string `json:"event_interval"`
+	AlertsEnabled    bool   `json:"alerts_enabled"`
+	AlertCooldown    string `json:"alert_cooldown"`
 	UIRefreshSeconds int    `json:"ui_refresh_seconds"`
 	UIShowEmptyPhys  bool   `json:"ui_show_empty_phys"`
 }
@@ -41,6 +43,8 @@ func defaultHbaSettings() hbaSettings {
 		SmartInterval:    "5m",
 		CollectEvents:    true,
 		EventInterval:    "10s",
+		AlertsEnabled:    true,
+		AlertCooldown:    "15m",
 		UIRefreshSeconds: 30,
 		UIShowEmptyPhys:  false,
 	}
@@ -65,6 +69,14 @@ func applyHbaEnvironment(settings hbaSettings) hbaSettings {
 	}
 	if envFlagDisabled("M3TAL_HBA_COLLECT_EVENTS") {
 		settings.CollectEvents = false
+	}
+	if envFlagDisabled("M3TAL_HBA_ALERTS_ENABLED") {
+		settings.AlertsEnabled = false
+	}
+	if value := strings.TrimSpace(os.Getenv("M3TAL_HBA_ALERT_COOLDOWN")); value != "" {
+		if cooldown, err := time.ParseDuration(value); err == nil && cooldown >= minAlertCooldown && cooldown <= maxAlertCooldown {
+			settings.AlertCooldown = cooldown.String()
+		}
 	}
 	return settings
 }
@@ -227,6 +239,23 @@ func validateHbaSettings(current hbaSettings, values map[string]interface{}) (hb
 		}
 		settings.EventInterval = interval
 	}
+	if raw, ok := values["alerts_enabled"]; ok {
+		value, valid := raw.(bool)
+		if !valid {
+			return settings, fmt.Errorf("alerts_enabled must be a boolean")
+		}
+		settings.AlertsEnabled = value
+	}
+	if raw, ok := values["alert_cooldown"]; ok {
+		value, valid := raw.(string)
+		if !valid {
+			return settings, fmt.Errorf("alert_cooldown must be a duration such as 15m")
+		}
+		if _, err := time.ParseDuration(value); err != nil {
+			return settings, fmt.Errorf("alert_cooldown must be a duration such as 15m")
+		}
+		settings.AlertCooldown = value
+	}
 	if raw, ok := values["ui_refresh_seconds"]; ok {
 		seconds, valid := settingInt(raw)
 		if !valid || seconds < minUIRefreshSeconds || seconds > maxUIRefreshSeconds {
@@ -269,6 +298,9 @@ func validateCompleteHbaSettings(settings hbaSettings) error {
 	}
 	if interval, err := time.ParseDuration(settings.EventInterval); err != nil || interval <= 0 {
 		return fmt.Errorf("event_interval must be a positive duration such as 10s")
+	}
+	if cooldown, err := time.ParseDuration(settings.AlertCooldown); err != nil || cooldown < minAlertCooldown || cooldown > maxAlertCooldown {
+		return fmt.Errorf("alert_cooldown must be a duration between 0s and 24h")
 	}
 	if settings.RetentionDays < minRetentionDays || settings.RetentionDays > maxRetentionDays {
 		return fmt.Errorf("retention_days must be an integer between %d and %d", minRetentionDays, maxRetentionDays)
@@ -319,6 +351,9 @@ func hbaSettingsPayload(settings hbaSettings) map[string]interface{} {
 		"collect_events":          settings.CollectEvents,
 		"event_interval":          settings.EventInterval,
 		"event_interval_seconds":  durationSeconds("event_interval", settings.EventInterval, 10*time.Second),
+		"alerts_enabled":          settings.AlertsEnabled,
+		"alert_cooldown":          settings.AlertCooldown,
+		"alert_cooldown_seconds":  durationSeconds("alert_cooldown", settings.AlertCooldown, 15*time.Minute),
 		"ui_refresh_seconds":      settings.UIRefreshSeconds,
 		"ui_show_empty_phys":      settings.UIShowEmptyPhys,
 	}

@@ -26,6 +26,7 @@ var maxTrackedDrives = 1024
 type DriveChange struct {
 	Kind              string `json:"kind"`
 	SubjectKey        string `json:"subject_key"`
+	PCIAddress        string `json:"pci_address,omitempty"`
 	LinuxPath         string `json:"linux_path,omitempty"`
 	PreviousLinuxPath string `json:"previous_linux_path,omitempty"`
 	FirstSeen         string `json:"first_seen,omitempty"`
@@ -49,12 +50,13 @@ type driveTracker struct {
 }
 
 type driveTracked struct {
-	firstSeen string
-	lastSeen  string
-	lastPass  uint64
-	present   bool
-	linuxPath string
-	aliases   []string
+	firstSeen  string
+	lastSeen   string
+	lastPass   uint64
+	present    bool
+	linuxPath  string
+	pciAddress string
+	aliases    []string
 }
 
 func newDriveTracker() *driveTracker {
@@ -187,12 +189,13 @@ func (t *driveTracker) observeDrive(
 		device.FirstSeen = observedAt
 		device.LastSeen = observedAt
 		t.entries[key] = &driveTracked{
-			firstSeen: observedAt,
-			lastSeen:  observedAt,
-			lastPass:  t.pass,
-			present:   true,
-			linuxPath: device.KernelName,
-			aliases:   driveIdentityAliases(*device),
+			firstSeen:  observedAt,
+			lastSeen:   observedAt,
+			lastPass:   t.pass,
+			present:    true,
+			linuxPath:  device.KernelName,
+			pciAddress: device.PCIAddress,
+			aliases:    driveIdentityAliases(*device),
 		}
 		if t.pass > 1 && !wasAmbiguous {
 			return newDriveChange(driveChangeAdded, key, *device, observedAt, "", "drive appeared after the baseline"), true
@@ -236,6 +239,7 @@ func (t *driveTracker) observeDrive(
 	entry.lastPass = t.pass
 	entry.present = true
 	entry.linuxPath = device.KernelName
+	entry.pciAddress = device.PCIAddress
 	// Keep every identifier this tracked drive has ever evidenced. A later
 	// identifier change then migrates history instead of losing the alias.
 	entry.aliases = sortedUniqueStrings(append(entry.aliases, driveIdentityAliases(*device)...))
@@ -261,6 +265,7 @@ func (t *driveTracker) expireMissing(seen map[string]bool, observedAt string) []
 		changes = append(changes, DriveChange{
 			Kind:              driveChangeRemoved,
 			SubjectKey:        key,
+			PCIAddress:        entry.pciAddress,
 			PreviousLinuxPath: linuxPathOf(entry.linuxPath),
 			FirstSeen:         entry.firstSeen,
 			LastSeen:          entry.lastSeen,
@@ -398,6 +403,7 @@ func newDriveChange(
 	change := DriveChange{
 		Kind:       kind,
 		SubjectKey: key,
+		PCIAddress: device.PCIAddress,
 		LinuxPath:  linuxPathOf(device.KernelName),
 		FirstSeen:  device.FirstSeen,
 		LastSeen:   device.LastSeen,

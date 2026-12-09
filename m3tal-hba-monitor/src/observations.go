@@ -19,6 +19,16 @@ func buildObservationSet(found DiscoveryResult) ObservationSet {
 // tables are built from, but never consumes a table: the model stays independent
 // of any UI rendering.
 func buildObservationSetWithHealth(found DiscoveryResult, sasHealth map[string]SASSCSIHealth) ObservationSet {
+	return buildObservationSetWithHealthAndEvents(found, sasHealth, nil)
+}
+
+// buildObservationSetWithHealthAndEvents adds the kernel event ring. The event
+// slice is copied and sorted so the payload order is deterministic.
+func buildObservationSetWithHealthAndEvents(
+	found DiscoveryResult,
+	sasHealth map[string]SASSCSIHealth,
+	collectedEvents []ControllerEvent,
+) ObservationSet {
 	observedAt := observationTimestamp(found)
 
 	controllers := make([]Controller, 0, len(found.Adapters))
@@ -54,17 +64,29 @@ func buildObservationSetWithHealth(found DiscoveryResult, sasHealth map[string]S
 
 	ports, phys, enclosures, topologyFindings := topologyObservations(found, controllerKeys, devices, observedAt)
 	linkStorageDevicePorts(devices, ports)
+	observePHYTrends(phys, observedAt)
+	observeDriveTrends(devices, observedAt)
 
-	// Event and alert collection are later HBA tasks. Empty slices keep the
-	// serialized contract stable instead of omitting the keys.
-	events := []ControllerEvent{}
+	// Events are copied and sorted so the payload order is deterministic.
+	events := append([]ControllerEvent{}, collectedEvents...)
+	sort.SliceStable(events, func(i, j int) bool {
+		if events[i].ObservedAt != events[j].ObservedAt {
+			return events[i].ObservedAt < events[j].ObservedAt
+		}
+		return events[i].ID < events[j].ID
+	})
 	findings := append([]DiagnosticFinding{}, topologyFindings...)
 	findings = append(findings, driveFindings(found.DriveChanges)...)
-	alerts := []Alert{}
 
 	sort.Slice(controllers, func(i, j int) bool { return controllers[i].Key < controllers[j].Key })
 	sort.Slice(links, func(i, j int) bool { return links[i].ControllerKey < links[j].ControllerKey })
 	sort.Slice(devices, func(i, j int) bool { return devices[i].Key < devices[j].Key })
+	observeAERTrends(links, observedAt)
+
+	diagnostics := evaluateDiagnosticsWithControllers(found, controllers, devices, phys, links, events, observedAt)
+	findings = append(findings, diagnostics.Findings...)
+	sort.SliceStable(findings, func(i, j int) bool { return findings[i].ID < findings[j].ID })
+	alertReport, alerts := hbaAlerts.evaluate(found, controllers, links, events, diagnostics, observedAt)
 
 	return ObservationSet{
 		ModelVersion:     ModelVersion,
@@ -79,6 +101,8 @@ func buildObservationSetWithHealth(found DiscoveryResult, sasHealth map[string]S
 		Events:           events,
 		Findings:         findings,
 		Alerts:           alerts,
+		AlertReport:      alertReport,
+		Diagnostics:      diagnostics,
 		Health:           healthSnapshotFrom(found, controllers, devices, links, observedAt),
 		Summary: ObservationSummary{
 			Controllers:    len(controllers),

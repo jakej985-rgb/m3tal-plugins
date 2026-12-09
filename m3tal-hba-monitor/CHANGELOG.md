@@ -203,6 +203,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.13.0] - 2026-12-09
+
+### Added
+- HBA-09 kernel, SCSI, driver and controller event collection through a bounded, kernel-only
+  journal read with a fixed executable path, normalized types and severities, duplicate
+  suppression, evidence-based hardware association and a non-fatal source report.
+- HBA-10 SQLite history with versioned transactional migrations, indexes, configurable retention
+  and a bounded asynchronous writer. The store covers passes, controllers, PCIe links, SAS PHYs,
+  drives, events, findings, alerts and collection health, and survives restart and package upgrade.
+- HBA-11 shared counter trends for PCIe AER, SAS PHY and drive counters: baseline, delta, rate,
+  reset, wrap, unknown and unavailable states, actual elapsed time, sample count and window
+  coverage. Missing samples never become zero, and resets are retained in history.
+- HBA-12 seven versioned diagnostic rules with evidence, confidence, alternatives, recommended
+  checks and an observation window. A single counter cannot produce a high-confidence fault, and
+  weak or conflicting evidence stays inconclusive.
+- HBA-13 alerts with critical, high, warning, notice and info severities, deduplication, cooldown,
+  recovery, evidence and SQLite history. Alerts are returned in `m3tal.collect`; no Core push or
+  streaming capability is assumed, and a delivery failure does not stop monitoring.
+- Settings `alerts_enabled` and `alert_cooldown`, including validation, persistence and environment
+  overrides.
+
+### Changed
+- Plugin version is now `0.13.0`; the handshake version matches the manifest.
+- The collector adds diagnostic, alert and alert-rule tables, plus finding, alert and delivery
+  metrics. The normalized observation payload adds counter trends, diagnostics and alert reports.
+
 ## [0.8.0] - 2026-12-09
 
 ### 🚀 Changes & Improvements

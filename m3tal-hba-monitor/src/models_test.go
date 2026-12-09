@@ -279,7 +279,7 @@ func TestObservationSetJSONRoundTrip(t *testing.T) {
 	if object["model_version"] != ModelVersion || object["identity_contract"] != IdentityContractVersion {
 		t.Fatalf("payload does not carry its versions: %#v", object)
 	}
-	for _, key := range []string{"controllers", "pcie_links", "sas_ports", "sas_phys", "storage_devices", "events", "findings", "alerts", "health", "summary"} {
+	for _, key := range []string{"controllers", "pcie_links", "sas_ports", "sas_phys", "storage_devices", "events", "findings", "alerts", "alert_report", "diagnostics", "health", "summary"} {
 		if _, ok := object[key]; !ok {
 			t.Fatalf("payload is missing %q: %#v", key, object)
 		}
@@ -916,7 +916,7 @@ func TestCollectionResponseCarriesModelWithoutUIRows(t *testing.T) {
 	}
 
 	tables, ok := decoded["tables"].([]interface{})
-	if !ok || len(tables) != 3 {
+	if !ok || len(tables) != 7 {
 		t.Fatalf("UI tables must remain a separate contract: %#v", decoded["tables"])
 	}
 }
