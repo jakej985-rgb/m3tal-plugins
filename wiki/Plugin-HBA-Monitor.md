@@ -8,7 +8,7 @@
 - **UI Route**: `/storage` (`HBA` tab, `hba_monitor`)
 - **Widget**: `hba-overview` (`HBA Health`)
 - **Capabilities**: `collector`, `settings`, `ui_view`, `ui_widget`
-- **Host Requirements**: `lspci`, `smartctl` (`root: false`)
+- **Host Requirements**: `smartctl` from `smartmontools` (`root: false`)
 
 ## Overview
 

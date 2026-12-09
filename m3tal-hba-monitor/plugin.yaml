@@ -71,8 +71,9 @@ spec:
     transport: stdio
   requirements:
     binaries:
-    - lspci
     - smartctl
+    debian_packages:
+    - smartmontools
     root: false
   widgets:
   - id: hba-overview

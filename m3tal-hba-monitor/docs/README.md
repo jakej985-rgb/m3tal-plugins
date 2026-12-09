@@ -96,7 +96,8 @@ Sources, states, identity rules and bounds are documented in the
 
 **Permissions.** The plugin runs unprivileged. Most discovery attributes are world-readable; when a
 distribution restricts them, the affected source reports `permission_denied` and the rest of the
-pass still succeeds. `smartctl` needs read access to the whole SCSI disk. If the plugin user cannot
+pass still succeeds. The Debian package depends on `smartmontools`; manual installs must install it
+too. `smartctl` needs read access to the whole SCSI disk. If the plugin user cannot
 open `/dev/sdX`, SAS/SCSI health reports `permission_denied`; no privileged helper is added.
 
 ## Data model

@@ -13,6 +13,11 @@ if [ ! -f "$PLUGIN_DIR/plugin.yaml" ]; then
     exit 1
 fi
 
+if ! python3 -c "import yaml" >/dev/null 2>&1; then
+    echo "Error: PyYAML is required to read plugin.yaml (python3 -m pip install pyyaml)." >&2
+    exit 1
+fi
+
 # Extract metadata using python or grep
 VERSION=$(python3 -c "
 import yaml, sys
@@ -55,6 +60,28 @@ except Exception:
 if [ -z "$PKG_NAME" ]; then
     CLEAN_PLUGIN=$(echo "$PLUGIN" | sed 's/^m3tal-//')
     PKG_NAME="m3tal-plugin-$CLEAN_PLUGIN"
+fi
+
+# Extract optional Debian package dependencies from the manifest.
+if ! DEBIAN_PACKAGES=$(python3 -c "
+import re, sys, yaml
+with open('$PLUGIN_DIR/plugin.yaml') as f:
+    data = yaml.safe_load(f)
+packages = data.get('spec', {}).get('requirements', {}).get('debian_packages', [])
+if not isinstance(packages, list):
+    sys.exit('spec.requirements.debian_packages must be a list')
+valid = []
+for package in packages:
+    name = str(package).strip()
+    if not re.fullmatch(r'[a-z0-9][a-z0-9+.-]*', name):
+        sys.exit(f'invalid Debian package name: {name!r}')
+    if name not in valid:
+        valid.append(name)
+if valid:
+    print(', ' + ', '.join(valid))
+"); then
+    echo "Error: invalid or unreadable spec.requirements.debian_packages in $PLUGIN_DIR/plugin.yaml" >&2
+    exit 1
 fi
 
 DEB_NAME="${PKG_NAME}_${CLEAN_VERSION}_amd64.deb"
@@ -113,7 +140,7 @@ Architecture: amd64
 Maintainer: M3tal Community <maintainers@m3tal.io>
 Section: utils
 Priority: optional
-Depends: m3tal (>= 0.3.0)
+Depends: m3tal (>= 0.3.0)${DEBIAN_PACKAGES}
 Description: M3TAL official plugin for $PLUGIN
  Standalone external plugin for the M3TAL Linux Supervisor and Control Plane.
 EOF

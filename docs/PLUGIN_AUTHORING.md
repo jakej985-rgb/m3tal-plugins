@@ -59,6 +59,13 @@ Supported Core capabilities today:
 
 Do not declare unsupported capability names such as `websocket_stream`, `inference_runner`, or `job_queue` unless Core support is added first.
 
+Optional packaging metadata can live under `spec.requirements`. Core does not enforce it. The
+plugin must still degrade cleanly when a host tool is missing.
+
+- `spec.requirements.binaries`: host tools the plugin uses.
+- `spec.requirements.debian_packages`: Debian packages that provide those tools. The repository
+  packaging script adds these names to the generated `Depends` field.
+
 ## Process naming
 
 Set the process name to the canonical `m3tal-<name>` value. Go plugins can use `prctl(PR_SET_NAME)` or the repo's existing naming helper so `top`, `htop`, systemd-cgls, and Core process views show the canonical name.

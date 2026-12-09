@@ -366,6 +366,11 @@ proven `sas`; SATA and unresolved protocols are never probed. The plugin invokes
 `/usr/sbin/smartctl` with structured arguments (`--json --all --device=scsi /dev/sdX`). It does
 not use a shell, does not start a self-test, and does not write to the drive.
 
+**Package dependency.** The Debian package depends on `smartmontools`, which provides
+`/usr/sbin/smartctl` on Debian, Ubuntu and Linux Mint. For a manual build or non-package install,
+run `sudo apt install smartmontools`. If the tool is absent, SAS/SCSI health reports `unavailable`
+and the rest of collection continues.
+
 **Evidence.** The probe reads the SCSI informational-exceptions, temperature, error-counter and
 grown-defect pages. `smart_status.passed` and smartctl's failing-disk bit form the drive verdict. A
 failed SMART status, a failing-disk bit or a non-zero reported `total_uncorrected_errors` count
@@ -509,3 +514,5 @@ make test-ipc   # JSON-RPC handshake, collect, and shutdown smoke test
 sudo apt update
 sudo apt install -y m3tal-plugin-hba-monitor
 ```
+
+The package installs `smartmontools` as a dependency.
