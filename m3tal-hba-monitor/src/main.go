@@ -229,6 +229,10 @@ var topologyHistory = newTopologyTracker()
 // baseline, and durable history stays HBA-10's responsibility.
 var driveHistory = newDriveTracker()
 
+// sasHealthHistory keeps smartctl results for smart_interval. It is
+// process-local like the other baselines; HBA-10 owns durable history.
+var sasHealthHistory = newSASHealthCache()
+
 // runDiscovery performs one bounded, read-only pass over sysfs.
 func runDiscovery() DiscoveryResult {
 	now := time.Now()
@@ -345,9 +349,21 @@ func discoveryMessage(found DiscoveryResult) string {
 	)
 }
 
-// hbaCollectMetrics builds the collector metrics, including how much the last
-// discovery pass actually managed to read.
+// hbaCollectMetrics builds the collector metrics without drive-health probes.
+// The collector wraps this with the SAS/SCSI results from the same pass.
 func hbaCollectMetrics(settings hbaSettings, sample *sampler, found DiscoveryResult) []map[string]interface{} {
+	return hbaCollectMetricsWithHealth(settings, sample, found, nil)
+}
+
+// hbaCollectMetricsWithHealth builds the collector metrics, including how much
+// the last discovery pass actually managed to read and the SAS/SCSI health
+// counts. Health is additive evidence; it never changes the discovery status.
+func hbaCollectMetricsWithHealth(
+	settings hbaSettings,
+	sample *sampler,
+	found DiscoveryResult,
+	sasHealth map[string]SASSCSIHealth,
+) []map[string]interface{} {
 	interval := durationSeconds("sample_interval", settings.SampleInterval, 30*time.Second)
 	lastSampleUnix := 0.0
 	if lastSample := sample.lastSample(); !lastSample.IsZero() {
@@ -372,7 +388,30 @@ func hbaCollectMetrics(settings hbaSettings, sample *sampler, found DiscoveryRes
 		hbaMetric("hba_discovery_duration_ms", float64(found.DurationMS), "milliseconds"),
 		hbaMetric("hba_discovery_sources_failed", float64(hbaFailedSources(found.Sources)), "count"),
 	}
+	metrics = append(metrics, hbaSASHealthMetrics(sasHealth)...)
 	return append(metrics, hbaPCIeMetrics(found.Adapters)...)
+}
+
+// hbaSASHealthMetrics counts SAS/SCSI health records. Status counts cover the
+// drive verdict, and availability counts cover missing or unsupported evidence;
+// a failure record stays status unknown with a distinct availability.
+func hbaSASHealthMetrics(sasHealth map[string]SASSCSIHealth) []map[string]interface{} {
+	statusCounts := map[HealthStatus]int{}
+	availabilityCounts := map[Availability]int{}
+	for _, health := range sasHealth {
+		statusCounts[health.Status]++
+		availabilityCounts[health.Availability]++
+	}
+	return []map[string]interface{}{
+		hbaMetric("hba_sas_scsi_health_drives_total", float64(len(sasHealth)), "count"),
+		hbaMetric("hba_sas_scsi_health_ok_total", float64(statusCounts[HealthOK]), "count"),
+		hbaMetric("hba_sas_scsi_health_degraded_total", float64(statusCounts[HealthDegraded]), "count"),
+		hbaMetric("hba_sas_scsi_health_unknown_total", float64(statusCounts[HealthUnknown]), "count"),
+		hbaMetric("hba_sas_scsi_health_unavailable_total", float64(availabilityCounts[AvailabilityUnavailable]), "count"),
+		hbaMetric("hba_sas_scsi_health_unsupported_total", float64(availabilityCounts[AvailabilityUnsupported]), "count"),
+		hbaMetric("hba_sas_scsi_health_permission_denied_total", float64(availabilityCounts[AvailabilityPermissionDenied]), "count"),
+		hbaMetric("hba_sas_scsi_health_error_total", float64(availabilityCounts[AvailabilityError]), "count"),
+	}
 }
 
 // hbaPCIeMetrics reports the additive PCIe/AER counts. AER sums include only
@@ -480,10 +519,18 @@ func hbaUnknownAdapters(adapters []Adapter) int {
 	return unknown
 }
 
-// hbaDeviceRows renders discovered HBA drives as table rows. Non-HBA block
-// devices stay in the raw snapshot but never appear as HBA drives. The Linux
-// path is shown for operators next to the identity that is actually used.
+// hbaDeviceRows renders discovered HBA drives without health probes. The
+// collector wraps this with the SAS/SCSI results from the same pass.
 func hbaDeviceRows(found DiscoveryResult) [][]string {
+	return hbaDeviceRowsWithHealth(found, nil)
+}
+
+// hbaDeviceRowsWithHealth renders discovered HBA drives as table rows. Non-HBA
+// block devices stay in the raw snapshot but never appear as HBA drives. The
+// Linux path is shown for operators next to the identity that is actually used,
+// and SAS health is shown only for the drive it was collected for.
+func hbaDeviceRowsWithHealth(found DiscoveryResult, sasHealth map[string]SASSCSIHealth) [][]string {
+	observedAt := observationTimestamp(found)
 	drives := hbaStorageDevices(found)
 	keyCounts := map[string]int{}
 	for _, device := range drives {
@@ -495,6 +542,8 @@ func hbaDeviceRows(found DiscoveryResult) [][]string {
 	for _, device := range drives {
 		ambiguous := keyCounts[driveHistoryKey(device)] > 1
 		identity, basis := driveTableIdentity(device, ambiguous)
+		health, hasHealth := sasHealth[sasHealthKey(device)]
+		sas := driveHealthFor(device.Protocol, observedAt, health, hasHealth).SASSCSI
 		rows = append(rows, []string{
 			identity,
 			basis,
@@ -511,9 +560,42 @@ func hbaDeviceRows(found DiscoveryResult) [][]string {
 			device.PCIAddress,
 			timestampText(device.FirstSeen),
 			timestampText(device.LastSeen),
+			sasHealthTableText(sas),
+			measurementTableText(sas.Temperature),
+			measurementTableText(sas.MediaErrors),
+			measurementTableText(sas.GrownDefects),
 		})
 	}
 	return rows
+}
+
+// sasHealthTableText keeps a status readable next to its availability. A failed
+// probe never looks like a healthy drive.
+func sasHealthTableText(health SASSCSIHealth) string {
+	status := string(health.Status)
+	if health.Availability != AvailabilityOK && health.Availability != AvailabilityUnknown {
+		status += " (" + string(health.Availability)
+		if health.Failure != "" {
+			status += ": " + health.Failure
+		}
+		status += ")"
+	}
+	return status
+}
+
+// measurementTableText renders one health measurement for a table cell. A
+// missing value shows its availability instead of a blank or a zero.
+func measurementTableText(measurement Measurement) string {
+	if measurement.Available() {
+		if measurement.Value != nil {
+			return strconv.FormatFloat(*measurement.Value, 'f', -1, 64) + " " + measurement.Unit
+		}
+		if measurement.Text != "" {
+			return measurement.Text
+		}
+		return "ok"
+	}
+	return "unavailable (" + string(measurement.Availability) + ")"
 }
 
 // driveTableIdentity shows the same stable identity the normalized model keys by.
@@ -588,8 +670,15 @@ func hbaPCIeRows(found DiscoveryResult) [][]string {
 	return rows
 }
 
-// hbaCollectTables builds the collector tables from one discovery pass.
+// hbaCollectTables builds the collector tables without health probes. The
+// collector wraps this with the SAS/SCSI results from the same pass.
 func hbaCollectTables(found DiscoveryResult) []map[string]interface{} {
+	return hbaCollectTablesWithHealth(found, nil)
+}
+
+// hbaCollectTablesWithHealth builds the collector tables from one discovery
+// pass and its SAS/SCSI health results.
+func hbaCollectTablesWithHealth(found DiscoveryResult, sasHealth map[string]SASSCSIHealth) []map[string]interface{} {
 	return []map[string]interface{}{
 		{
 			"id":      "hba_controllers",
@@ -603,9 +692,9 @@ func hbaCollectTables(found DiscoveryResult) []map[string]interface{} {
 			"headers": []string{
 				"Identity", "Identity Basis", "Linux Path", "Protocol", "Vendor", "Model", "Serial",
 				"WWN", "SAS Address", "Capacity", "SCSI Address", "Host", "Controller", "First Seen",
-				"Last Seen",
+				"Last Seen", "SAS Health", "SAS Temp", "Media Errors", "Grown Defects",
 			},
-			"rows": hbaDeviceRows(found),
+			"rows": hbaDeviceRowsWithHealth(found, sasHealth),
 		},
 		{
 			"id":      "hba_pcie_links",
@@ -616,21 +705,33 @@ func hbaCollectTables(found DiscoveryResult) []map[string]interface{} {
 	}
 }
 
-// collectResponse builds the m3tal.collect result. It is separate from the
-// handler so the whole response contract — health, message, metrics, tables and
-// adapter JSON — can be assembled from a fixture pass without real sysfs.
+// collectResponse builds the m3tal.collect result without health probes. It is
+// separate from the handler so the whole response contract can be assembled from
+// a fixture pass without real sysfs or smartctl.
 func collectResponse(settings hbaSettings, sample *sampler, found DiscoveryResult) map[string]interface{} {
+	return collectResponseWithHealth(settings, sample, found, nil)
+}
+
+// collectResponseWithHealth builds the m3tal.collect result. The normalized
+// model, metrics and tables all consume the same probe results, but none of them
+// consumes another's output.
+func collectResponseWithHealth(
+	settings hbaSettings,
+	sample *sampler,
+	found DiscoveryResult,
+	sasHealth map[string]SASSCSIHealth,
+) map[string]interface{} {
 	telemetry := hbaSettingsPayload(settings)
 	telemetry["discovery"] = found
 	// The normalized model is derived from the same snapshot as the tables, but
 	// it is a separate contract: no table, header or row is consulted here.
-	telemetry["observations"] = buildObservationSet(found)
+	telemetry["observations"] = buildObservationSetWithHealth(found, sasHealth)
 	return map[string]interface{}{
 		"status":    "ok",
 		"timestamp": time.Now().Unix(),
 		"healthy":   found.Status == discoveryOK,
-		"metrics":   hbaCollectMetrics(settings, sample, found),
-		"tables":    hbaCollectTables(found),
+		"metrics":   hbaCollectMetricsWithHealth(settings, sample, found, sasHealth),
+		"tables":    hbaCollectTablesWithHealth(found, sasHealth),
 		"telemetry": telemetry,
 		"message":   discoveryMessage(found),
 	}
@@ -639,7 +740,8 @@ func collectResponse(settings hbaSettings, sample *sampler, found DiscoveryResul
 func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
 	settings := currentHbaSettings()
 	found := runDiscovery()
-	sendResult(writer, req.ID, collectResponse(settings, sample, found))
+	sasHealth := collectSASHealth(settings, found, newSASHealthProber(), sasHealthHistory, time.Now())
+	sendResult(writer, req.ID, collectResponseWithHealth(settings, sample, found, sasHealth))
 }
 
 func handleAction(writer io.Writer, req *RPCRequest, sample *sampler) {

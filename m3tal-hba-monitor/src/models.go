@@ -299,6 +299,7 @@ type SASSCSIHealth struct {
 	Source       string       `json:"source"`
 	ObservedAt   string       `json:"observed_at"`
 	Reason       string       `json:"reason,omitempty"`
+	Failure      string       `json:"failure,omitempty"`
 	Temperature  Measurement  `json:"temperature"`
 	MediaErrors  Measurement  `json:"media_errors"`
 	GrownDefects Measurement  `json:"grown_defects"`

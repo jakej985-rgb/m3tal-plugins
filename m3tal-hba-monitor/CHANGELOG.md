@@ -132,6 +132,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   serial identity across SAS-address changes, missing hosts, unreadable block links and PCI
   identity, realistic class-symlink trees with partitions and AHCI hosts, port association and
   bounded lifecycle state.
+- HBA-08 native SAS/SCSI drive health: a read-only `smartctl` probe for SAS-protocol drives behind
+  a monitored HBA, with SMART status, temperature, uncorrected media errors and grown defects. A
+  failed SMART status, smartctl's failing-disk bit or non-zero uncorrected media errors degrades
+  only the drive's SAS/SCSI domain; grown defects are reported without a threshold, and media
+  errors never become a cable or controller verdict.
+- The probe uses `/usr/sbin/smartctl` and structured arguments, no shell, no self-tests and no
+  writes. A missing tool, permission denial, timeout, unsupported log page, malformed JSON,
+  truncated output, failed command, partial error-counter log and serial mismatch are separate
+  availability states and never stop discovery or topology. A failed command with partially parsed
+  evidence keeps its measurements but is not reported as usable. An optional `failure` code keeps
+  timeout, cancellation, command failure, identity mismatch, budget exhaustion, probe limits, a
+  missing execute bit and device access denial distinct.
+- Probe bounds: 2 s per drive, 256 KiB output, 64 drives, four concurrent processes and 8 s per
+  pass. `collect_smart` disables the probe and `smart_interval` caches usable or unsupported
+  results in process memory; failures retry on the next pass.
+- SATA ATA SMART and NVMe remain owned by `smart-disk`; SATA and unresolved-protocol drives are not
+  probed and keep an explicit uncollected SAS/SCSI domain.
+- Fixture coverage for healthy, degraded (SMART failure, media errors, smartctl exit status),
+  missing pages, permission denial, missing tool, timeout, malformed output, truncated output,
+  command failure with partial evidence, partial media counters, serial mismatch, invalid device
+  paths, SATA exclusion, caching/retry, probe limits and collector table/metrics wiring.
 
 ### Changed
 - PCIe enrichment adds at most seven reads per identified adapter under the existing pass budget;
@@ -140,7 +161,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sas_device`, `sas_expander`, `enclosure`, `block`). The `hba_controllers` host PHY count keeps
   its HBA-03 meaning and excludes expander PHYs; full PHY topology is reported separately.
 - The SAS PHY health domain now reports observed topology with `unknown` health: raw counters are
-  evidence, not a verdict. The SAS/SCSI drive-health domain remains unknown until its HBA task.
+  evidence, not a verdict. HBA-08 now supplies SAS/SCSI drive-health evidence for SAS drives.
 - `hba_controllers` rows are adapter-centric (PCI address, family, model, status, hosts, driver,
   firmware, SAS address, PHYs, drives) instead of host-centric.
 - `hba_controllers_total` now counts adapters; `hba_scsi_hosts_total` carries the previous
@@ -154,7 +175,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   address, capacity, SCSI address, controller and first/last seen.
 - The raw `block_devices` snapshot still carries every SCSI-attached block device and adds its
   attachment class/basis, size, protocol/basis, SAS address and lifecycle annotations; `plugin.yaml`
-  and settings are unchanged.
+  is unchanged.
+- The `hba_devices` collector table now includes `SAS Health`, `SAS Temp`, `Media Errors` and
+  `Grown Defects`; eight additive `hba_sas_scsi_health_*` metrics count records by drive status and
+  evidence availability, including permission-denied and error counts.
+- `collect_smart` now controls SAS/SCSI health probing for SAS drives, and `smart_interval`
+  controls the per-process probe cache.
 
 ## [0.1.0] - 2026-12-01
 
