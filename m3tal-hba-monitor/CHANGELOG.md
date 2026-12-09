@@ -175,6 +175,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.7.0] - 2026-12-09
+
+### 🚀 Changes & Improvements
+- **refactor(hba-monitor): simplify drive pass and alias handling** (`fa69ffc`)
+- **fix(hba-monitor): correct HBA-07 discovery on real sysfs** (`0567b64`)
+- **feat(hba-monitor): add HBA-07 drive discovery and stable identity (#96)** (`c54b564`)
+
+---
+
 ## [0.6.0] - 2026-12-01
 
 ### 🚀 Changes & Improvements
