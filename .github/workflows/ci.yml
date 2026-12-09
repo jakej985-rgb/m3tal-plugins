@@ -62,8 +62,24 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '20'
+
       - name: Install Audit Dependencies
         run: python3 -m pip install --disable-pip-version-check pyyaml
+
+      - name: Build bundled plugin UIs missing dist
+        run: |
+          set -euo pipefail
+          for pkg in ./*/ui/package.json; do
+            [ -f "$pkg" ] || continue
+            plugin_dir="$(dirname "$(dirname "$pkg")")"
+            if [ ! -f "$plugin_dir/ui/dist/index.html" ] && [ -f "$plugin_dir/Makefile" ]; then
+              make -C "$plugin_dir" build-ui
+            fi
+          done
 
       # `audit-all` aborts on the first plugin that fails, so the exit code is
       # the gate.
@@ -95,6 +111,11 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '20'
 
       - name: Install Build Dependencies
         run: |

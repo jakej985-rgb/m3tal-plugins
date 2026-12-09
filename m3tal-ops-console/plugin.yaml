@@ -1,0 +1,157 @@
+apiVersion: m3tal.io/v1alpha1
+kind: Plugin
+metadata:
+  name: ops-console
+  version: "0.1.0"
+  title: "Ops Console"
+  description: "First-party secure remote terminal, sandboxed execution, workspace files, SSH profiles, and controlled Docker operations."
+  author: "jakej985-rgb"
+  license: "MIT"
+  icon: "IconTerminal2"
+  package_name: "m3tal-plugin-ops-console"
+
+spec:
+  command: "./bin/m3tal-ops-console"
+  args: []
+  process_name: "m3tal-ops-console"
+  poll_interval: 5s
+
+  capabilities:
+    - collector
+    - actions
+    - ui_view
+    - settings
+
+  ui:
+    entry: "ui/dist/index.html"
+    route: "/ops-console"
+    category: "operations"
+    category_title: "Operations"
+    tab_id: "ops_console"
+    title: "Ops Console"
+    sidebar: true
+    order: 65
+    roles: ["admin", "operator"]
+
+  settings:
+    - id: "ops_console_listener"
+      title: "Ops Console Listener & Auth"
+      description: "Localhost-first HTTP/WebSocket listener, TLS, and origin policy"
+      category: "operations"
+      fields:
+        - key: "listen_addr"
+          label: "Listen Address"
+          type: "text"
+          default: "127.0.0.1:7685"
+          description: "Bind host:port for HTTP/WebSocket server (default localhost-only)"
+        - key: "base_path"
+          label: "Reverse Proxy Base Path"
+          type: "text"
+          default: "/"
+          description: "Optional URL path prefix when fronted by a reverse proxy"
+        - key: "allowed_origins"
+          label: "Allowed WebSocket Origins"
+          type: "text"
+          default: ""
+          description: "Comma-separated extra origins (e.g. https://m3tal.lan); same-origin is always allowed"
+    - id: "ops_console_sandbox"
+      title: "Terminal Sandbox & Limits"
+      description: "Linux-first sandbox backend, resource limits, and session timeouts"
+      category: "operations"
+      fields:
+        - key: "default_backend"
+          label: "Default Execution Backend"
+          type: "select"
+          options: ["native", "docker"]
+          default: "native"
+          description: "Primary sandbox backend (native Bubblewrap/namespaces recommended; zero Docker dependency)"
+        - key: "network_policy"
+          label: "Sandbox Network Policy"
+          type: "select"
+          options: ["none", "restricted", "allowed"]
+          default: "none"
+          description: "Network isolation policy inside native terminal sessions"
+        - key: "memory_limit_mb"
+          label: "Memory Limit (MB)"
+          type: "number"
+          default: 512
+          description: "Maximum memory per terminal session"
+        - key: "cpu_quota_percent"
+          label: "CPU Quota (%)"
+          type: "number"
+          default: 100
+          description: "Maximum CPU quota per session (100 = 1 core)"
+        - key: "max_pids"
+          label: "Max Processes (PIDs)"
+          type: "number"
+          default: 128
+          description: "Maximum processes inside a sandboxed session"
+        - key: "max_concurrent_sessions"
+          label: "Max Concurrent Sessions"
+          type: "number"
+          default: 3
+          description: "Maximum active sessions per principal"
+        - key: "idle_timeout_minutes"
+          label: "Idle Timeout (Minutes)"
+          type: "number"
+          default: 30
+          description: "Terminate idle sessions after N minutes"
+        - key: "max_duration_minutes"
+          label: "Max Session Duration (Minutes)"
+          type: "number"
+          default: 120
+          description: "Absolute session lifetime limit in minutes"
+    - id: "ops_console_optional"
+      title: "Optional Subsystems (Default Deny)"
+      description: "Explicit opt-in toggles for SSH Host Access and Docker Operations"
+      category: "operations"
+      fields:
+        - key: "ssh_enabled"
+          label: "Enable SSH Host Access"
+          type: "boolean"
+          default: false
+          description: "Allow SSH sessions to explicitly configured and pinned host profiles"
+        - key: "ssh_agent_enabled"
+          label: "Enable External SSH Agent"
+          type: "boolean"
+          default: false
+          description: "Allow using SSH_AUTH_SOCK for agent-backed profiles (forwarding stays disabled)"
+        - key: "docker_enabled"
+          label: "Enable Docker Operations"
+          type: "boolean"
+          default: false
+          description: "Enable controlled Docker adapter (read-only inventory/logs first)"
+        - key: "docker_terminal_enabled"
+          label: "Enable Docker Sandbox Terminal Backend"
+          type: "boolean"
+          default: false
+          description: "Allow launching isolated Docker terminal containers (requires docker_enabled)"
+        - key: "docker_lifecycle_enabled"
+          label: "Enable Allowlisted Container Lifecycle"
+          type: "boolean"
+          default: false
+          description: "Allow confirmed start/stop/restart on allowlisted containers"
+        - key: "docker_host"
+          label: "Docker Engine Endpoint"
+          type: "text"
+          default: "unix:///var/run/docker.sock"
+          description: "Controlled adapter socket path (never exposed inside user terminal shells)"
+        - key: "docker_exec_enabled"
+          label: "Enable Constrained Container Exec"
+          type: "boolean"
+          default: false
+          description: "Allow exec into explicitly allowlisted containers (requires docker_enabled)"
+        - key: "docker_allowed_containers"
+          label: "Allowed Docker Containers"
+          type: "text"
+          default: ""
+          description: "Comma-separated container names/IDs permitted for lifecycle or exec"
+
+  rpc:
+    protocol: "jsonrpc-2.0"
+    transport: "stdio"
+
+  requirements:
+    binaries:
+      - bwrap
+    root: false
