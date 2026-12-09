@@ -137,7 +137,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed SMART status, smartctl's failing-disk bit or non-zero uncorrected media errors degrades
   only the drive's SAS/SCSI domain; grown defects are reported without a threshold, and media
   errors never become a cable or controller verdict.
-- The probe uses a fixed binary path and structured arguments, no shell, no self-tests and no
+- The probe uses `/usr/sbin/smartctl` and structured arguments, no shell, no self-tests and no
   writes. A missing tool, permission denial, timeout, unsupported log page, malformed JSON,
   truncated output, failed command, partial error-counter log and serial mismatch are separate
   availability states and never stop discovery or topology. A failed command with partially parsed

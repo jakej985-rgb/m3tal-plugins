@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -49,14 +48,6 @@ var (
 	maxSASHealthProbes = 64
 
 	scsiDiskPathPattern = regexp.MustCompile(`^/dev/sd[a-z]+$`)
-	smartctlBinaryPaths = []string{
-		"/usr/sbin/smartctl",
-		"/usr/bin/smartctl",
-		"/sbin/smartctl",
-		"/bin/smartctl",
-		"/usr/local/sbin/smartctl",
-		"/usr/local/bin/smartctl",
-	}
 )
 
 // sasHealthProber collects one drive's native SAS/SCSI health. The interface
@@ -75,31 +66,15 @@ var newSASHealthProber = func() sasHealthProber {
 // never builds a shell command, never starts a self-test, and never writes to a
 // drive.
 type smartctlProbe struct {
-	binary  string
 	runner  smartctlRunner
 	timeout time.Duration
 }
 
 func newSmartctlProbe() smartctlProbe {
 	return smartctlProbe{
-		binary:  findSmartctlBinary(),
 		runner:  execSmartctlRunner{},
 		timeout: defaultSASHealthProbeTimeout,
 	}
-}
-
-// findSmartctlBinary checks fixed system paths instead of trusting PATH. It
-// returns a regular file even when it is not executable, so the process layer
-// can report permission-denied instead of pretending the tool is missing. A
-// missing tool is an unavailable health source, not a discovery failure.
-func findSmartctlBinary() string {
-	for _, path := range smartctlBinaryPaths {
-		info, err := os.Stat(path)
-		if err == nil && !info.IsDir() {
-			return path
-		}
-	}
-	return ""
 }
 
 func smartctlArgs(path string) []string {
@@ -119,9 +94,6 @@ func (p smartctlProbe) Probe(parent context.Context, device BlockDevice, observe
 		return sasSCSIHealthFailure(AvailabilityUnsupported, observedAt,
 			"device path is not a whole SCSI disk")
 	}
-	if strings.TrimSpace(p.binary) == "" {
-		return sasSCSIHealthFailure(AvailabilityUnavailable, observedAt, "smartctl was not found")
-	}
 	if p.runner == nil {
 		return sasSCSIHealthFailure(AvailabilityUnavailable, observedAt, "smartctl runner is not configured")
 	}
@@ -133,7 +105,7 @@ func (p smartctlProbe) Probe(parent context.Context, device BlockDevice, observe
 	}
 	defer cancel()
 
-	result := p.runner.Run(ctx, p.binary, smartctlArgs(path))
+	result := p.runner.Run(ctx, smartctlArgs(path))
 	if result.timedOut || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return sasSCSIHealthProbeFailure(observedAt, AvailabilityError, sasFailureTimeout,
 			fmt.Sprintf("smartctl timed out after %s", p.timeout))
@@ -216,7 +188,7 @@ func (p smartctlProbe) Probe(parent context.Context, device BlockDevice, observe
 // smartctlRunner is the process boundary. Tests replace it, so parsers and
 // state mapping do not need a real drive.
 type smartctlRunner interface {
-	Run(ctx context.Context, binary string, args []string) commandResult
+	Run(ctx context.Context, args []string) commandResult
 }
 
 type commandResult struct {
@@ -233,8 +205,14 @@ type execSmartctlRunner struct{}
 // Run executes one fixed binary with structured arguments. Output is capped,
 // and WaitDelay makes sure a child that ignores the kill signal cannot hold the
 // collection pass open.
-func (execSmartctlRunner) Run(ctx context.Context, binary string, args []string) commandResult {
-	cmd := exec.CommandContext(ctx, binary, args...)
+func (execSmartctlRunner) Run(ctx context.Context, args []string) commandResult {
+	// The executable is a literal, not a PATH lookup or configured input.
+	return runCommand(ctx, exec.CommandContext(ctx, "/usr/sbin/smartctl", args...))
+}
+
+// runCommand captures one bounded process result. It is separate so tests can
+// run a scripted process without changing the production executable path.
+func runCommand(ctx context.Context, cmd *exec.Cmd) commandResult {
 	stdout := &boundedBuffer{limit: maxSmartctlOutputBytes}
 	stderr := &boundedBuffer{limit: maxSmartctlErrorBytes}
 	cmd.Stdout = stdout

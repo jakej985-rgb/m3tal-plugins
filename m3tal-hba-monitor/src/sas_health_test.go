@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -35,7 +36,7 @@ type fakeSmartctlRunner struct {
 	args    [][]string
 }
 
-func (f *fakeSmartctlRunner) Run(_ context.Context, _ string, args []string) commandResult {
+func (f *fakeSmartctlRunner) Run(_ context.Context, args []string) commandResult {
 	f.calls++
 	f.args = append(f.args, append([]string(nil), args...))
 	if len(f.results) == 0 {
@@ -44,6 +45,14 @@ func (f *fakeSmartctlRunner) Run(_ context.Context, _ string, args []string) com
 	result := f.results[0]
 	f.results = f.results[1:]
 	return result
+}
+
+// scriptSmartctlRunner runs a test script through a literal shell path, so the
+// process boundary is exercised without touching the production executable.
+type scriptSmartctlRunner struct{ script string }
+
+func (r scriptSmartctlRunner) Run(ctx context.Context, _ []string) commandResult {
+	return runCommand(ctx, exec.CommandContext(ctx, "/bin/sh", r.script))
 }
 
 // countingSASHealthProber counts probes and records which kernels were probed.
@@ -122,7 +131,6 @@ func smartctlHealthyJSON() []byte {
 func smartctlProbeWithResult(result commandResult) (smartctlProbe, *fakeSmartctlRunner) {
 	runner := &fakeSmartctlRunner{results: []commandResult{result}}
 	return smartctlProbe{
-		binary:  "/usr/sbin/smartctl",
 		runner:  runner,
 		timeout: time.Second,
 	}, runner
@@ -240,7 +248,6 @@ func TestSmartctlProbeKeepsMissingHealthPagesUnavailable(t *testing.T) {
 func TestSmartctlProbeReportsDistinctAccessStates(t *testing.T) {
 	cases := []struct {
 		name       string
-		binary     string
 		result     commandResult
 		want       Availability
 		wantReason string
@@ -248,7 +255,6 @@ func TestSmartctlProbeReportsDistinctAccessStates(t *testing.T) {
 	}{
 		{
 			name:       "permission denied",
-			binary:     "/usr/sbin/smartctl",
 			result:     commandResult{stderr: []byte("Permission denied\n"), exitCode: 2},
 			want:       AvailabilityPermissionDenied,
 			wantReason: "denied access",
@@ -256,15 +262,13 @@ func TestSmartctlProbeReportsDistinctAccessStates(t *testing.T) {
 		},
 		{
 			name:       "missing tool",
-			binary:     "",
-			result:     commandResult{},
+			result:     commandResult{err: fs.ErrNotExist},
 			want:       AvailabilityUnavailable,
 			wantReason: "not found",
-			wantCalls:  0,
+			wantCalls:  1,
 		},
 		{
 			name:       "timeout",
-			binary:     "/usr/sbin/smartctl",
 			result:     commandResult{timedOut: true},
 			want:       AvailabilityError,
 			wantReason: "timed out",
@@ -272,7 +276,6 @@ func TestSmartctlProbeReportsDistinctAccessStates(t *testing.T) {
 		},
 		{
 			name:       "malformed output",
-			binary:     "/usr/sbin/smartctl",
 			result:     commandResult{stdout: []byte("{not json")},
 			want:       AvailabilityMalformed,
 			wantReason: "malformed",
@@ -280,7 +283,6 @@ func TestSmartctlProbeReportsDistinctAccessStates(t *testing.T) {
 		},
 		{
 			name:       "truncated output",
-			binary:     "/usr/sbin/smartctl",
 			result:     commandResult{stdout: smartctlHealthyJSON(), truncated: true},
 			want:       AvailabilityTruncated,
 			wantReason: "exceeded",
@@ -288,7 +290,6 @@ func TestSmartctlProbeReportsDistinctAccessStates(t *testing.T) {
 		},
 		{
 			name:       "unsupported pages",
-			binary:     "/usr/sbin/smartctl",
 			result:     commandResult{stdout: []byte(`{"serial_number": "Z1Z2ABCD"}`)},
 			want:       AvailabilityUnsupported,
 			wantReason: "did not report",
@@ -296,23 +297,13 @@ func TestSmartctlProbeReportsDistinctAccessStates(t *testing.T) {
 		},
 		{
 			name:       "tool not executable",
-			binary:     "/usr/sbin/smartctl",
 			result:     commandResult{err: fs.ErrPermission},
 			want:       AvailabilityPermissionDenied,
 			wantReason: "not executable",
 			wantCalls:  1,
 		},
 		{
-			name:       "tool missing at exec",
-			binary:     "/usr/sbin/smartctl",
-			result:     commandResult{err: fs.ErrNotExist},
-			want:       AvailabilityUnavailable,
-			wantReason: "not found",
-			wantCalls:  1,
-		},
-		{
 			name:       "command failure",
-			binary:     "/usr/sbin/smartctl",
 			result:     commandResult{err: errors.New("boom")},
 			want:       AvailabilityError,
 			wantReason: "smartctl failed",
@@ -323,7 +314,7 @@ func TestSmartctlProbeReportsDistinctAccessStates(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			runner := &fakeSmartctlRunner{results: []commandResult{testCase.result}}
-			probe := smartctlProbe{binary: testCase.binary, runner: runner, timeout: time.Second}
+			probe := smartctlProbe{runner: runner, timeout: time.Second}
 			health := probe.Probe(context.Background(), sasHealthTestDevice(), sasHealthTestObservedAt())
 
 			if health.Availability != testCase.want || health.Status != HealthUnknown {
@@ -407,7 +398,7 @@ func TestSmartctlProbeTimesOutARealProcess(t *testing.T) {
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nexec sleep 5\n"), 0o755); err != nil {
 		t.Fatalf("write fake smartctl: %v", err)
 	}
-	probe := smartctlProbe{binary: script, runner: execSmartctlRunner{}, timeout: 40 * time.Millisecond}
+	probe := smartctlProbe{runner: scriptSmartctlRunner{script: script}, timeout: 40 * time.Millisecond}
 
 	started := time.Now()
 	health := probe.Probe(context.Background(), sasHealthTestDevice(), sasHealthTestObservedAt())
@@ -427,7 +418,7 @@ func TestSmartctlProbeTreatsSignalAsCommandFailure(t *testing.T) {
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nkill -TERM $$\n"), 0o755); err != nil {
 		t.Fatalf("write fake smartctl: %v", err)
 	}
-	probe := smartctlProbe{binary: script, runner: execSmartctlRunner{}, timeout: time.Second}
+	probe := smartctlProbe{runner: scriptSmartctlRunner{script: script}, timeout: time.Second}
 	health := probe.Probe(context.Background(), sasHealthTestDevice(), sasHealthTestObservedAt())
 
 	if health.Availability != AvailabilityError || health.Failure != sasFailureCommandFailed ||
@@ -727,41 +718,15 @@ func TestSASHealthCacheKeyChangesWithIdentity(t *testing.T) {
 	}
 }
 
-func TestFindSmartctlBinaryUsesFixedExecutablePaths(t *testing.T) {
-	dir := t.TempDir()
-	binary := filepath.Join(dir, "smartctl")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatalf("write fake smartctl: %v", err)
-	}
-	old := smartctlBinaryPaths
-	smartctlBinaryPaths = []string{filepath.Join(dir, "missing"), binary}
-	t.Cleanup(func() { smartctlBinaryPaths = old })
-
-	if got := findSmartctlBinary(); got != binary {
-		t.Fatalf("binary = %q, want %q", got, binary)
-	}
+func TestNewSmartctlProbeUsesDefaultRunner(t *testing.T) {
 	probe := newSmartctlProbe()
-	if probe.binary != binary || probe.runner == nil || probe.timeout != defaultSASHealthProbeTimeout {
+	if probe.runner == nil || probe.timeout != defaultSASHealthProbeTimeout {
 		t.Fatalf("probe = %#v", probe)
-	}
-
-	smartctlBinaryPaths = []string{filepath.Join(dir, "missing")}
-	if got := findSmartctlBinary(); got != "" {
-		t.Fatalf("missing binary = %q, want empty", got)
-	}
-
-	notExecutable := filepath.Join(dir, "smartctl-noexec")
-	if err := os.WriteFile(notExecutable, []byte("not executable"), 0o644); err != nil {
-		t.Fatalf("write non-executable smartctl: %v", err)
-	}
-	smartctlBinaryPaths = []string{notExecutable}
-	if got := findSmartctlBinary(); got != notExecutable {
-		t.Fatalf("non-executable binary = %q, want %q", got, notExecutable)
 	}
 }
 
 func TestSmartctlProbeWithoutRunner(t *testing.T) {
-	health := smartctlProbe{binary: "/usr/sbin/smartctl", timeout: time.Second}.
+	health := smartctlProbe{timeout: time.Second}.
 		Probe(context.Background(), sasHealthTestDevice(), sasHealthTestObservedAt())
 	if health.Availability != AvailabilityUnavailable || !strings.Contains(health.Reason, "runner") {
 		t.Fatalf("missing-runner health = %#v", health)
@@ -1015,17 +980,17 @@ func TestSmartctlExitStatusCombinesProcessAndReportBits(t *testing.T) {
 	}
 }
 
-func TestExecSmartctlRunnerReadsHealthyReport(t *testing.T) {
+func TestSmartctlProbeReadsScriptedProcessReport(t *testing.T) {
 	script := filepath.Join(t.TempDir(), "smartctl")
 	payload := "#!/bin/sh\ncat <<'EOF'\n" + string(smartctlHealthyJSON()) + "\nEOF\n"
 	if err := os.WriteFile(script, []byte(payload), 0o755); err != nil {
 		t.Fatalf("write fake smartctl: %v", err)
 	}
-	probe := smartctlProbe{binary: script, runner: execSmartctlRunner{}, timeout: time.Second}
+	probe := smartctlProbe{runner: scriptSmartctlRunner{script: script}, timeout: time.Second}
 	health := probe.Probe(context.Background(), sasHealthTestDevice(), sasHealthTestObservedAt())
 
 	if health.Availability != AvailabilityOK || health.Status != HealthOK {
-		t.Fatalf("real-runner health = %#v", health)
+		t.Fatalf("scripted-process health = %#v", health)
 	}
 }
 

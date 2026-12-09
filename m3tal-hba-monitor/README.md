@@ -362,8 +362,8 @@ and `Grown Defects` for each drive. The SAS/SCSI health metrics are
 ### Native SAS/SCSI drive health (HBA-08)
 
 HBA-08 adds the drive-health probe for SAS devices. It runs only for a drive whose protocol is
-proven `sas`; SATA and unresolved protocols are never probed. The plugin invokes a fixed `smartctl`
-binary from a fixed path with structured arguments (`--json --all --device=scsi /dev/sdX`). It does
+proven `sas`; SATA and unresolved protocols are never probed. The plugin invokes
+`/usr/sbin/smartctl` with structured arguments (`--json --all --device=scsi /dev/sdX`). It does
 not use a shell, does not start a self-test, and does not write to the drive.
 
 **Evidence.** The probe reads the SCSI informational-exceptions, temperature, error-counter and

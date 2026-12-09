@@ -62,7 +62,7 @@ Sources, states, identity rules and bounds are documented in the
   new primary key when
   identity evidence appears or disappears, while transient local paths are never aliases. Missing
   identifiers stay unresolved and non-correlatable instead of becoming a fake stable identity.
-- SAS/SCSI drive health is collected only for SAS-protocol drives. A fixed `smartctl` binary is
+- SAS/SCSI drive health is collected only for SAS-protocol drives. `/usr/sbin/smartctl` is
   invoked with structured arguments and no shell. The probe reports SMART status, temperature,
   uncorrected media errors and grown defects; a failed SMART status, smartctl's failing-disk bit or
   non-zero uncorrected media errors makes the drive's SAS/SCSI status `degraded`. A missing tool,
