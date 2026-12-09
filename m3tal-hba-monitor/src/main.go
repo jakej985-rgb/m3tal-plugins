@@ -224,13 +224,70 @@ var pcieHistory = newPCIeTracker()
 // removal findings depend on this state.
 var topologyHistory = newTopologyTracker()
 
+// driveHistory holds first/last seen, Linux path history and disappearance
+// state for HBA drives. It is process-local: a daemon restart begins a new
+// baseline, and durable history stays HBA-10's responsibility.
+var driveHistory = newDriveTracker()
+
 // runDiscovery performs one bounded, read-only pass over sysfs.
 func runDiscovery() DiscoveryResult {
 	now := time.Now()
 	found := discoverHardware(realSysfs{root: sysfsMount}, now, runtime.GOOS)
 	pcieHistory.observe(found.Adapters, now)
 	topologyHistory.observe(&found.Topology, now)
+	found.DriveChanges = driveHistory.observe(found.Devices, drivePassComplete(found), now)
 	return found
+}
+
+// driveSourceUsable reports whether a pass read every source that decides which
+// drives are HBA-attached and what their stable identity is. Only then can a
+// missing drive be treated as a disappearance rather than a read failure.
+func driveSourceUsable(sources []SourceReport) bool {
+	return sourcesReadable(sources, "pci", "scsi_host", "sas_device", "block")
+}
+
+// drivePassComplete additionally requires every host's PCI attachment to be
+// resolved. A source can read successfully while one host link is unreadable;
+// that pass cannot conclude that a drive disappeared.
+func drivePassComplete(found DiscoveryResult) bool {
+	return driveSourceUsable(found.Sources) && !found.AttachmentUncertain
+}
+
+// hbaDriveClasses splits the raw block snapshot into the drives the HBA owns and
+// the two reasons a device is not one. The model, table, metrics and lifecycle
+// all derive their HBA set from this one classification.
+func hbaDriveClasses(found DiscoveryResult) (drives []BlockDevice, nonHBA, nonDisk, unknown int) {
+	drives = make([]BlockDevice, 0, len(found.Devices))
+	tally := driveAttachmentTally{}
+	for _, device := range found.Devices {
+		if isHBADrive(device) {
+			drives = append(drives, device)
+			continue
+		}
+		tally.add(device)
+	}
+	return drives, tally.nonHBA, tally.nonDisk, tally.unknown
+}
+
+// hbaStorageDevices keeps only devices with controller topology evidence. The
+// raw snapshot still carries every SCSI-attached block device.
+func hbaStorageDevices(found DiscoveryResult) []BlockDevice {
+	drives, _, _, _ := hbaDriveClasses(found)
+	return drives
+}
+
+func hbaDriveProtocolCounts(devices []BlockDevice) (sas, sata, unknown int) {
+	for _, device := range devices {
+		switch device.Protocol {
+		case driveProtocolSAS:
+			sas++
+		case driveProtocolSATA:
+			sata++
+		default:
+			unknown++
+		}
+	}
+	return sas, sata, unknown
 }
 
 // hbaFailedSources counts sources that could not be read, so a degraded pass
@@ -274,11 +331,17 @@ func discoveryMessage(found DiscoveryResult) string {
 			identified++
 		}
 	}
+	drives, nonHBA, nonDisk, uncertain := hbaDriveClasses(found)
+	sas, sata, unknown := hbaDriveProtocolCounts(drives)
 	return fmt.Sprintf(
 		"Discovered %d adapter(s) (%d identified), %d SCSI host(s), "+
-			"%d SCSI-attached block device(s), %d SAS port(s) and %d SAS PHY(s). Sources: %s.",
-		len(found.Adapters), identified, len(found.SCSIHosts), len(found.Devices),
-		len(found.Topology.Ports), len(found.Topology.PHYs), sourceSummary(found.Sources),
+			"%d HBA-attached drive(s) (%d SAS, %d SATA, %d unknown protocol), "+
+			"%d non-HBA block device(s), %d non-disk block device(s), "+
+			"%d uncertain-attachment block device(s), %d SAS port(s) and %d SAS PHY(s). "+
+			"Sources: %s.",
+		len(found.Adapters), identified, len(found.SCSIHosts), len(drives), sas, sata, unknown,
+		nonHBA, nonDisk, uncertain, len(found.Topology.Ports), len(found.Topology.PHYs),
+		sourceSummary(found.Sources),
 	)
 }
 
@@ -290,6 +353,8 @@ func hbaCollectMetrics(settings hbaSettings, sample *sampler, found DiscoveryRes
 	if lastSample := sample.lastSample(); !lastSample.IsZero() {
 		lastSampleUnix = float64(lastSample.Unix())
 	}
+	drives, nonHBA, nonDisk, uncertain := hbaDriveClasses(found)
+	sas, sata, unknown := hbaDriveProtocolCounts(drives)
 	metrics := []map[string]interface{}{
 		hbaMetric("hba_sample_interval_seconds", interval, "seconds"),
 		hbaMetric("hba_retention_days", float64(settings.RetentionDays), "days"),
@@ -297,7 +362,13 @@ func hbaCollectMetrics(settings hbaSettings, sample *sampler, found DiscoveryRes
 		hbaMetric("hba_controllers_total", float64(len(found.Adapters)), "count"),
 		hbaMetric("hba_scsi_hosts_total", float64(len(found.SCSIHosts)), "count"),
 		hbaMetric("hba_adapters_unknown_total", float64(hbaUnknownAdapters(found.Adapters)), "count"),
-		hbaMetric("hba_devices_total", float64(len(found.Devices)), "count"),
+		hbaMetric("hba_devices_total", float64(len(drives)), "count"),
+		hbaMetric("hba_drive_protocol_sas_total", float64(sas), "count"),
+		hbaMetric("hba_drive_protocol_sata_total", float64(sata), "count"),
+		hbaMetric("hba_drive_protocol_unknown_total", float64(unknown), "count"),
+		hbaMetric("hba_non_hba_block_devices_total", float64(nonHBA), "count"),
+		hbaMetric("hba_non_disk_block_devices_total", float64(nonDisk), "count"),
+		hbaMetric("hba_unknown_attachment_block_devices_total", float64(uncertain), "count"),
 		hbaMetric("hba_discovery_duration_ms", float64(found.DurationMS), "milliseconds"),
 		hbaMetric("hba_discovery_sources_failed", float64(hbaFailedSources(found.Sources)), "count"),
 	}
@@ -365,7 +436,7 @@ func hbaPCIeMetrics(adapters []Adapter) []map[string]interface{} {
 // discoverable instead of disappearing from the collector.
 func hbaAdapterRows(found DiscoveryResult) [][]string {
 	drives := map[string]int{}
-	for _, device := range found.Devices {
+	for _, device := range hbaStorageDevices(found) {
 		drives[device.HostName]++
 	}
 	rows := make([][]string, 0, len(found.Adapters))
@@ -409,22 +480,72 @@ func hbaUnknownAdapters(adapters []Adapter) int {
 	return unknown
 }
 
-// hbaDeviceRows renders discovered block devices as table rows. The kernel name
-// is shown for operators next to the identity that is actually used.
+// hbaDeviceRows renders discovered HBA drives as table rows. Non-HBA block
+// devices stay in the raw snapshot but never appear as HBA drives. The Linux
+// path is shown for operators next to the identity that is actually used.
 func hbaDeviceRows(found DiscoveryResult) [][]string {
-	rows := make([][]string, 0, len(found.Devices))
-	for _, device := range found.Devices {
+	drives := hbaStorageDevices(found)
+	keyCounts := map[string]int{}
+	for _, device := range drives {
+		if key := driveHistoryKey(device); key != "" {
+			keyCounts[key]++
+		}
+	}
+	rows := make([][]string, 0, len(drives))
+	for _, device := range drives {
+		ambiguous := keyCounts[driveHistoryKey(device)] > 1
+		identity, basis := driveTableIdentity(device, ambiguous)
 		rows = append(rows, []string{
-			device.Identity,
-			device.KernelName,
+			identity,
+			basis,
+			linuxPathOf(device.KernelName),
+			device.Protocol,
 			fieldText(device.Vendor),
 			fieldText(device.Model),
 			fieldText(device.Serial),
+			fieldText(device.WWID),
+			fieldText(device.SASAddress),
+			capacityText(device.Size),
+			device.SCSIAddress,
 			device.HostName,
-			device.IdentityBasis,
+			device.PCIAddress,
+			timestampText(device.FirstSeen),
+			timestampText(device.LastSeen),
 		})
 	}
 	return rows
+}
+
+// driveTableIdentity shows the same stable identity the normalized model keys by.
+// A duplicated stable identity is ambiguous in the model, so the table shows the
+// local key and says so instead of pretending the rows are correlatable; an
+// unresolved drive falls back to its raw display identity.
+func driveTableIdentity(device BlockDevice, ambiguous bool) (identity, basis string) {
+	if ambiguous {
+		return localDriveKey(device), "ambiguous"
+	}
+	model := deviceIdentity(device, "")
+	if model.StableID != "" {
+		return model.StableID, string(model.Basis)
+	}
+	return device.Identity, device.IdentityBasis
+}
+
+// capacityText renders the kernel sector count in bytes for the collector table.
+func capacityText(field Field) string {
+	if bytes, ok := capacityBytes(field); ok {
+		return strconv.FormatUint(bytes, 10) + " bytes"
+	}
+	return fieldText(field)
+}
+
+// timestampText keeps an empty lifecycle timestamp explicit in the table instead
+// of rendering it as an indistinguishable blank cell.
+func timestampText(value string) string {
+	if value == "" {
+		return "not tracked"
+	}
+	return value
 }
 
 // hbaPCIeRows renders one row per adapter. PCIe fields are never blank: an
@@ -477,10 +598,14 @@ func hbaCollectTables(found DiscoveryResult) []map[string]interface{} {
 			"rows":    hbaAdapterRows(found),
 		},
 		{
-			"id":      "hba_devices",
-			"title":   "Attached Block Devices",
-			"headers": []string{"Identity", "Kernel Name", "Vendor", "Model", "Serial", "Host", "Identity Basis"},
-			"rows":    hbaDeviceRows(found),
+			"id":    "hba_devices",
+			"title": "HBA-Attached Drives",
+			"headers": []string{
+				"Identity", "Identity Basis", "Linux Path", "Protocol", "Vendor", "Model", "Serial",
+				"WWN", "SAS Address", "Capacity", "SCSI Address", "Host", "Controller", "First Seen",
+				"Last Seen",
+			},
+			"rows": hbaDeviceRows(found),
 		},
 		{
 			"id":      "hba_pcie_links",

@@ -31,8 +31,10 @@ const (
 // Transient reference kinds. They are evidence for an operator, never identity.
 const (
 	transientKindKernelName  = "kernel_name"
+	transientKindLinuxPath   = "linux_path"
 	transientKindSCSIAddress = "scsi_address"
 	transientKindPCIAddress  = "pci_address"
+	transientKindSASAddress  = "sas_address"
 	transientKindSysfsPath   = "sysfs_path"
 	transientKindSCSIHost    = "scsi_host"
 )
@@ -64,13 +66,17 @@ func controllerIdentity(adapter Adapter, observedAt string) DeviceIdentity {
 	}
 }
 
-// deviceIdentity derives a storage device identity. A WWID is preferred because
-// the kernel exposes the device's world-wide name; a serial is accepted as a
-// stable fallback. Kernel names and SCSI addresses are recorded as transient
-// references and never become the stable ID.
+// deviceIdentity derives a storage device identity. The WWID is preferred
+// because the kernel exposes the device's world-wide name. For SATA the serial
+// comes next: an expander-assigned SAS address can change when the drive moves
+// ports, while the serial belongs to the drive. For SAS and unknown protocols a
+// joined SAS address is next, then the serial. Kernel names, Linux paths, SCSI
+// addresses and PCI addresses are recorded as transient references and never
+// become the stable ID.
 func deviceIdentity(device BlockDevice, observedAt string) DeviceIdentity {
 	transient := []TransientRef{
 		{Kind: transientKindKernelName, Value: device.KernelName, ObservedAt: observedAt},
+		{Kind: transientKindLinuxPath, Value: linuxPathOf(device.KernelName), ObservedAt: observedAt},
 		{Kind: transientKindSCSIAddress, Value: device.SCSIAddress, ObservedAt: observedAt},
 		{Kind: transientKindSysfsPath, Value: "/sys/class/block/" + device.KernelName, ObservedAt: observedAt},
 	}
@@ -79,31 +85,50 @@ func deviceIdentity(device BlockDevice, observedAt string) DeviceIdentity {
 			Kind: transientKindPCIAddress, Value: device.PCIAddress, ObservedAt: observedAt,
 		})
 	}
+	if device.SASAddress.Available() && device.SASAddress.Value != "" {
+		transient = append(transient, TransientRef{
+			Kind: transientKindSASAddress, Value: strings.ToLower(device.SASAddress.Value), ObservedAt: observedAt,
+		})
+	}
 
 	switch {
 	case device.WWID.Available() && device.WWID.Value != "":
-		return DeviceIdentity{
-			StableID:     "device:wwid:" + strings.ToLower(device.WWID.Value),
-			Basis:        IdentityBasisWWID,
-			Status:       IdentityResolved,
-			Correlatable: true,
-			Transient:    transient,
-		}
+		return resolvedDeviceIdentity(
+			deviceStableID("wwid", device.WWID.Value), IdentityBasisWWID, transient,
+		)
+	case device.Protocol == driveProtocolSATA && device.Serial.Available() && device.Serial.Value != "":
+		return resolvedDeviceIdentity(
+			deviceStableID("serial", device.Serial.Value), IdentityBasisSerial, transient,
+		)
+	case device.SASAddress.Available() && device.SASAddress.Value != "":
+		return resolvedDeviceIdentity(
+			deviceStableID("sas", device.SASAddress.Value), IdentityBasisSASAddress, transient,
+		)
 	case device.Serial.Available() && device.Serial.Value != "":
-		return DeviceIdentity{
-			StableID:     "device:serial:" + strings.ToLower(device.Serial.Value),
-			Basis:        IdentityBasisSerial,
-			Status:       IdentityResolved,
-			Correlatable: true,
-			Transient:    transient,
-		}
+		return resolvedDeviceIdentity(
+			deviceStableID("serial", device.Serial.Value), IdentityBasisSerial, transient,
+		)
 	default:
 		return DeviceIdentity{
 			Basis:     IdentityBasisTransient,
 			Status:    IdentityUnresolved,
-			Detail:    "no WWID or serial; only transient kernel paths are available",
+			Detail:    "no WWID, SAS address or serial; only transient kernel paths are available",
 			Transient: transient,
 		}
+	}
+}
+
+func deviceStableID(kind, value string) string {
+	return "device:" + kind + ":" + strings.ToLower(value)
+}
+
+func resolvedDeviceIdentity(stableID string, basis IdentityBasis, transient []TransientRef) DeviceIdentity {
+	return DeviceIdentity{
+		StableID:     stableID,
+		Basis:        basis,
+		Status:       IdentityResolved,
+		Correlatable: true,
+		Transient:    transient,
 	}
 }
 

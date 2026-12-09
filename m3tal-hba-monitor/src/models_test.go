@@ -128,9 +128,25 @@ func sampleObservationSet() ObservationSet {
 			Key:           identity.StableID,
 			Identity:      identity,
 			ControllerKey: "controller:sas:0x56c92bf000048d31",
-			Vendor:        newText("SEAGATE", "sysfs:vendor", observedAt),
-			Model:         newText("ST4000NM0035", "sysfs:model", observedAt),
-			Serial:        newText("SN-sdb", "sysfs:serial", observedAt),
+			PortKeys:      []string{"port:sas:0x5000c500a1b2c3d4"},
+			DriveEvidence: DriveEvidence{
+				Attachment:      driveAttachmentHBA,
+				AttachmentBasis: attachmentBasisAdapter,
+				Protocol:        driveProtocolSAS,
+				ProtocolBasis:   driveProtocolBasisSASAddress,
+			},
+			LinuxPath:       "/dev/sdb",
+			SCSIAddress:     "0:0:0:0",
+			Vendor:          newText("SEAGATE", "sysfs:vendor", observedAt),
+			Model:           newText("ST4000NM0035", "sysfs:model", observedAt),
+			Serial:          newText("SN-sdb", "sysfs:serial", observedAt),
+			WWN:             newText("5000c500a1b2c3d4", "sysfs:wwid", observedAt),
+			SASAddress:      newText("0x5000c500a1b2c3d4", topologyJoinedSource, observedAt),
+			Capacity:        newNumber(4000787030016, "bytes", "sysfs:size", observedAt),
+			Firmware:        newText("0005", "sysfs:rev", observedAt),
+			FirstSeen:       observedAt,
+			LastSeen:        observedAt,
+			HealthOwnership: healthOwnershipFor(driveProtocolSAS),
 			Health: DriveHealth{
 				SASSCSI: SASSCSIHealth{
 					Availability: AvailabilityOK,
@@ -205,8 +221,12 @@ func sampleObservationSet() ObservationSet {
 			SASPHY:     domainHealth(DomainSASPHY, HealthOK, AvailabilityOK, "1 PHY active", observedAt),
 			Device:     domainHealth(DomainDevice, HealthUnknown, AvailabilityUnknown, "1 device present", observedAt),
 			SASSCSI:    domainHealth(DomainSASSCSI, HealthOK, AvailabilityOK, "1 device healthy", observedAt),
-			ATASMART:   domainHealth(DomainATASMART, HealthUnsupported, AvailabilityUnsupported, "owned by m3tal-smart", observedAt),
-			NVMe:       domainHealth(DomainNVMe, HealthUnsupported, AvailabilityUnsupported, "owned by m3tal-smart", observedAt),
+			ATASMART: domainHealth(
+				DomainATASMART, HealthUnsupported, AvailabilityUnsupported, "owned by m3tal-smart", observedAt,
+			),
+			NVMe: domainHealth(
+				DomainNVMe, HealthUnsupported, AvailabilityUnsupported, "owned by m3tal-smart", observedAt,
+			),
 		},
 		Summary: ObservationSummary{
 			Controllers:    1,
@@ -459,7 +479,7 @@ func TestHealthDomainsWithoutEvidenceAreUnknown(t *testing.T) {
 		}
 	}
 	if set.Health.Controller.Summary != "no storage controllers discovered" ||
-		set.Health.Device.Summary != "no SCSI-attached storage devices discovered" {
+		set.Health.Device.Summary != "no HBA-attached storage devices discovered" {
 		t.Fatalf("empty health summaries = %#v / %#v", set.Health.Controller, set.Health.Device)
 	}
 }

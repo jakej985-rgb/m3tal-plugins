@@ -31,6 +31,11 @@ func buildObservationSet(found DiscoveryResult) ObservationSet {
 
 	devices := make([]StorageDevice, 0, len(found.Devices))
 	for _, device := range found.Devices {
+		// Only devices with controller topology evidence are HBA drives. A
+		// motherboard SATA, NVMe, USB or virtio device stays raw evidence.
+		if !isHBADrive(device) {
+			continue
+		}
 		devices = append(devices, storageDeviceFromBlock(device, controllerKeys[device.PCIAddress], observedAt))
 	}
 	markAmbiguousDeviceIdentities(devices)
@@ -39,11 +44,13 @@ func buildObservationSet(found DiscoveryResult) ObservationSet {
 	}
 
 	ports, phys, enclosures, topologyFindings := topologyObservations(found, controllerKeys, devices, observedAt)
+	linkStorageDevicePorts(devices, ports)
 
 	// Event and alert collection are later HBA tasks. Empty slices keep the
 	// serialized contract stable instead of omitting the keys.
 	events := []ControllerEvent{}
-	findings := topologyFindings
+	findings := append([]DiagnosticFinding{}, topologyFindings...)
+	findings = append(findings, driveFindings(found.DriveChanges)...)
 	alerts := []Alert{}
 
 	sort.Slice(controllers, func(i, j int) bool { return controllers[i].Key < controllers[j].Key })
@@ -225,22 +232,142 @@ func aerDeltaMeasurement(class PCIeAERClass, source, observedAt string) Measurem
 	}
 }
 
-// storageDeviceFromBlock maps one SCSI-attached block device. Protocol health
-// stays in separate structs; this phase does not collect drive health.
+// storageDeviceFromBlock maps one HBA-attached block device. Protocol health
+// stays in separate structs, and this phase does not collect drive health.
 func storageDeviceFromBlock(device BlockDevice, controllerKey, observedAt string) StorageDevice {
 	scsiBase := "/sys/class/scsi_device/" + device.SCSIAddress
+	blockBase := "/sys/class/block/" + device.KernelName
+	wwidSource := device.WWIDSource
+	if wwidSource == "" {
+		wwidSource = "sysfs:" + blockBase + "/wwid"
+	}
 	return StorageDevice{
 		Identity:      deviceIdentity(device, observedAt),
 		ControllerKey: controllerKey,
-		Vendor:        measurementFromField(device.Vendor, "sysfs:"+scsiBase+"/vendor", observedAt),
-		Model:         measurementFromField(device.Model, "sysfs:"+scsiBase+"/model", observedAt),
-		Serial:        measurementFromField(device.Serial, "sysfs:"+scsiBase+"/serial", observedAt),
-		Health: DriveHealth{
-			SASSCSI:  sasSCSIHealthNotCollected(observedAt),
-			ATASMART: ataSMARTHealthOwnedBySmart(observedAt),
-			NVMe:     nvmeHealthOwnedBySmart(observedAt),
+		DriveEvidence: DriveEvidence{
+			Attachment:      device.Attachment,
+			AttachmentBasis: device.AttachmentBasis,
+			Protocol:        device.Protocol,
+			ProtocolBasis:   device.ProtocolBasis,
 		},
+		LinuxPath:         linuxPathOf(device.KernelName),
+		SCSIAddress:       device.SCSIAddress,
+		Vendor:            measurementFromField(device.Vendor, "sysfs:"+scsiBase+"/vendor", observedAt),
+		Model:             measurementFromField(device.Model, "sysfs:"+scsiBase+"/model", observedAt),
+		Serial:            measurementFromField(device.Serial, "sysfs:"+scsiBase+"/serial", observedAt),
+		WWN:               measurementFromField(device.WWID, wwidSource, observedAt),
+		SASAddress:        measurementFromField(device.SASAddress, topologyJoinedSource, observedAt),
+		Capacity:          capacityMeasurement(device.Size, "sysfs:"+blockBase+"/size", observedAt),
+		Firmware:          measurementFromField(device.Revision, "sysfs:"+scsiBase+"/rev", observedAt),
+		FirstSeen:         device.FirstSeen,
+		LastSeen:          device.LastSeen,
+		PathChanged:       device.PathChanged,
+		PreviousLinuxPath: linuxPathOf(device.PreviousKernelName),
+		Rediscovered:      device.Rediscovered,
+		HealthOwnership:   healthOwnershipFor(device.Protocol),
+		Health:            driveHealthFor(device.Protocol, observedAt),
 	}
+}
+
+// linkStorageDevicePorts completes the reverse of the SAS port -> device link,
+// so a drive record names the ports it is attached through in this pass.
+func linkStorageDevicePorts(devices []StorageDevice, ports []SASPort) {
+	keysByDevice := map[string][]string{}
+	for _, port := range ports {
+		for _, key := range port.DeviceKeys {
+			keysByDevice[key] = append(keysByDevice[key], port.Key)
+		}
+	}
+	for index := range devices {
+		devices[index].PortKeys = sortedUniqueStrings(keysByDevice[devices[index].Key])
+	}
+}
+
+func sortedUniqueStrings(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	unique := make(map[string]bool, len(values))
+	keys := make([]string, 0, len(values))
+	for _, value := range values {
+		if unique[value] {
+			continue
+		}
+		unique[value] = true
+		keys = append(keys, value)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// driveHealthFor maps protocol telemetry ownership without collecting any health.
+func driveHealthFor(protocol, observedAt string) DriveHealth {
+	ata := ataSMARTHealthOwnedBySmart(observedAt)
+	switch protocol {
+	case driveProtocolSAS:
+		ata.Reason = "a SAS device has no ATA SMART; SATA telemetry is owned by " + healthProcessSmart
+	case driveProtocolUnknown:
+		ata = ataSMARTHealthUnresolvedProtocol(observedAt)
+	}
+	return DriveHealth{
+		SASSCSI:  sasSCSIHealthNotCollected(observedAt),
+		ATASMART: ata,
+		NVMe:     nvmeHealthOwnedBySmart(observedAt),
+	}
+}
+
+// driveFindings turns per-pass drive lifecycle changes into device-domain
+// findings. Disappearance is a warning; appearance, rediscovery and a path move
+// under one stable identity are informational observations.
+func driveFindings(changes []DriveChange) []DiagnosticFinding {
+	findings := []DiagnosticFinding{}
+	for _, change := range changes {
+		message, severity, meaningful := driveChangeFinding(change)
+		if !meaningful {
+			continue
+		}
+		findings = append(findings, DiagnosticFinding{
+			ID:           "drive:" + change.Kind + ":" + change.SubjectKey + ":" + change.ChangedAt,
+			Domain:       DomainDevice,
+			Code:         change.Kind,
+			Severity:     severity,
+			SubjectKey:   change.SubjectKey,
+			Message:      message,
+			Evidence:     driveChangeEvidence(change),
+			ObservedAt:   change.ChangedAt,
+			Availability: AvailabilityOK,
+		})
+	}
+	return findings
+}
+
+func driveChangeFinding(change DriveChange) (message, severity string, meaningful bool) {
+	switch change.Kind {
+	case driveChangeRemoved:
+		return "HBA-attached drive disappeared between complete passes", "warning", true
+	case driveChangeRediscovered:
+		return "HBA-attached drive reappeared after being absent", "info", true
+	case driveChangePathChanged:
+		return "HBA-attached drive changed its Linux path without changing identity", "info", true
+	case driveChangeAdded:
+		return "HBA-attached drive appeared after the baseline", "info", true
+	default:
+		return "", "", false
+	}
+}
+
+func driveChangeEvidence(change DriveChange) []string {
+	evidence := []string{}
+	add := func(name, value string) {
+		if value != "" {
+			evidence = append(evidence, name+"="+value)
+		}
+	}
+	add("linux_path", change.LinuxPath)
+	add("previous_linux_path", change.PreviousLinuxPath)
+	add("first_seen", change.FirstSeen)
+	add("last_seen", change.LastSeen)
+	return evidence
 }
 
 func notCollectedMeasurement(observedAt string) Measurement {
@@ -248,7 +375,10 @@ func notCollectedMeasurement(observedAt string) Measurement {
 }
 
 func smartOwnedMeasurement(observedAt string) Measurement {
-	return unavailableMeasurement(AvailabilityUnsupported, "m3tal-smart", observedAt, "not collected by m3tal-hba-monitor")
+	return unavailableMeasurement(
+		AvailabilityUnsupported, healthProcessSmart, observedAt,
+		"not collected by m3tal-hba-monitor",
+	)
 }
 
 func sasSCSIHealthNotCollected(observedAt string) SASSCSIHealth {
@@ -268,12 +398,31 @@ func ataSMARTHealthOwnedBySmart(observedAt string) ATASMARTHealth {
 	return ATASMARTHealth{
 		Availability:       AvailabilityUnsupported,
 		Status:             HealthUnsupported,
-		Source:             "m3tal-smart",
+		Source:             healthProcessSmart,
 		ObservedAt:         observedAt,
-		Reason:             "ATA SMART health is owned by m3tal-smart and not collected by m3tal-hba-monitor",
+		Reason:             "ATA SMART health is owned by " + healthProcessSmart + " and not collected by m3tal-hba-monitor",
 		Temperature:        smartOwnedMeasurement(observedAt),
 		ReallocatedSectors: smartOwnedMeasurement(observedAt),
 		PendingSectors:     smartOwnedMeasurement(observedAt),
+	}
+}
+
+// ataSMARTHealthUnresolvedProtocol avoids assigning an unknown-protocol drive to
+// either plugin's ATA SMART domain until the protocol is proven.
+func ataSMARTHealthUnresolvedProtocol(observedAt string) ATASMARTHealth {
+	unresolved := unavailableMeasurement(
+		AvailabilityUnknown, healthOwnerUnknown, observedAt,
+		"drive protocol is unresolved",
+	)
+	return ATASMARTHealth{
+		Availability:       AvailabilityUnknown,
+		Status:             HealthUnknown,
+		Source:             healthOwnerUnknown,
+		ObservedAt:         observedAt,
+		Reason:             "drive protocol is unresolved; ATA SMART ownership cannot be assigned",
+		Temperature:        unresolved,
+		ReallocatedSectors: unresolved,
+		PendingSectors:     unresolved,
 	}
 }
 
@@ -281,9 +430,9 @@ func nvmeHealthOwnedBySmart(observedAt string) NVMeHealth {
 	return NVMeHealth{
 		Availability:   AvailabilityUnsupported,
 		Status:         HealthUnsupported,
-		Source:         "m3tal-smart",
+		Source:         healthProcessSmart,
 		ObservedAt:     observedAt,
-		Reason:         "NVMe health is owned by m3tal-smart and not collected by m3tal-hba-monitor",
+		Reason:         "NVMe health is owned by " + healthProcessSmart + " and not collected by m3tal-hba-monitor",
 		Temperature:    smartOwnedMeasurement(observedAt),
 		PercentageUsed: smartOwnedMeasurement(observedAt),
 		MediaErrors:    smartOwnedMeasurement(observedAt),
@@ -311,11 +460,11 @@ func healthSnapshotFrom(
 		),
 		ATASMART: domainHealth(
 			DomainATASMART, HealthUnsupported, AvailabilityUnsupported,
-			"ATA SMART health is owned by m3tal-smart", observedAt,
+			"ATA SMART health is owned by "+healthProcessSmart, observedAt,
 		),
 		NVMe: domainHealth(
 			DomainNVMe, HealthUnsupported, AvailabilityUnsupported,
-			"NVMe health is owned by m3tal-smart", observedAt,
+			"NVMe health is owned by "+healthProcessSmart, observedAt,
 		),
 	}
 }
@@ -405,12 +554,12 @@ func deviceHealth(count int, observedAt string) DomainHealth {
 	if count == 0 {
 		return domainHealth(
 			DomainDevice, HealthUnknown, AvailabilityUnknown,
-			"no SCSI-attached storage devices discovered", observedAt,
+			"no HBA-attached storage devices discovered", observedAt,
 		)
 	}
 	return domainHealth(
 		DomainDevice, HealthUnknown, AvailabilityUnknown,
-		fmt.Sprintf("%d storage device(s) present; device health probes are not collected in this phase", count),
+		fmt.Sprintf("%d HBA-attached storage device(s) present; device health probes are not collected in this phase", count),
 		observedAt,
 	)
 }
