@@ -199,7 +199,7 @@ func (m *alertManager) evaluate(
 	}
 	for _, link := range links {
 		subject := link.ControllerKey
-		uncorrectable := measurementDelta(link.AER.Uncorrectable.Delta)
+		uncorrectable := trendDelta(link.CounterTrends["uncorrectable"])
 		if uncorrectable > 0 {
 			m.uncorrectableStreak[subject]++
 			severity := "high"
@@ -217,7 +217,7 @@ func (m *alertManager) evaluate(
 		} else {
 			delete(m.uncorrectableStreak, subject)
 		}
-		if correctable := measurementDelta(link.AER.Correctable.Delta); correctable > 0 && !instability[subject] {
+		if correctable := trendDelta(link.CounterTrends["correctable"]); correctable > 0 && !instability[subject] {
 			add(alertCandidate{
 				Code: "aer_correctable_rising", Domain: DomainPCIe, Subject: subject, Severity: "warning",
 				Message:  "PCIe correctable AER errors are increasing",

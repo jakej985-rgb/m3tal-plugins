@@ -784,14 +784,27 @@ func collectResponseWithHealthAndEvents(
 	events []ControllerEvent,
 	eventReport EventSourceReport,
 ) map[string]interface{} {
+	observations := buildObservationSetWithHealthAndEvents(found, sasHealth, events)
+	return collectResponseFromObservations(settings, sample, found, sasHealth, events, eventReport, observations)
+}
+
+// collectResponseFromObservations builds the response from the one observation
+// set already used for history. Building it twice would advance counters and
+// alerts twice for the same pass.
+func collectResponseFromObservations(
+	settings hbaSettings,
+	sample *sampler,
+	found DiscoveryResult,
+	sasHealth map[string]SASSCSIHealth,
+	events []ControllerEvent,
+	eventReport EventSourceReport,
+	observations ObservationSet,
+) map[string]interface{} {
 	telemetry := hbaSettingsPayload(settings)
 	telemetry["discovery"] = found
 	telemetry["event_source"] = eventReport
 	history := hbaHistory.status()
 	telemetry["history"] = history
-	// The normalized model is derived from the same snapshot as the tables, but
-	// it is a separate contract: no table, header or row is consulted here.
-	observations := buildObservationSetWithHealthAndEvents(found, sasHealth, events)
 	telemetry["observations"] = observations
 	telemetry["diagnostics"] = observations.Diagnostics
 	telemetry["alerts"] = observations.AlertReport
@@ -863,8 +876,9 @@ func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
 	found := runDiscovery()
 	sasHealth := collectSASHealth(settings, found, newSASHealthProber(), sasHealthHistory, time.Now())
 	events, eventReport := kernelEventHistory.poll(settings, found, time.Now())
-	hbaHistory.record(historyRecordFromCollect(settings, found, sasHealth, events, eventReport))
-	sendResult(writer, req.ID, collectResponseWithHealthAndEvents(settings, sample, found, sasHealth, events, eventReport))
+	observations := buildObservationSetWithHealthAndEvents(found, sasHealth, events)
+	hbaHistory.record(historyRecordFromCollect(settings, found, events, eventReport, observations))
+	sendResult(writer, req.ID, collectResponseFromObservations(settings, sample, found, sasHealth, events, eventReport, observations))
 }
 
 func handleAction(writer io.Writer, req *RPCRequest, sample *sampler) {

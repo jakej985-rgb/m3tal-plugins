@@ -3,7 +3,6 @@ package main
 import (
 	"math"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 )
@@ -15,7 +14,6 @@ type CounterSemantics string
 const (
 	counterMonotonicReset   CounterSemantics = "monotonic_reset"
 	counterWrap32           CounterSemantics = "wrap32"
-	counterWrap64           CounterSemantics = "wrap64"
 	counterSemanticsUnknown CounterSemantics = "unknown"
 )
 
@@ -63,11 +61,10 @@ type counterPoint struct {
 }
 
 type counterEntry struct {
-	lastRaw   float64
-	lastAt    time.Time
-	hasLast   bool
-	samples   []counterPoint
-	lastTrend CounterTrend
+	lastRaw float64
+	lastAt  time.Time
+	hasLast bool
+	samples []counterPoint
 }
 
 // counterTracker keeps bounded per-key windows. It is safe for concurrent use.
@@ -143,7 +140,6 @@ func (t *counterTracker) observe(sample CounterSample) CounterTrend {
 		trend.State = counterStateBaseline
 		entry.remember(sample.Raw, at)
 		entry.append(counterPoint{raw: sample.Raw, at: at}, t.window)
-		entry.lastTrend = trend
 		return trend
 	}
 
@@ -175,18 +171,6 @@ func (t *counterTracker) observe(sample CounterSample) CounterTrend {
 			rate := delta / elapsed.Seconds()
 			trend.Rate = &rate
 		}
-	case sample.Semantics == counterWrap64:
-		delta, ok := wrapDelta(entry.lastRaw, sample.Raw, math.Pow(2, 64), math.Pow(2, 63))
-		if !ok {
-			trend.State = counterStateUnknown
-			break
-		}
-		trend.State = counterStateWrap
-		trend.Delta = &delta
-		if elapsed > 0 {
-			rate := delta / elapsed.Seconds()
-			trend.Rate = &rate
-		}
 	default:
 		trend.State = counterStateUnknown
 	}
@@ -200,7 +184,6 @@ func (t *counterTracker) observe(sample CounterSample) CounterTrend {
 	if trend.CoverageSeconds < 0 {
 		trend.CoverageSeconds = 0
 	}
-	entry.lastTrend = trend
 	return trend
 }
 
@@ -275,6 +258,34 @@ func observePHYTrends(phys []SASPhy, observedAt string) {
 	}
 }
 
+// observeAERTrends annotates the cumulative AER totals. The existing per-pass
+// AER delta stays in the PCIe model; this trend adds rate, sample count and
+// coverage from the same shared engine as PHY and drive counters.
+func observeAERTrends(links []PCIeLinkState, observedAt string) {
+	for index := range links {
+		link := &links[index]
+		if link.ControllerKey == "" {
+			continue
+		}
+		trends := map[string]CounterTrend{}
+		for _, counter := range []struct {
+			name        string
+			measurement Measurement
+		}{
+			{"correctable", link.AER.Correctable.Total},
+			{"fatal", link.AER.Fatal.Total},
+			{"nonfatal", link.AER.NonFatal.Total},
+			{"uncorrectable", link.AER.Uncorrectable.Total},
+		} {
+			key := link.ControllerKey + ":aer:" + counter.name
+			trends[counter.name] = counterTrendForMeasurement(
+				key, counter.measurement, "sysfs:aer", observedAt, counterMonotonicReset,
+			)
+		}
+		link.CounterTrends = trends
+	}
+}
+
 // observeDriveTrends annotates drive media and grown-defect counters. A SAS
 // probe that did not run leaves the trend unavailable.
 func observeDriveTrends(devices []StorageDevice, observedAt string) {
@@ -344,6 +355,20 @@ func counterRecordsFromObservations(observations ObservationSet) []CounterRecord
 			records = append(records, counterRecordFromTrend(sasHealthSource, device.Health.SASSCSI.ObservedAt, measurement, trend))
 		}
 	}
+	for _, link := range observations.PCIeLinks {
+		for name, measurement := range map[string]Measurement{
+			"correctable":   link.AER.Correctable.Total,
+			"fatal":         link.AER.Fatal.Total,
+			"nonfatal":      link.AER.NonFatal.Total,
+			"uncorrectable": link.AER.Uncorrectable.Total,
+		} {
+			trend, ok := link.CounterTrends[name]
+			if !ok || trend.Key == "" {
+				continue
+			}
+			records = append(records, counterRecordFromTrend("sysfs:aer", measurement.ObservedAt, measurement, trend))
+		}
+	}
 	sort.SliceStable(records, func(i, j int) bool {
 		if records[i].Key != records[j].Key {
 			return records[i].Key < records[j].Key
@@ -366,9 +391,6 @@ func counterRecordFromTrend(source, observedAt string, measurement Measurement, 
 		CoverageSeconds: trend.CoverageSeconds,
 		Gap:             trend.Gap,
 		Semantics:       counterMonotonicReset,
-	}
-	if record.Key == "" {
-		record.Key = strings.TrimSpace(source + ":" + observedAt)
 	}
 	if record.State == "" {
 		record.State = counterStateUnavailable

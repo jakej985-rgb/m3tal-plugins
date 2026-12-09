@@ -35,11 +35,20 @@ func diagnosticLink(controller string, changed bool, correctable, uncorrectable 
 		Changed:       changed,
 		State:         pcieLinkOK,
 	}
+	link.CounterTrends = map[string]CounterTrend{}
 	if correctable > 0 {
 		link.AER.Correctable.Delta = newNumber(correctable, "count", "sysfs", diagnosticTimestamp(0))
+		link.CounterTrends["correctable"] = CounterTrend{
+			Key: controller + ":aer:correctable", State: counterStateOK,
+			Delta: &correctable, Samples: 2, CoverageSeconds: 30,
+		}
 	}
 	if uncorrectable > 0 {
 		link.AER.Uncorrectable.Delta = newNumber(uncorrectable, "count", "sysfs", diagnosticTimestamp(0))
+		link.CounterTrends["uncorrectable"] = CounterTrend{
+			Key: controller + ":aer:uncorrectable", State: counterStateOK,
+			Delta: &uncorrectable, Samples: 2, CoverageSeconds: 30,
+		}
 	}
 	return link
 }
@@ -180,6 +189,48 @@ func TestEvaluateDiagnosticsMediaErrorsWithoutLink(t *testing.T) {
 		}
 	}
 	t.Fatalf("missing conflicting-evidence reason: %#v", withLink.Inconclusive)
+}
+
+func TestEvaluateDiagnosticsDriveRemovalWithoutCurrentDevice(t *testing.T) {
+	at := diagnosticTimestamp(0)
+	found := DiscoveryResult{
+		Timestamp: at,
+		DriveChanges: []DriveChange{
+			{Kind: driveChangeRemoved, SubjectKey: "device:1", PCIAddress: "0000:01:00.0", ChangedAt: diagnosticTimestamp(-4 * time.Minute)},
+			{Kind: driveChangeRemoved, SubjectKey: "device:2", PCIAddress: "0000:01:00.0", ChangedAt: diagnosticTimestamp(-3 * time.Minute)},
+		},
+	}
+	controllers := []Controller{{
+		Key: "controller:1",
+		Identity: DeviceIdentity{Transient: []TransientRef{
+			{Kind: transientKindPCIAddress, Value: "0000:01:00.0"},
+		}},
+	}}
+	events := []ControllerEvent{{
+		ID: "reset:1", Type: eventTypeControllerReset, ControllerKey: "controller:1",
+		ObservedAt: diagnosticTimestamp(-5 * time.Minute),
+	}}
+	result := evaluateDiagnosticsWithControllers(found, controllers, nil, nil, nil, events, at)
+	findings := findingCodes(result.Findings)
+	if _, ok := findings["multiple_devices_disappear"]; !ok {
+		t.Fatalf("drive-only removals were not correlated: %#v", result.Findings)
+	}
+	if _, ok := findings["reset_before_disconnect"]; !ok {
+		t.Fatalf("drive-only reset correlation missing: %#v", result.Findings)
+	}
+}
+
+func TestControllerFromTopologySubjectUsesWholeKey(t *testing.T) {
+	devices := map[string]StorageDevice{
+		"device:1":  {Key: "device:1", ControllerKey: "controller:1"},
+		"device:10": {Key: "device:10", ControllerKey: "controller:10"},
+	}
+	if got := controllerFromTopologySubject("phy:device:10", devices, nil); got != "controller:10" {
+		t.Fatalf("controller = %q, want controller:10", got)
+	}
+	if got := controllerFromTopologySubject("device:0000:01:00.0:sda", devices, map[string]string{"0000:01:00.0": "controller:1"}); got != "controller:1" {
+		t.Fatalf("topology PCI controller = %q, want controller:1", got)
+	}
 }
 
 func TestEvaluateDiagnosticsStablePassIsClean(t *testing.T) {

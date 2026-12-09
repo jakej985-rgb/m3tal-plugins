@@ -39,11 +39,18 @@ func TestAlertManagerMapsSeverityAndEvidence(t *testing.T) {
 		},
 	}
 	controllers := []Controller{{Key: "controller:1"}}
+	uncorrectable := 2.0
 	links := []PCIeLinkState{{
 		ControllerKey: "controller:1",
 		AER: AERState{Uncorrectable: AERClassState{
 			Delta: newNumber(2, "count", "sysfs", at),
 		}},
+		CounterTrends: map[string]CounterTrend{
+			"uncorrectable": {
+				Key: "controller:1:aer:uncorrectable", State: counterStateOK,
+				Delta: &uncorrectable, Samples: 2, CoverageSeconds: 30,
+			},
+		},
 	}}
 	events := []ControllerEvent{
 		{ID: "reset:1", Type: eventTypeControllerReset, ControllerKey: "controller:1", ObservedAt: at},
@@ -195,6 +202,33 @@ func TestObservationSetIncludesAlertsForValidatedEvidence(t *testing.T) {
 	}
 	if set.Alerts[0].Code != "device_disconnected" || set.Alerts[0].Severity != "high" {
 		t.Fatalf("alert mapping = %#v", set.Alerts[0])
+	}
+}
+
+func TestCollectUsesOneObservationSet(t *testing.T) {
+	hbaAlerts.reset()
+	defer hbaAlerts.reset()
+	at := alertTestTime(0)
+	found := DiscoveryResult{
+		Timestamp: at, Status: discoveryOK,
+		DriveChanges: []DriveChange{{Kind: driveChangeRemoved, SubjectKey: "device:1", ChangedAt: at}},
+	}
+	observations := buildObservationSetWithHealthAndEvents(found, nil, nil)
+	if len(observations.Alerts) == 0 {
+		t.Fatal("fixture produced no alert")
+	}
+	occurrences := observations.Alerts[0].Occurrences
+	record := historyRecordFromCollect(defaultHbaSettings(), found, nil, EventSourceReport{}, observations)
+	if len(record.Alerts) == 0 || record.Alerts[0].Occurrences != occurrences {
+		t.Fatalf("history changed the observation alerts: %#v", record.Alerts)
+	}
+	response := collectResponseFromObservations(
+		defaultHbaSettings(), startSamplerForTest(t), found, nil, nil, EventSourceReport{}, observations,
+	)
+	telemetry, _ := response["telemetry"].(map[string]interface{})
+	returned, _ := telemetry["observations"].(ObservationSet)
+	if len(returned.Alerts) == 0 || returned.Alerts[0].Occurrences != occurrences {
+		t.Fatalf("response changed the observation alerts: %#v", returned.Alerts)
 	}
 }
 

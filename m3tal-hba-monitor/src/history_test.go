@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -181,6 +182,34 @@ func TestHistoryStorePersistsAlertDetails(t *testing.T) {
 	}
 	if occurrences != 3 || evidence != `["counter=3"]` || ruleVersion != alertRuleVersion {
 		t.Fatalf("stored alert = %d %s %s", occurrences, evidence, ruleVersion)
+	}
+}
+
+func TestHistoryStoreConcurrentWrites(t *testing.T) {
+	path := filepath.Join(t.TempDir(), historyFileName)
+	store, err := openHistoryStore(path, 30)
+	if err != nil {
+		t.Fatalf("open history: %v", err)
+	}
+	defer store.Close()
+	const writers = 8
+	var group sync.WaitGroup
+	for index := 0; index < writers; index++ {
+		group.Add(1)
+		go func(index int) {
+			defer group.Done()
+			at := time.Date(2026, 12, 9, 12, 0, index, 0, time.UTC).Format(time.RFC3339)
+			if !store.Record(historyTestRecord(at)) {
+				t.Errorf("record %d was rejected", index)
+			}
+		}(index)
+	}
+	group.Wait()
+	if !store.flush(5 * time.Second) {
+		t.Fatal("concurrent writes did not finish")
+	}
+	if historyRowCount(t, store.db, "passes") != writers {
+		t.Fatalf("passes = %d, want %d", historyRowCount(t, store.db, "passes"), writers)
 	}
 }
 

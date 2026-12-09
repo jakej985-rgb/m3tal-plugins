@@ -210,16 +210,17 @@ type AERState struct {
 
 // PCIeLinkState is one controller's normalized PCIe link and AER observation.
 type PCIeLinkState struct {
-	ControllerKey string   `json:"controller_key"`
-	Capability    LinkSpec `json:"capability"`
-	Negotiated    LinkSpec `json:"negotiated"`
-	State         string   `json:"state"`
-	Detail        string   `json:"detail,omitempty"`
-	Baseline      bool     `json:"baseline,omitempty"`
-	Changed       bool     `json:"changed"`
-	Previous      string   `json:"previous,omitempty"`
-	ChangedAt     string   `json:"changed_at,omitempty"`
-	AER           AERState `json:"aer"`
+	ControllerKey string                  `json:"controller_key"`
+	Capability    LinkSpec                `json:"capability"`
+	Negotiated    LinkSpec                `json:"negotiated"`
+	State         string                  `json:"state"`
+	Detail        string                  `json:"detail,omitempty"`
+	Baseline      bool                    `json:"baseline,omitempty"`
+	Changed       bool                    `json:"changed"`
+	Previous      string                  `json:"previous,omitempty"`
+	ChangedAt     string                  `json:"changed_at,omitempty"`
+	AER           AERState                `json:"aer"`
+	CounterTrends map[string]CounterTrend `json:"counter_trends,omitempty"`
 }
 
 // SASPort is a normalized SAS port. A port is a logical set of one or more

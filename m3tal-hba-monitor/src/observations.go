@@ -67,8 +67,7 @@ func buildObservationSetWithHealthAndEvents(
 	observePHYTrends(phys, observedAt)
 	observeDriveTrends(devices, observedAt)
 
-	// Alerts remain a later HBA task. The slice is kept so the serialized
-	// contract is stable instead of omitting the key.
+	// Events are copied and sorted so the payload order is deterministic.
 	events := append([]ControllerEvent{}, collectedEvents...)
 	sort.SliceStable(events, func(i, j int) bool {
 		if events[i].ObservedAt != events[j].ObservedAt {
@@ -82,8 +81,9 @@ func buildObservationSetWithHealthAndEvents(
 	sort.Slice(controllers, func(i, j int) bool { return controllers[i].Key < controllers[j].Key })
 	sort.Slice(links, func(i, j int) bool { return links[i].ControllerKey < links[j].ControllerKey })
 	sort.Slice(devices, func(i, j int) bool { return devices[i].Key < devices[j].Key })
+	observeAERTrends(links, observedAt)
 
-	diagnostics := evaluateDiagnostics(found, devices, phys, links, events, observedAt)
+	diagnostics := evaluateDiagnosticsWithControllers(found, controllers, devices, phys, links, events, observedAt)
 	findings = append(findings, diagnostics.Findings...)
 	sort.SliceStable(findings, func(i, j int) bool { return findings[i].ID < findings[j].ID })
 	alertReport, alerts := hbaAlerts.evaluate(found, controllers, links, events, diagnostics, observedAt)

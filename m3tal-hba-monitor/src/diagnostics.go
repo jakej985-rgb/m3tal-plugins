@@ -39,21 +39,23 @@ type diagnosticAddition struct {
 }
 
 type diagnosticState struct {
-	found        DiscoveryResult
-	devices      []StorageDevice
-	phys         []SASPhy
-	links        []PCIeLinkState
-	events       []ControllerEvent
-	observedAt   time.Time
-	windowStart  time.Time
-	removals     map[string][]diagnosticRemoval
-	additions    map[string][]diagnosticAddition
-	resets       map[string][]time.Time
-	risingPHY    map[string][]string
-	risingAER    map[string][]string
-	linkChanges  map[string]bool
-	mediaRising  map[string][]string
-	inconclusive []string
+	found           DiscoveryResult
+	controllers     []Controller
+	devices         []StorageDevice
+	phys            []SASPhy
+	links           []PCIeLinkState
+	events          []ControllerEvent
+	observedAt      time.Time
+	windowStart     time.Time
+	removals        map[string][]diagnosticRemoval
+	additions       map[string][]diagnosticAddition
+	resets          map[string][]time.Time
+	risingPHY       map[string][]string
+	risingAER       map[string][]string
+	linkChanges     map[string]bool
+	mediaRising     map[string][]string
+	controllerByPCI map[string]string
+	inconclusive    []string
 }
 
 // evaluateDiagnostics applies the versioned rules to one already-normalized
@@ -67,25 +69,39 @@ func evaluateDiagnostics(
 	events []ControllerEvent,
 	observedAt string,
 ) DiagnosticResult {
+	return evaluateDiagnosticsWithControllers(found, nil, devices, phys, links, events, observedAt)
+}
+
+func evaluateDiagnosticsWithControllers(
+	found DiscoveryResult,
+	controllers []Controller,
+	devices []StorageDevice,
+	phys []SASPhy,
+	links []PCIeLinkState,
+	events []ControllerEvent,
+	observedAt string,
+) DiagnosticResult {
 	at, err := time.Parse(time.RFC3339, observedAt)
 	if err != nil {
 		at = time.Now().UTC()
 	}
 	state := &diagnosticState{
-		found:       found,
-		devices:     devices,
-		phys:        phys,
-		links:       links,
-		events:      events,
-		observedAt:  at,
-		windowStart: at.Add(-diagnosticWindow),
-		removals:    map[string][]diagnosticRemoval{},
-		additions:   map[string][]diagnosticAddition{},
-		resets:      map[string][]time.Time{},
-		risingPHY:   map[string][]string{},
-		risingAER:   map[string][]string{},
-		linkChanges: map[string]bool{},
-		mediaRising: map[string][]string{},
+		found:           found,
+		controllers:     controllers,
+		devices:         devices,
+		phys:            phys,
+		links:           links,
+		events:          events,
+		observedAt:      at,
+		windowStart:     at.Add(-diagnosticWindow),
+		removals:        map[string][]diagnosticRemoval{},
+		additions:       map[string][]diagnosticAddition{},
+		resets:          map[string][]time.Time{},
+		risingPHY:       map[string][]string{},
+		risingAER:       map[string][]string{},
+		linkChanges:     map[string]bool{},
+		mediaRising:     map[string][]string{},
+		controllerByPCI: map[string]string{},
 	}
 	state.collect()
 
@@ -135,6 +151,13 @@ func evaluateDiagnostics(
 }
 
 func (s *diagnosticState) collect() {
+	for _, controller := range s.controllers {
+		for _, reference := range controller.Identity.Transient {
+			if reference.Kind == transientKindPCIAddress && reference.Value != "" {
+				s.controllerByPCI[reference.Value] = controller.Key
+			}
+		}
+	}
 	devicesByKey := map[string]StorageDevice{}
 	for _, device := range s.devices {
 		devicesByKey[device.Key] = device
@@ -155,11 +178,11 @@ func (s *diagnosticState) collect() {
 		if link.Changed {
 			s.linkChanges[link.ControllerKey] = true
 		}
-		if delta := measurementDelta(link.AER.Correctable.Delta); delta > 0 {
+		if delta := trendDelta(link.CounterTrends["correctable"]); delta > 0 {
 			s.risingAER[link.ControllerKey] = append(s.risingAER[link.ControllerKey],
 				fmt.Sprintf("%s aer_correctable=%.0f", link.ControllerKey, delta))
 		}
-		if delta := measurementDelta(link.AER.Uncorrectable.Delta); delta > 0 {
+		if delta := trendDelta(link.CounterTrends["uncorrectable"]); delta > 0 {
 			s.risingAER[link.ControllerKey] = append(s.risingAER[link.ControllerKey],
 				fmt.Sprintf("%s aer_uncorrectable=%.0f", link.ControllerKey, delta))
 		}
@@ -170,7 +193,10 @@ func (s *diagnosticState) collect() {
 		if err != nil || at.Before(s.windowStart) || at.After(s.observedAt.Add(time.Second)) {
 			continue
 		}
-		controller := devicesByKey[change.SubjectKey].ControllerKey
+		controller := s.controllerByPCI[change.PCIAddress]
+		if controller == "" {
+			controller = devicesByKey[change.SubjectKey].ControllerKey
+		}
 		if controller == "" {
 			continue
 		}
@@ -193,7 +219,7 @@ func (s *diagnosticState) collect() {
 		if err != nil || at.Before(s.windowStart) || at.After(s.observedAt.Add(time.Second)) {
 			continue
 		}
-		controller := controllerFromTopologySubject(change.SubjectKey, devicesByKey)
+		controller := controllerFromTopologySubject(change.SubjectKey, devicesByKey, s.controllerByPCI)
 		if controller == "" {
 			continue
 		}
@@ -283,15 +309,28 @@ func diagnosticEventTime(event ControllerEvent, fallback time.Time) (time.Time, 
 	return at, true
 }
 
-func controllerFromTopologySubject(subject string, devicesByKey map[string]StorageDevice) string {
+func controllerFromTopologySubject(subject string, devicesByKey map[string]StorageDevice, controllerByPCI map[string]string) string {
 	if device, ok := devicesByKey[subject]; ok {
 		return device.ControllerKey
 	}
+	// A topology device key is device:<controller-pci>:<kernel-name>. The PCI
+	// address itself contains colons, so split at the last colon.
+	if strings.HasPrefix(subject, "device:") {
+		rest := strings.TrimPrefix(subject, "device:")
+		if index := strings.LastIndex(rest, ":"); index > 0 {
+			if controller := controllerByPCI[rest[:index]]; controller != "" {
+				return controller
+			}
+		}
+	}
 	// Device keys are stable observation keys and can be embedded in a
-	// topology key. Match the longest known key, never a loose substring.
+	// topology key. Match only a whole suffix, never a loose substring.
 	bestKey, bestController := "", ""
 	for key, device := range devicesByKey {
-		if key == "" || device.ControllerKey == "" || !strings.Contains(subject, key) {
+		if key == "" || device.ControllerKey == "" {
+			continue
+		}
+		if subject != key && !strings.HasSuffix(subject, ":"+key) {
 			continue
 		}
 		if len(key) > len(bestKey) {

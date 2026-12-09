@@ -717,11 +717,10 @@ var hbaHistory = newHistoryManager()
 func historyRecordFromCollect(
 	settings hbaSettings,
 	found DiscoveryResult,
-	sasHealth map[string]SASSCSIHealth,
 	events []ControllerEvent,
 	eventReport EventSourceReport,
+	observations ObservationSet,
 ) historyRecord {
-	observations := buildObservationSetWithHealthAndEvents(found, sasHealth, events)
 	return historyRecord{
 		ObservedAt:    observations.ObservedAt,
 		Found:         found,

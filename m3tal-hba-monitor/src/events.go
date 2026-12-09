@@ -121,6 +121,12 @@ func resolveJournalctl(paths []string) (string, error) {
 	return "", fs.ErrNotExist
 }
 
+// journalSinceArgument uses an absolute Unix timestamp so journalctl does not
+// interpret the lookback in the host's local timezone.
+func journalSinceArgument(since time.Time) string {
+	return "--since=@" + strconv.FormatInt(since.Unix(), 10)
+}
+
 func (r journalctlReader) Read(parent context.Context, since time.Time) journalRead {
 	path, err := resolveJournalctl(r.paths)
 	if err != nil {
@@ -138,7 +144,7 @@ func (r journalctlReader) Read(parent context.Context, since time.Time) journalR
 		"--no-pager",
 		"--output=json",
 		"--lines=" + strconv.Itoa(r.lines),
-		"--since=" + since.UTC().Format("2006-01-02 15:04:05"),
+		journalSinceArgument(since),
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
 	stdout, err := cmd.StdoutPipe()

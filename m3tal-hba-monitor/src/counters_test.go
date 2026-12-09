@@ -154,6 +154,46 @@ func TestObservePHYAndDriveTrends(t *testing.T) {
 	}
 }
 
+func TestObserveAERTrends(t *testing.T) {
+	previous := hbaCounters
+	hbaCounters = newCounterTracker(8, time.Second, 3)
+	defer func() { hbaCounters = previous }()
+
+	at := counterTestTime(0)
+	links := []PCIeLinkState{{
+		ControllerKey: "controller:1",
+		AER: AERState{Correctable: AERClassState{
+			Total: newNumber(5, "count", "sysfs", at),
+		}},
+	}}
+	observeAERTrends(links, at)
+	if links[0].CounterTrends["correctable"].State != counterStateBaseline {
+		t.Fatalf("AER baseline = %#v", links[0].CounterTrends["correctable"])
+	}
+	links[0].AER.Correctable.Total = newNumber(9, "count", "sysfs", counterTestTime(30*time.Second))
+	observeAERTrends(links, counterTestTime(30*time.Second))
+	trend := links[0].CounterTrends["correctable"]
+	if trend.State != counterStateOK || trend.Delta == nil || *trend.Delta != 4 {
+		t.Fatalf("AER trend = %#v", trend)
+	}
+	if trend.Samples != 2 || trend.CoverageSeconds != 30 {
+		t.Fatalf("AER coverage = %#v", trend)
+	}
+	records := counterRecordsFromObservations(ObservationSet{PCIeLinks: links})
+	found := false
+	for _, record := range records {
+		if record.Key == "controller:1:aer:correctable" {
+			found = true
+			if record.Raw == nil || *record.Raw != 9 || record.Delta == nil || *record.Delta != 4 {
+				t.Fatalf("AER record = %#v", record)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("AER record missing: %#v", records)
+	}
+}
+
 func TestCounterRecordsFromObservations(t *testing.T) {
 	at := counterTestTime(0)
 	delta := 3.0

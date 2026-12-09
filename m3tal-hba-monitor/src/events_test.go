@@ -10,6 +10,13 @@ import (
 	"time"
 )
 
+func TestJournalSinceArgumentUsesAbsoluteUnixTime(t *testing.T) {
+	at := time.Date(2026, 12, 9, 12, 0, 0, 0, time.FixedZone("UTC+5", 5*60*60))
+	if got := journalSinceArgument(at); got != "--since=@1796799600" {
+		t.Fatalf("journal since = %q", got)
+	}
+}
+
 func eventTestResult() DiscoveryResult {
 	return DiscoveryResult{
 		Timestamp: "2026-12-09T12:00:00Z",
