@@ -16,15 +16,16 @@ PHYs, expanders, and attached drives.
 ## Status
 
 HBA-01 scaffold, HBA-02 discovery, HBA-03 controller identification, HBA-04 PCIe link/AER
-monitoring, HBA-05 collection data model, HBA-06 SAS topology/PHY monitoring and HBA-07 drive
-discovery/stable identity mapping. The daemon implements identity, lifecycle, configuration, a
-bounded read-only sysfs discovery pass (PCI functions, SCSI/SAS hosts, PHYs, ports, end devices,
-expanders, enclosures and SCSI-attached block devices), an LSI/Broadcom adapter registry (SAS2008,
-SAS2308, SAS3008 plus LSI-branded board models; unknown controllers reported as unsupported),
-per-adapter PCIe capability/negotiation and AER evidence, full SAS topology and raw PHY counter
-evidence, HBA-attached drive identity/attachment/protocol/lifecycle evidence, and a collector that
-reports all of it. SMART passthrough, event correlation, drive health and history storage arrive in
-later tasks of epic #84.
+monitoring, HBA-05 collection data model, HBA-06 SAS topology/PHY monitoring, HBA-07 drive
+discovery/stable identity mapping and HBA-08 native SAS/SCSI drive health. The daemon implements
+identity, lifecycle, configuration, a bounded read-only sysfs discovery pass (PCI functions,
+SCSI/SAS hosts, PHYs, ports, end devices, expanders, enclosures and SCSI-attached block devices),
+an LSI/Broadcom adapter registry (SAS2008, SAS2308, SAS3008 plus LSI-branded board models; unknown
+controllers reported as unsupported), per-adapter PCIe capability/negotiation and AER evidence,
+full SAS topology and raw PHY counter evidence, HBA-attached drive identity/attachment/protocol/
+lifecycle evidence, read-only SAS/SCSI health evidence through fixed `smartctl` calls, and a
+collector that reports all of it. Event correlation and history storage arrive in later tasks of
+epic #84.
 
 ## Discovery
 
@@ -61,6 +62,19 @@ Sources, states, identity rules and bounds are documented in the
   new primary key when
   identity evidence appears or disappears, while transient local paths are never aliases. Missing
   identifiers stay unresolved and non-correlatable instead of becoming a fake stable identity.
+- SAS/SCSI drive health is collected only for SAS-protocol drives. A fixed `smartctl` binary is
+  invoked with structured arguments and no shell. The probe reports SMART status, temperature,
+  uncorrected media errors and grown defects; a failed SMART status, smartctl's failing-disk bit or
+  non-zero uncorrected media errors makes the drive's SAS/SCSI status `degraded`. A missing tool,
+  permission denial, timeout,
+  unsupported log page, malformed output, truncated output, failed command, partial error-counter
+  log or serial mismatch is a distinct availability state and never stops discovery. A failed
+  command with partially parsed evidence keeps its measurements but is not reported as usable.
+  An optional `failure` code keeps timeout, cancellation, command failure, identity mismatch,
+  budget exhaustion, probe limits, a missing execute bit and device access denial distinct.
+  Probes are bounded to 2 s per drive, 64 drives, four concurrent processes and 8 s per pass;
+  `collect_smart` disables them and `smart_interval` caches usable or unsupported results. SATA
+  ATA SMART and NVMe remain owned by `smart-disk`.
 - WWNs are canonicalized to one lowercase body, so `0x…`, `naa.…` and `eui.…` spellings of the
   same identifier do not create different stable IDs; non-hex `naa.`/`eui.` bodies are malformed.
 - Controllers are identified from PCI vendor/device/subsystem IDs. Subsystem IDs only refine a
@@ -76,12 +90,14 @@ Sources, states, identity rules and bounds are documented in the
 - A pass is capped at 2 s and 2048 records per source, each attribute read stops at 4 KiB, and PCIe
   enrichment is capped at seven reads for each of at most 64 adapters. A truncated or failed
   topology source marks the topology incomplete so missing entries are not reported as removals.
-- No sysfs writes, no ioctls, no shell commands, and no elevated privileges. PCIe/AER and SAS
-  evidence is read from world-readable attributes; root-port AER totals are not read in this phase.
+- No sysfs writes, no direct ioctls from the plugin, no shell commands, and no elevated
+  privileges. PCIe/AER and SAS evidence is read from world-readable attributes; root-port AER
+  totals are not read in this phase. The SAS/SCSI probe delegates read-only SG_IO to `smartctl`.
 
 **Permissions.** The plugin runs unprivileged. Most discovery attributes are world-readable; when a
 distribution restricts them, the affected source reports `permission_denied` and the rest of the
-pass still succeeds.
+pass still succeeds. `smartctl` needs read access to the whole SCSI disk. If the plugin user cannot
+open `/dev/sdX`, SAS/SCSI health reports `permission_denied`; no privileged helper is added.
 
 ## Data model
 
@@ -94,24 +110,27 @@ The versioned collection payload is documented in the
 - Controller, PCIe link, SAS port, SAS PHY, SAS enclosure, storage device, protocol-specific drive
   health, health ownership, event, finding, alert and health-snapshot models are normalized; the
   payload is built from discovery, never from UI tables. HBA-06 populates ports, PHYs and
-  enclosures from the SAS sysfs classes, and HBA-07 populates storage devices with their identity,
-  attachment, protocol, capacity, controller/port links and lifecycle annotations.
+  enclosures from the SAS sysfs classes, HBA-07 populates storage devices with their identity,
+  attachment, protocol, capacity, controller/port links and lifecycle annotations, and HBA-08
+  populates SAS/SCSI health for SAS drives.
 - Measurements carry source, timestamp and availability. A valid zero is `value: 0` with
   `availability: ok`; unavailable evidence is never zero.
 - Stable IDs are SAS addresses, WWIDs or serials. Linux/kernel names, SCSI/PCI addresses and sysfs
   paths are transient references only, and ambiguous or conflicting identities stay separate.
 - Each storage device names its protocol health ownership: SAS/SCSI belongs to `m3tal-hba-monitor`;
   ATA SMART belongs to `smart-disk` (the `m3tal-smart` process) for SATA and is unresolved for an
-  unknown protocol; it is not applicable to SAS, and NVMe is not applicable. No drive health is
-  collected here, and `m3tal-smart` is neither required nor invoked. Existing v1 `DriveHealth`
-  source/reason fields keep the `m3tal-smart` process token; only `health_ownership` uses
-  `smart-disk`.
+  unknown protocol; it is not applicable to SAS, and NVMe is not applicable. SAS/SCSI health is
+  collected for SAS drives, and `m3tal-smart` is neither required nor invoked. Existing v1
+  `DriveHealth` source/reason fields keep the `m3tal-smart` process token; only `health_ownership`
+  uses `smart-disk`.
 - Health domains are independent and have no aggregate status: collector, controller, PCIe, SAS
   PHY, device, SAS/SCSI, ATA SMART and NVMe. Controller and device health stay `unknown` until their
-  probes exist, PCIe availability is unknown if any sampled link lacks usable state, and SAS/SCSI is
-  also unknown in this phase. SAS PHY health stays `unknown` because raw counters do not produce a
-  verdict; its availability is unknown if any observed PHY lacks a usable link state. ATA SMART and
-  NVMe telemetry belong to `smart-disk` (the `m3tal-smart` process).
+  probes exist, PCIe availability is unknown if any sampled link lacks usable state, and SAS/SCSI
+  grades only SAS drives from their own probe evidence (`ok`, `degraded`, or `unknown` with the
+  specific availability; `unsupported` or `unavailable` only when every SAS drive reports that
+  state). SAS PHY health stays `unknown` because raw counters do not produce a verdict; its
+  availability is unknown if any observed PHY lacks a usable link state. ATA SMART and NVMe
+  telemetry belong to `smart-disk` (the `m3tal-smart` process).
 - No REST or WebSocket API is added; the existing JSON-RPC `m3tal.collect` response is the only
   transport.
 

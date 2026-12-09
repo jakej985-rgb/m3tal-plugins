@@ -22,7 +22,7 @@ requires the other at runtime.
 
 ---
 
-## 2. Task Status (HBA-01 through HBA-07)
+## 2. Task Status (HBA-01 through HBA-08)
 
 - **HBA-01** — declarative manifest (`plugin.yaml`, `m3tal.io/v1alpha1`) with identity,
   capabilities, settings, widget, and UI tab; JSON-RPC 2.0 newline-delimited stdio daemon
@@ -56,11 +56,18 @@ requires the other at runtime.
   topology; process-local disappearance, rediscovery and path-change tracking; explicit SAS/SCSI
   versus ATA SMART/NVMe health ownership (see
   [Drive discovery](#drive-discovery-and-stable-identity-mapping-hba-07)).
+- **HBA-08** — native SAS/SCSI drive health: read-only `smartctl` probes for SAS drives reached
+  through a monitored controller, with drive status, temperature, uncorrected media errors and
+  grown defects; bounded per-drive timeout, total budget, concurrency cap and output cap;
+  `smart_interval` caching; distinct missing-tool, permission, timeout, unsupported, malformed,
+  command-failure and identity-mismatch states; SATA ATA SMART and NVMe remain with `smart-disk`
+  (see
+  [Native SAS/SCSI drive health](#native-sasscsi-drive-health-hba-08)).
 
-SAS/SCSI drive-health probes, event collection, SQLite history, and the Ops Console views follow in
-epic #84. HBA-06 collects raw link evidence only, and HBA-07 maps drive identity, attachment and
-lifecycle only: neither turns counters into threshold verdicts, performs drive mutations or SMART
-self-tests, or invokes `m3tal-smart`.
+Event collection, SQLite history, and the Ops Console views follow in epic #84. HBA-06 collects raw
+link evidence only and HBA-07 maps drive identity, attachment and lifecycle only: neither turns
+counters into threshold verdicts. HBA-08 grades only the drive's own SAS/SCSI health. No task
+performs drive mutations or SMART self-tests, or invokes `m3tal-smart`.
 
 ---
 
@@ -328,13 +335,14 @@ process-local: a daemon restart starts a new baseline, and durable history is HB
 `health_ownership.sas_scsi` is `m3tal-hba-monitor`; `health_ownership.ata_smart` is `smart-disk`
 (the `m3tal-smart` process) for a SATA device, `unknown` for an unresolved protocol, and
 `not_applicable` for a SAS device; `nvme` is `not_applicable` because NVMe is not HBA-attached in
-this model. An unresolved protocol is not evidence of SATA, so neither plugin is assigned. HBA-07
-does not collect health: SAS/SCSI stays `unknown` until HBA-08, SATA ATA SMART/NVMe stay
-`unsupported`, and an unresolved protocol's ATA SMART ownership and status stay `unknown`.
-`m3tal-smart` is not called, imported or required, so an HBA-attached SATA drive is discovered and
-placed in the SAS topology even when that plugin is absent. The existing HBA-05 `DriveHealth`
-source and reason fields keep the process identity `m3tal-smart` for v1 compatibility; the new
-`health_ownership` field uses the plugin name `smart-disk`.
+this model. An unresolved protocol is not evidence of SATA, so neither plugin is assigned. HBA-08
+collects SAS/SCSI health for SAS drives; SATA ATA SMART/NVMe stay `unsupported`, and an unresolved
+protocol's ATA SMART ownership and status stay `unknown`. A SATA drive keeps an uncollected
+SAS/SCSI domain with a reason naming `smart-disk`, because its ATA SMART health belongs to that
+plugin. `m3tal-smart` is not called, imported or required, so an HBA-attached SATA drive is
+discovered and placed in the SAS topology even when that plugin is absent. The existing HBA-05
+`DriveHealth` source and reason fields keep the process identity `m3tal-smart` for v1
+compatibility; the new `health_ownership` field uses the plugin name `smart-disk`.
 
 **Collector and metrics.** The `hba_devices` table (titled `HBA-Attached Drives`) lists only HBA
 drives, and `hba_devices_total` now counts them. The additive metrics
@@ -344,7 +352,49 @@ drives, and `hba_devices_total` now counts them. The additive metrics
 separation explicit; `hba_non_hba_block_devices_total` counts SCSI block devices on a non-HBA
 path, `hba_non_disk_block_devices_total` counts optical, tape or other non-disk SCSI block
 devices, and `hba_unknown_attachment_block_devices_total` counts devices whose host attachment
-could not be proven.
+could not be proven. The `hba_devices` table also carries `SAS Health`, `SAS Temp`, `Media Errors`
+and `Grown Defects` for each drive. The SAS/SCSI health metrics are
+`hba_sas_scsi_health_drives_total`, `hba_sas_scsi_health_ok_total`,
+`hba_sas_scsi_health_degraded_total`, `hba_sas_scsi_health_unknown_total`,
+`hba_sas_scsi_health_unavailable_total`, `hba_sas_scsi_health_unsupported_total`,
+`hba_sas_scsi_health_permission_denied_total` and `hba_sas_scsi_health_error_total`.
+
+### Native SAS/SCSI drive health (HBA-08)
+
+HBA-08 adds the drive-health probe for SAS devices. It runs only for a drive whose protocol is
+proven `sas`; SATA and unresolved protocols are never probed. The plugin invokes a fixed `smartctl`
+binary from a fixed path with structured arguments (`--json --all --device=scsi /dev/sdX`). It does
+not use a shell, does not start a self-test, and does not write to the drive.
+
+**Evidence.** The probe reads the SCSI informational-exceptions, temperature, error-counter and
+grown-defect pages. `smart_status.passed` and smartctl's failing-disk bit form the drive verdict. A
+failed SMART status, a failing-disk bit or a non-zero reported `total_uncorrected_errors` count
+makes the drive's SAS/SCSI status `degraded`; a partial counter log is marked unsupported instead
+of being reported as a complete zero.
+Grown defects and temperature are reported but do not downgrade health on their own. Corrected
+errors are not a failure indicator. Media errors stay in the drive domain: they are never reported
+as a cable, PHY or controller fault.
+
+**States.** A missing `smartctl`, a denied device open, a timeout, an unsupported log page,
+malformed JSON, a truncated output, a failed command, a partial error-counter log and a serial
+mismatch are separate availability states. A failed command with partially parsed evidence keeps
+the measurements but is not reported as usable. The optional `failure` code keeps timeout,
+cancellation, command failure, identity mismatch, budget exhaustion, probe limits, a missing
+execute bit and device access denial distinguishable. None stops discovery, topology, PCIe or
+drive collection. The stable drive identity is unchanged; a serial mismatch drops the health
+result instead of attaching it to the wrong drive.
+
+**Bounds and caching.** One probe stops after 2 s, output stops at 256 KiB, at most 64 drives are
+probed in one pass, at most four probes run at once, and the whole probe phase stops after 8 s.
+Results that are usable or unsupported are kept for `smart_interval` (5 min by default) in process
+memory; permission, timeout, command-failure, truncated and malformed results are retried on the
+next pass. `collect_smart: false` disables probing and clears the cache. A daemon restart starts a
+new baseline.
+
+**Permissions.** The plugin stays unprivileged. `smartctl` needs read access to the whole SCSI
+disk. Many distributions restrict `/dev/sdX` to root and the `disk` group. If the plugin user
+cannot open the device, the drive health is `permission_denied`, not zero and not healthy. No
+privileged helper is added in this task.
 
 ### Collection data model (HBA-05)
 
@@ -360,10 +410,10 @@ API is added — the existing JSON-RPC `m3tal.collect` response is the only tran
 The models are `Controller`, `PCIeLinkState`, `SASPort`, `SASPhy`, `SASEnclosure`,
 `StorageDevice`, `DriveHealth` (with separate `sas_scsi`, `ata_smart` and `nvme` sections),
 `HealthOwnership`, `ControllerEvent`, `DiagnosticFinding`, `Alert`, `HealthSnapshot` and
-`ObservationSummary`. SAS ports, PHYs and enclosures are populated by HBA-06, and storage devices
-with their protocol, capacity, controller/port links and lifecycle annotations by HBA-07. Event
-and alert records stay empty until their collection tasks land, and the SAS/SCSI drive-health
-probe remains a later task; those additions stay additive to the same model version.
+`ObservationSummary`. SAS ports, PHYs and enclosures are populated by HBA-06, storage devices
+with their protocol, capacity, controller/port links and lifecycle annotations by HBA-07, and
+SAS/SCSI drive health for SAS drives by HBA-08. Event and alert records stay empty until their
+collection tasks land; those additions stay additive to the same model version.
 
 **Measurements.** Every value carries `source`, `observed_at`, `availability` and, when applicable,
 `unit` and `error`. Availability distinguishes `ok`, `unknown`, `unavailable`, `unsupported`,
@@ -397,11 +447,14 @@ when every observed PHY has a usable link state, and its summary records active,
 unknown counts.
 Controller and device health stay `unknown` (with their record counts in the summary) until those
 probes are collected; presence, identity and registry support are not turned into a health verdict.
-SAS/SCSI health is `unknown` until its collector lands, and ATA SMART/NVMe are `unsupported` here
-because `m3tal-smart` owns those probes. Each `StorageDevice` also states that ownership
-explicitly in `health_ownership`, and device health stays `unknown` with an HBA-drive count in its
-summary. The existing `healthy` flag and `hba_pcie_*` metrics keep their HBA-02/HBA-04 meaning;
-HBA-06 adds raw topology observations and HBA-07 adds drive discovery and lifecycle observations.
+The SAS/SCSI domain grades SAS drives from their own probe evidence: `ok`, `degraded`, or `unknown`
+with the specific availability; it is `unsupported` or `unavailable` only when every SAS drive
+reports that state. SATA and unresolved drives are excluded from that grade, and ATA
+SMART/NVMe are `unsupported` here because `m3tal-smart` owns those probes. Each `StorageDevice`
+also states that ownership explicitly in `health_ownership`, and device health stays `unknown` with
+an HBA-drive count in its summary. The existing `healthy` flag and `hba_pcie_*` metrics keep their
+HBA-02/HBA-04 meaning; HBA-06 adds raw topology observations, HBA-07 adds drive discovery and
+lifecycle observations, and HBA-08 adds per-drive SAS/SCSI health.
 
 Model changes are additive and versioned: fields are not repurposed, and a breaking change bumps
 `ModelVersion` or `IdentityContractVersion`. Tests pin both versions and cover JSON round trips,
@@ -427,8 +480,8 @@ collection response contract.
 |---|---|---|---|
 | `sample_interval` | duration | `30s` | Topology sampling cadence |
 | `retention_days` | integer (1–3650) | `30` | Days of history retained |
-| `collect_smart` | boolean | `true` | Collect SMART attributes for attached drives |
-| `smart_interval` | duration | `5m` | SMART refresh cadence (not shorter than `sample_interval`) |
+| `collect_smart` | boolean | `true` | Collect SAS/SCSI health for SAS drives through `smartctl` |
+| `smart_interval` | duration | `5m` | SAS/SCSI health cache interval (not shorter than `sample_interval`) |
 | `collect_events` | boolean | `true` | Read kernel and `mpt3sas` events |
 | `event_interval` | duration | `10s` | Event polling cadence |
 | `ui_refresh_seconds` | integer (5–3600) | `30` | Dashboard refresh cadence |

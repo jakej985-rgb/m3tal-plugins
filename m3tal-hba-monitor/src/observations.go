@@ -7,10 +7,18 @@ import (
 	"time"
 )
 
-// buildObservationSet maps one discovery pass onto the normalized, versioned
-// model. It reads the same snapshot the tables are built from, but never
-// consumes a table: the model stays independent of any UI rendering.
+// buildObservationSet builds the normalized model without drive-health probes.
+// Tests and callers that only need discovery use this; the collector uses
+// buildObservationSetWithHealth with the probe results from the same pass.
 func buildObservationSet(found DiscoveryResult) ObservationSet {
+	return buildObservationSetWithHealth(found, nil)
+}
+
+// buildObservationSetWithHealth maps one discovery pass and its SAS/SCSI health
+// results onto the normalized, versioned model. It reads the same snapshot the
+// tables are built from, but never consumes a table: the model stays independent
+// of any UI rendering.
+func buildObservationSetWithHealth(found DiscoveryResult, sasHealth map[string]SASSCSIHealth) ObservationSet {
 	observedAt := observationTimestamp(found)
 
 	controllers := make([]Controller, 0, len(found.Adapters))
@@ -36,7 +44,8 @@ func buildObservationSet(found DiscoveryResult) ObservationSet {
 		if !isHBADrive(device) {
 			continue
 		}
-		devices = append(devices, storageDeviceFromBlock(device, controllerKeys[device.PCIAddress], observedAt))
+		health, hasHealth := sasHealth[sasHealthKey(device)]
+		devices = append(devices, storageDeviceFromBlock(device, controllerKeys[device.PCIAddress], observedAt, health, hasHealth))
 	}
 	markAmbiguousDeviceIdentities(devices)
 	for index := range devices {
@@ -233,8 +242,14 @@ func aerDeltaMeasurement(class PCIeAERClass, source, observedAt string) Measurem
 }
 
 // storageDeviceFromBlock maps one HBA-attached block device. Protocol health
-// stays in separate structs, and this phase does not collect drive health.
-func storageDeviceFromBlock(device BlockDevice, controllerKey, observedAt string) StorageDevice {
+// stays in separate structs, and a SAS probe result is attached only to the
+// drive it was collected for.
+func storageDeviceFromBlock(
+	device BlockDevice,
+	controllerKey, observedAt string,
+	sasHealth SASSCSIHealth,
+	hasSASHealth bool,
+) StorageDevice {
 	scsiBase := "/sys/class/scsi_device/" + device.SCSIAddress
 	blockBase := "/sys/class/block/" + device.KernelName
 	wwidSource := device.WWIDSource
@@ -265,7 +280,7 @@ func storageDeviceFromBlock(device BlockDevice, controllerKey, observedAt string
 		PreviousLinuxPath: linuxPathOf(device.PreviousKernelName),
 		Rediscovered:      device.Rediscovered,
 		HealthOwnership:   healthOwnershipFor(device.Protocol),
-		Health:            driveHealthFor(device.Protocol, observedAt),
+		Health:            driveHealthFor(device.Protocol, observedAt, sasHealth, hasSASHealth),
 	}
 }
 
@@ -300,17 +315,27 @@ func sortedUniqueStrings(values []string) []string {
 	return keys
 }
 
-// driveHealthFor maps protocol telemetry ownership without collecting any health.
-func driveHealthFor(protocol, observedAt string) DriveHealth {
+// driveHealthFor maps protocol telemetry ownership and the SAS/SCSI result
+// collected for this pass. A SAS drive without a probe result stays explicitly
+// not collected, never healthy. SATA and unresolved protocols keep both domains
+// uncollected; SATA ATA SMART belongs to smart-disk.
+func driveHealthFor(protocol, observedAt string, sasHealth SASSCSIHealth, hasSASHealth bool) DriveHealth {
 	ata := ataSMARTHealthOwnedBySmart(observedAt)
+	sas := sasSCSIHealthNotCollected(observedAt)
 	switch protocol {
 	case driveProtocolSAS:
+		if hasSASHealth {
+			sas = sasHealth
+		}
 		ata.Reason = "a SAS device has no ATA SMART; SATA telemetry is owned by " + healthProcessSmart
+	case driveProtocolSATA:
+		sas = sasSCSIHealthOtherProtocol(protocol, observedAt)
 	case driveProtocolUnknown:
+		sas = sasSCSIHealthOtherProtocol(protocol, observedAt)
 		ata = ataSMARTHealthUnresolvedProtocol(observedAt)
 	}
 	return DriveHealth{
-		SASSCSI:  sasSCSIHealthNotCollected(observedAt),
+		SASSCSI:  sas,
 		ATASMART: ata,
 		NVMe:     nvmeHealthOwnedBySmart(observedAt),
 	}
@@ -370,10 +395,6 @@ func driveChangeEvidence(change DriveChange) []string {
 	return evidence
 }
 
-func notCollectedMeasurement(observedAt string) Measurement {
-	return unavailableMeasurement(AvailabilityUnknown, "none", observedAt, "not collected")
-}
-
 func smartOwnedMeasurement(observedAt string) Measurement {
 	return unavailableMeasurement(
 		AvailabilityUnsupported, healthProcessSmart, observedAt,
@@ -381,17 +402,72 @@ func smartOwnedMeasurement(observedAt string) Measurement {
 	)
 }
 
-func sasSCSIHealthNotCollected(observedAt string) SASSCSIHealth {
+// sasSCSIHealthUnavailable builds the common unprobed shape. The measurement
+// detail can differ from the record reason, but neither becomes a zero value.
+func sasSCSIHealthUnavailable(
+	observedAt, source string,
+	availability Availability,
+	reason, measurementDetail string,
+) SASSCSIHealth {
 	return SASSCSIHealth{
-		Availability: AvailabilityUnknown,
+		Availability: availability,
 		Status:       HealthUnknown,
-		Source:       "none",
+		Source:       source,
 		ObservedAt:   observedAt,
-		Reason:       "SAS/SCSI drive health collection is not implemented in this phase",
-		Temperature:  notCollectedMeasurement(observedAt),
-		MediaErrors:  notCollectedMeasurement(observedAt),
-		GrownDefects: notCollectedMeasurement(observedAt),
+		Reason:       reason,
+		Temperature:  unavailableMeasurement(availability, source, observedAt, measurementDetail),
+		MediaErrors:  unavailableMeasurement(availability, source, observedAt, measurementDetail),
+		GrownDefects: unavailableMeasurement(availability, source, observedAt, measurementDetail),
 	}
+}
+
+// sasSCSIHealthFailure builds an unavailable health record that never turns a
+// missing value into zero.
+func sasSCSIHealthFailure(availability Availability, observedAt, reason string) SASSCSIHealth {
+	return sasSCSIHealthUnavailable(observedAt, sasHealthSource, availability, reason, reason)
+}
+
+// sasSCSIHealthProbeFailure adds a stable failure code to the coarse
+// availability, so timeout, cancellation, command failure, identity mismatch,
+// budget exhaustion and probe limits stay distinguishable.
+func sasSCSIHealthProbeFailure(
+	observedAt string,
+	availability Availability,
+	failure, reason string,
+) SASSCSIHealth {
+	health := sasSCSIHealthFailure(availability, observedAt, reason)
+	health.Failure = failure
+	return health
+}
+
+// sasSCSIHealthVerdict keeps a drive verdict even when no measurement page was
+// parsed. The measurements stay unsupported, not zero.
+func sasSCSIHealthVerdict(observedAt string, status HealthStatus, reason string) SASSCSIHealth {
+	health := sasSCSIHealthUnavailable(observedAt, sasHealthSource, AvailabilityUnsupported, reason, reason)
+	health.Availability = AvailabilityOK
+	health.Status = status
+	return health
+}
+
+func sasSCSIHealthNotCollected(observedAt string) SASSCSIHealth {
+	return sasSCSIHealthUnavailable(observedAt, "none", AvailabilityUnknown,
+		"SAS/SCSI health was not collected in this pass", "not collected")
+}
+
+func sasSCSIHealthDisabled(observedAt string) SASSCSIHealth {
+	return sasSCSIHealthUnavailable(observedAt, "none", AvailabilityUnknown,
+		"SAS/SCSI health collection is disabled by collect_smart", "not collected")
+}
+
+// sasSCSIHealthOtherProtocol keeps the SAS/SCSI domain uncollected for a device
+// whose protocol does not belong to this probe. SATA ATA SMART remains owned by
+// smart-disk, and an unresolved protocol is not evidence for either plugin.
+func sasSCSIHealthOtherProtocol(protocol, observedAt string) SASSCSIHealth {
+	reason := "SAS/SCSI health collection applies to SAS devices"
+	if protocol == driveProtocolSATA {
+		reason = "SATA ATA SMART is owned by " + healthProcessSmart + "; SAS/SCSI health is not collected"
+	}
+	return sasSCSIHealthUnavailable(observedAt, "none", AvailabilityUnknown, reason, "not collected")
 }
 
 func ataSMARTHealthOwnedBySmart(observedAt string) ATASMARTHealth {
@@ -454,10 +530,7 @@ func healthSnapshotFrom(
 		PCIe:       pcieHealth(links, observedAt),
 		SASPHY:     sasPHYHealth(found, observedAt),
 		Device:     deviceHealth(len(devices), observedAt),
-		SASSCSI: domainHealth(
-			DomainSASSCSI, HealthUnknown, AvailabilityUnknown,
-			"SAS/SCSI drive health is not collected in this phase", observedAt,
-		),
+		SASSCSI:    sasSCSIHealthDomain(devices, observedAt),
 		ATASMART: domainHealth(
 			DomainATASMART, HealthUnsupported, AvailabilityUnsupported,
 			"ATA SMART health is owned by "+healthProcessSmart, observedAt,
@@ -467,6 +540,64 @@ func healthSnapshotFrom(
 			"NVMe health is owned by "+healthProcessSmart, observedAt,
 		),
 	}
+}
+
+// sasSCSIHealthDomain grades only SAS-protocol devices from their own health
+// records. SATA and unresolved devices are excluded, so this domain never
+// becomes an aggregate drive-health score.
+func sasSCSIHealthDomain(devices []StorageDevice, observedAt string) DomainHealth {
+	sasCount := 0
+	statusCounts := map[HealthStatus]int{}
+	availabilityCounts := map[Availability]int{}
+	for _, device := range devices {
+		if device.Protocol != driveProtocolSAS {
+			continue
+		}
+		sasCount++
+		statusCounts[device.Health.SASSCSI.Status]++
+		availabilityCounts[device.Health.SASSCSI.Availability]++
+	}
+	if sasCount == 0 {
+		return domainHealth(DomainSASSCSI, HealthUnknown, AvailabilityUnknown,
+			"no SAS drives discovered", observedAt)
+	}
+
+	status := HealthUnknown
+	switch {
+	case statusCounts[HealthDegraded] > 0:
+		status = HealthDegraded
+	case statusCounts[HealthOK] == sasCount:
+		status = HealthOK
+	case availabilityCounts[AvailabilityUnsupported] == sasCount:
+		status = HealthUnsupported
+	case availabilityCounts[AvailabilityUnavailable] == sasCount:
+		status = HealthUnavailable
+	case statusCounts[HealthOK] > 0:
+		status = HealthUnknown
+	}
+
+	availability := AvailabilityOK
+	switch {
+	case availabilityCounts[AvailabilityPermissionDenied] > 0:
+		availability = AvailabilityPermissionDenied
+	case availabilityCounts[AvailabilityMalformed] > 0:
+		availability = AvailabilityMalformed
+	case availabilityCounts[AvailabilityError] > 0:
+		availability = AvailabilityError
+	case availabilityCounts[AvailabilityTruncated] > 0:
+		availability = AvailabilityTruncated
+	case availabilityCounts[AvailabilityUnavailable] > 0:
+		availability = AvailabilityUnavailable
+	case availabilityCounts[AvailabilityUnsupported] == sasCount:
+		availability = AvailabilityUnsupported
+	case availabilityCounts[AvailabilityOK] < sasCount:
+		availability = AvailabilityUnknown
+	}
+
+	unknown := statusCounts[HealthUnknown] + statusCounts[HealthUnavailable] + statusCounts[HealthUnsupported]
+	summary := fmt.Sprintf("%d SAS drive(s): %d ok, %d degraded, %d unknown; source %s",
+		sasCount, statusCounts[HealthOK], statusCounts[HealthDegraded], unknown, sasHealthSource)
+	return domainHealth(DomainSASSCSI, status, availability, summary, observedAt)
 }
 
 func domainHealth(
