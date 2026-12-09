@@ -1,0 +1,239 @@
+package main
+
+import (
+	"database/sql"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func historyTestFound(observedAt string) DiscoveryResult {
+	return DiscoveryResult{
+		Timestamp:  observedAt,
+		Status:     discoveryOK,
+		DurationMS: 12,
+		Sources:    []SourceReport{{Name: "pci", State: stateOK}},
+		Adapters: []Adapter{{
+			PCIAddress: "0000:03:00.0",
+			Family:     familySAS2308,
+			Supported:  true,
+			SASAddress: Field{Value: "0x56c92bf000048d31", State: stateOK},
+			Hosts:      []string{"host0"},
+		}},
+		Devices: []BlockDevice{{
+			KernelName:  "sdb",
+			SCSIAddress: "0:0:0:0",
+			HostName:    "host0",
+			PCIAddress:  "0000:03:00.0",
+			DeviceType:  Field{Value: "0", State: stateOK},
+			DriveEvidence: DriveEvidence{
+				Attachment: driveAttachmentHBA,
+				Protocol:   driveProtocolSAS,
+			},
+			WWID:       Field{Value: "5000c500a1b2c3d4", State: stateOK},
+			SASAddress: Field{Value: "0x5000c500a1b2c3d4", State: stateOK},
+		}},
+	}
+}
+
+func historyTestRecord(observedAt string) historyRecord {
+	found := historyTestFound(observedAt)
+	event := ControllerEvent{
+		ID: "event:test", DedupeKey: "cursor-1", Type: eventTypeControllerReset,
+		Severity: eventSeverityHigh, Source: eventSourceJournal, Message: "reset",
+		ObservedAt: observedAt, Availability: AvailabilityOK,
+	}
+	observations := buildObservationSetWithHealthAndEvents(found, nil, []ControllerEvent{event})
+	return historyRecord{
+		ObservedAt:    observedAt,
+		Found:         found,
+		Observations:  observations,
+		Events:        observations.Events,
+		EventSource:   EventSourceReport{Source: eventSourceJournal, State: stateOK, Events: 1},
+		Findings:      observations.Findings,
+		RetentionDays: 30,
+	}
+}
+
+func historyRowCount(t *testing.T, db *sql.DB, table string) int {
+	t.Helper()
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&count); err != nil {
+		t.Fatalf("count %s: %v", table, err)
+	}
+	return count
+}
+
+func TestHistoryStoreMigratesWritesAndPersists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), historyFileName)
+	store, err := openHistoryStore(path, 30)
+	if err != nil {
+		t.Fatalf("open history store: %v", err)
+	}
+	if !store.Record(historyTestRecord("2026-12-09T12:00:00Z")) {
+		t.Fatalf("record was not queued")
+	}
+	if !store.flush(historyFlushTimeout) {
+		t.Fatalf("history flush timed out")
+	}
+	status := store.Status()
+	if !status.Available || status.Writes != 1 {
+		t.Fatalf("status = %#v, want one available write", status)
+	}
+	if status.SchemaVersion != historySchemaVersion {
+		t.Fatalf("schema version = %d, want %d", status.SchemaVersion, historySchemaVersion)
+	}
+	if historyRowCount(t, store.db, "passes") != 1 {
+		t.Fatalf("pass row was not written")
+	}
+	if historyRowCount(t, store.db, "events") != 1 {
+		t.Fatalf("event row was not written")
+	}
+	if historyRowCount(t, store.db, "controllers") != 1 {
+		t.Fatalf("controller row was not written")
+	}
+	if historyRowCount(t, store.db, "storage_devices") != 1 {
+		t.Fatalf("device row was not written")
+	}
+	if historyRowCount(t, store.db, "collection_health") != 8 {
+		t.Fatalf("collection health rows were not written")
+	}
+	store.Close()
+
+	reopened, err := openHistoryStore(path, 30)
+	if err != nil {
+		t.Fatalf("reopen history store: %v", err)
+	}
+	defer reopened.Close()
+	if historyRowCount(t, reopened.db, "passes") != 1 {
+		t.Fatalf("pass did not survive a restart")
+	}
+	var migrations int
+	if err := reopened.db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&migrations); err != nil {
+		t.Fatalf("read migrations: %v", err)
+	}
+	if migrations != historySchemaVersion {
+		t.Fatalf("migrations = %d, want %d", migrations, historySchemaVersion)
+	}
+}
+
+func TestHistoryStoreAppliesRetentionWithoutDeletingTheDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), historyFileName)
+	store, err := openHistoryStore(path, 30)
+	if err != nil {
+		t.Fatalf("open history store: %v", err)
+	}
+	defer store.Close()
+
+	if !store.Record(historyTestRecord("2026-01-01T00:00:00Z")) {
+		t.Fatalf("old record was not queued")
+	}
+	if !store.Record(historyTestRecord("2026-12-09T12:00:00Z")) {
+		t.Fatalf("new record was not queued")
+	}
+	if !store.flush(historyFlushTimeout) {
+		t.Fatalf("history flush timed out")
+	}
+	if historyRowCount(t, store.db, "passes") != 2 {
+		t.Fatalf("passes before retention != 2")
+	}
+
+	store.cleanup(time.Date(2026, 12, 9, 13, 0, 0, 0, time.UTC), 1)
+	if historyRowCount(t, store.db, "passes") != 1 {
+		t.Fatalf("retention did not remove the old pass")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("retention deleted the database: %v", err)
+	}
+}
+
+func TestHistoryStoreCorruptFileIsNotDeleted(t *testing.T) {
+	path := filepath.Join(t.TempDir(), historyFileName)
+	if err := os.WriteFile(path, []byte("this is not a database"), historyDatabaseFilePerm); err != nil {
+		t.Fatalf("write corrupt database: %v", err)
+	}
+	store, err := openHistoryStore(path, 30)
+	if err == nil {
+		store.Close()
+		t.Fatalf("opening a corrupt database succeeded")
+	}
+	if _, statErr := os.Stat(path); statErr != nil {
+		t.Fatalf("corrupt database was deleted: %v", statErr)
+	}
+}
+
+func TestHistoryStoreRecordAfterCloseIsRejected(t *testing.T) {
+	store, err := openHistoryStore(filepath.Join(t.TempDir(), historyFileName), 30)
+	if err != nil {
+		t.Fatalf("open history store: %v", err)
+	}
+	store.Close()
+	if store.Record(historyTestRecord("2026-12-09T12:00:00Z")) {
+		t.Fatalf("record after close was queued")
+	}
+}
+
+func TestHistoryStoreQueueDropIsCounted(t *testing.T) {
+	store := &historyStore{
+		db:    &sql.DB{},
+		queue: make(chan historyRecord, 1),
+	}
+	if !store.Record(historyRecord{}) {
+		t.Fatalf("first record was not queued")
+	}
+	if store.Record(historyRecord{}) {
+		t.Fatalf("second record was queued into a full queue")
+	}
+	if status := store.Status(); status.Dropped != 1 {
+		t.Fatalf("dropped = %d, want 1", status.Dropped)
+	}
+}
+
+func TestHistoryManagerUsesTheConfiguredDataDirectory(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("M3TAL_HBA_DATA_DIR", dir)
+	manager := newHistoryManager()
+	store := manager.ensure(time.Now(), 30)
+	if store == nil {
+		t.Fatalf("history store was not opened: %s", manager.status().LastError)
+	}
+	defer manager.close()
+	status := manager.status()
+	want := filepath.Join(dir, historyFileName)
+	if status.Path != want {
+		t.Fatalf("path = %q, want %q", status.Path, want)
+	}
+	if !status.Available {
+		t.Fatalf("history store is not available: %#v", status)
+	}
+}
+
+func TestHistoryRecordCarriesEventsAndAllHealthDomains(t *testing.T) {
+	path := filepath.Join(t.TempDir(), historyFileName)
+	store, err := openHistoryStore(path, 30)
+	if err != nil {
+		t.Fatalf("open history store: %v", err)
+	}
+	defer store.Close()
+
+	record := historyTestRecord("2026-12-09T12:00:00Z")
+	record.Observations.Events = append(record.Observations.Events, ControllerEvent{
+		ID: "event:second", DedupeKey: "cursor-2", Type: eventTypeDeviceRemoved,
+		Severity: eventSeverityHigh, Source: eventSourceJournal, Message: "removed",
+		ObservedAt: "2026-12-09T12:00:01Z", Availability: AvailabilityOK,
+	})
+	record.Events = record.Observations.Events
+	if !store.Record(record) {
+		t.Fatalf("record was not queued")
+	}
+	if !store.flush(historyFlushTimeout) {
+		t.Fatalf("history flush timed out")
+	}
+	if historyRowCount(t, store.db, "events") != 2 {
+		t.Fatalf("events were not all persisted")
+	}
+	if historyRowCount(t, store.db, "collection_health") != 8 {
+		t.Fatalf("health domains were not all persisted")
+	}
+}

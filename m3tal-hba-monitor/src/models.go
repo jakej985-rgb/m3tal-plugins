@@ -397,21 +397,28 @@ type ControllerEvent struct {
 // DiagnosticFinding is one diagnostic conclusion with the domain and evidence
 // it came from. Findings never become a cross-domain health score.
 type DiagnosticFinding struct {
-	ID           string       `json:"id"`
-	Domain       HealthDomain `json:"domain"`
-	Code         string       `json:"code"`
-	Severity     string       `json:"severity"`
-	SubjectKey   string       `json:"subject_key,omitempty"`
-	Message      string       `json:"message"`
-	Evidence     []string     `json:"evidence,omitempty"`
-	ObservedAt   string       `json:"observed_at"`
-	Availability Availability `json:"availability"`
+	ID                string       `json:"id"`
+	Domain            HealthDomain `json:"domain"`
+	Code              string       `json:"code"`
+	Severity          string       `json:"severity"`
+	SubjectKey        string       `json:"subject_key,omitempty"`
+	Message           string       `json:"message"`
+	Evidence          []string     `json:"evidence,omitempty"`
+	Confidence        string       `json:"confidence,omitempty"`
+	Alternatives      []string     `json:"alternatives,omitempty"`
+	RecommendedChecks []string     `json:"recommended_checks,omitempty"`
+	WindowStart       string       `json:"window_start,omitempty"`
+	WindowEnd         string       `json:"window_end,omitempty"`
+	RuleVersion       string       `json:"rule_version,omitempty"`
+	ObservedAt        string       `json:"observed_at"`
+	Availability      Availability `json:"availability"`
 }
 
 // Alert is one active or historical alert. Alerts are model data, not UI rows;
 // the dashboard decides how to render them.
 type Alert struct {
 	ID         string       `json:"id"`
+	DedupeKey  string       `json:"dedupe_key,omitempty"`
 	Domain     HealthDomain `json:"domain"`
 	SubjectKey string       `json:"subject_key,omitempty"`
 	Code       string       `json:"code"`
@@ -420,6 +427,7 @@ type Alert struct {
 	FirstSeen  string       `json:"first_seen"`
 	LastSeen   string       `json:"last_seen"`
 	Active     bool         `json:"active"`
+	ResolvedAt string       `json:"resolved_at,omitempty"`
 }
 
 // DomainHealth is one domain's independent health observation.

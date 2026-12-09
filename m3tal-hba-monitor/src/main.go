@@ -135,6 +135,8 @@ func (s *sampler) close() {
 // responses are written to writer; diagnostics belong on stderr.
 func runServer(reader io.Reader, writer io.Writer) {
 	initHbaSettings()
+	hbaHistory.ensure(time.Now(), currentHbaSettings().RetentionDays)
+	defer hbaHistory.close()
 	sample := startSampler()
 	defer sample.close()
 
@@ -754,10 +756,13 @@ func collectResponseWithHealthAndEvents(
 	telemetry := hbaSettingsPayload(settings)
 	telemetry["discovery"] = found
 	telemetry["event_source"] = eventReport
+	history := hbaHistory.status()
+	telemetry["history"] = history
 	// The normalized model is derived from the same snapshot as the tables, but
 	// it is a separate contract: no table, header or row is consulted here.
 	telemetry["observations"] = buildObservationSetWithHealthAndEvents(found, sasHealth, events)
 	metrics := append(hbaCollectMetricsWithHealth(settings, sample, found, sasHealth), hbaEventMetrics(eventReport)...)
+	metrics = append(metrics, hbaHistoryMetrics(history)...)
 	tables := append(hbaCollectTablesWithHealth(found, sasHealth),
 		map[string]interface{}{
 			"id":      "hba_events",
@@ -770,6 +775,12 @@ func collectResponseWithHealthAndEvents(
 			"title":   "Kernel Event Source",
 			"headers": []string{"Source", "State", "Events", "Detail"},
 			"rows":    hbaEventSourceRow(eventReport),
+		},
+		map[string]interface{}{
+			"id":      "hba_history",
+			"title":   "History Store",
+			"headers": []string{"Available", "Path", "Schema", "Writes", "Dropped", "Last Error"},
+			"rows":    hbaHistoryRow(history),
 		},
 	)
 	return map[string]interface{}{
@@ -788,6 +799,7 @@ func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
 	found := runDiscovery()
 	sasHealth := collectSASHealth(settings, found, newSASHealthProber(), sasHealthHistory, time.Now())
 	events, eventReport := kernelEventHistory.poll(settings, found, time.Now())
+	hbaHistory.record(historyRecordFromCollect(settings, found, sasHealth, events, eventReport))
 	sendResult(writer, req.ID, collectResponseWithHealthAndEvents(settings, sample, found, sasHealth, events, eventReport))
 }
 
@@ -846,6 +858,7 @@ func handleAction(writer io.Writer, req *RPCRequest, sample *sampler) {
 
 func handleShutdown(writer io.Writer, req *RPCRequest, sample *sampler) {
 	sample.close()
+	hbaHistory.close()
 	sendResult(writer, req.ID, map[string]string{"status": "ok"})
 }
 
