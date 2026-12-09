@@ -52,6 +52,7 @@ func historyTestRecord(observedAt string) historyRecord {
 		Events:        observations.Events,
 		EventSource:   EventSourceReport{Source: eventSourceJournal, State: stateOK, Events: 1},
 		Findings:      observations.Findings,
+		Counters:      counterRecordsFromObservations(observations),
 		RetentionDays: 30,
 	}
 }
@@ -99,6 +100,9 @@ func TestHistoryStoreMigratesWritesAndPersists(t *testing.T) {
 	if historyRowCount(t, store.db, "collection_health") != 8 {
 		t.Fatalf("collection health rows were not written")
 	}
+	if historyRowCount(t, store.db, "counter_samples") == 0 {
+		t.Fatalf("counter samples were not written")
+	}
 	store.Close()
 
 	reopened, err := openHistoryStore(path, 30)
@@ -115,6 +119,38 @@ func TestHistoryStoreMigratesWritesAndPersists(t *testing.T) {
 	}
 	if migrations != historySchemaVersion {
 		t.Fatalf("migrations = %d, want %d", migrations, historySchemaVersion)
+	}
+}
+
+func TestHistoryStoreMigratesAVersionOneDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), historyFileName)
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatalf("open raw database: %v", err)
+	}
+	if _, err := db.Exec(`CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
+		t.Fatalf("create migration table: %v", err)
+	}
+	for _, statement := range historyMigrations[0].statements {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatalf("create version one schema: %v", err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO schema_migrations(version, applied_at) VALUES(1, ?)`, "2026-01-01T00:00:00Z"); err != nil {
+		t.Fatalf("record version one: %v", err)
+	}
+	db.Close()
+
+	store, err := openHistoryStore(path, 30)
+	if err != nil {
+		t.Fatalf("upgrade version one database: %v", err)
+	}
+	defer store.Close()
+	if store.Status().SchemaVersion != 2 {
+		t.Fatalf("schema version = %d, want 2", store.Status().SchemaVersion)
+	}
+	if historyRowCount(t, store.db, "counter_samples") != 0 {
+		t.Fatalf("counter_samples table was not created")
 	}
 }
 

@@ -21,7 +21,7 @@ const (
 	historyCleanupInterval  = time.Hour
 	historyRetentionBatch   = 500
 	historyFlushTimeout     = 5 * time.Second
-	historySchemaVersion    = 1
+	historySchemaVersion    = 2
 	historyDatabaseFilePerm = 0o600
 	historyDatabaseDirPerm  = 0o700
 )
@@ -49,6 +49,7 @@ type historyRecord struct {
 	EventSource   EventSourceReport
 	Findings      []DiagnosticFinding
 	Alerts        []Alert
+	Counters      []CounterRecord
 	RetentionDays int
 }
 
@@ -186,6 +187,23 @@ var historyMigrations = []historyMigration{
 			key TEXT PRIMARY KEY,
 			value TEXT NOT NULL
 		)`,
+	}},
+	{version: 2, statements: []string{
+		`CREATE TABLE IF NOT EXISTS counter_samples (
+			pass_id INTEGER NOT NULL REFERENCES passes(id) ON DELETE CASCADE,
+			counter_key TEXT NOT NULL,
+			source TEXT NOT NULL,
+			observed_at TEXT NOT NULL,
+			raw REAL,
+			state TEXT NOT NULL,
+			delta REAL,
+			rate REAL,
+			samples INTEGER NOT NULL,
+			coverage_seconds REAL NOT NULL,
+			gap INTEGER NOT NULL,
+			PRIMARY KEY (pass_id, counter_key)
+		)`,
+		`CREATE INDEX IF NOT EXISTS counter_samples_key ON counter_samples(counter_key, observed_at)`,
 	}},
 }
 
@@ -392,6 +410,17 @@ func (s *historyStore) write(record historyRecord) error {
 			nullableInt(device.Health.SASSCSI.MediaErrors.Value),
 			nullableInt(device.Health.SASSCSI.GrownDefects.Value)); err != nil {
 			return fmt.Errorf("insert storage device: %w", err)
+		}
+	}
+	for _, counter := range record.Counters {
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO counter_samples(
+			pass_id, counter_key, source, observed_at, raw, state, delta, rate,
+			samples, coverage_seconds, gap
+		) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			passID, counter.Key, counter.Source, counter.ObservedAt, nullableFloat(counter.Raw),
+			counter.State, nullableFloat(counter.Delta), nullableFloat(counter.Rate), counter.Samples,
+			counter.CoverageSeconds, boolInt(counter.Gap)); err != nil {
+			return fmt.Errorf("insert counter sample: %w", err)
 		}
 	}
 	for _, event := range record.Events {
@@ -689,6 +718,7 @@ func historyRecordFromCollect(
 		EventSource:   eventReport,
 		Findings:      observations.Findings,
 		Alerts:        observations.Alerts,
+		Counters:      counterRecordsFromObservations(observations),
 		RetentionDays: settings.RetentionDays,
 	}
 }

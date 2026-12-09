@@ -251,28 +251,29 @@ type SASPort struct {
 // plugin-local key. Counters are raw observations: missing optional counters
 // are unsupported, never zero.
 type SASPhy struct {
-	Key                string         `json:"key"`
-	Identity           DeviceIdentity `json:"identity"`
-	ControllerKey      string         `json:"controller_key"`
-	Kind               string         `json:"kind,omitempty"`
-	PortKey            string         `json:"port_key,omitempty"`
-	Index              Measurement    `json:"index"`
-	PHYIdentifier      Measurement    `json:"phy_identifier"`
-	SASAddress         Measurement    `json:"sas_address"`
-	AttachedSASAddress Measurement    `json:"attached_sas_address"`
-	NegotiatedRate     Measurement    `json:"negotiated_rate"`
-	InvalidDWORDs      Measurement    `json:"invalid_dwords"`
-	DisparityErrors    Measurement    `json:"disparity_errors"`
-	LossOfSync         Measurement    `json:"loss_of_sync"`
-	ResetProblems      Measurement    `json:"reset_problems"`
-	LinkFailures       Measurement    `json:"link_failures"`
-	LinkState          string         `json:"link_state"`
-	Changed            bool           `json:"changed,omitempty"`
-	PreviousLinkState  string         `json:"previous_link_state,omitempty"`
-	ChangedAt          string         `json:"changed_at,omitempty"`
-	Transient          []TransientRef `json:"transient,omitempty"`
-	ObservedAt         string         `json:"observed_at"`
-	Availability       Availability   `json:"availability"`
+	Key                string                  `json:"key"`
+	Identity           DeviceIdentity          `json:"identity"`
+	ControllerKey      string                  `json:"controller_key"`
+	Kind               string                  `json:"kind,omitempty"`
+	PortKey            string                  `json:"port_key,omitempty"`
+	Index              Measurement             `json:"index"`
+	PHYIdentifier      Measurement             `json:"phy_identifier"`
+	SASAddress         Measurement             `json:"sas_address"`
+	AttachedSASAddress Measurement             `json:"attached_sas_address"`
+	NegotiatedRate     Measurement             `json:"negotiated_rate"`
+	InvalidDWORDs      Measurement             `json:"invalid_dwords"`
+	DisparityErrors    Measurement             `json:"disparity_errors"`
+	LossOfSync         Measurement             `json:"loss_of_sync"`
+	ResetProblems      Measurement             `json:"reset_problems"`
+	LinkFailures       Measurement             `json:"link_failures"`
+	LinkState          string                  `json:"link_state"`
+	Changed            bool                    `json:"changed,omitempty"`
+	PreviousLinkState  string                  `json:"previous_link_state,omitempty"`
+	ChangedAt          string                  `json:"changed_at,omitempty"`
+	Transient          []TransientRef          `json:"transient,omitempty"`
+	ObservedAt         string                  `json:"observed_at"`
+	Availability       Availability            `json:"availability"`
+	CounterTrends      map[string]CounterTrend `json:"counter_trends,omitempty"`
 }
 
 // SASEnclosure is best-effort enclosure evidence. Enclosure slot-to-device
@@ -294,15 +295,16 @@ type SASEnclosure struct {
 // SASSCSIHealth carries the health evidence reported through the SAS/SCSI
 // command set. It is kept separate from ATA SMART and NVMe health.
 type SASSCSIHealth struct {
-	Availability Availability `json:"availability"`
-	Status       HealthStatus `json:"status"`
-	Source       string       `json:"source"`
-	ObservedAt   string       `json:"observed_at"`
-	Reason       string       `json:"reason,omitempty"`
-	Failure      string       `json:"failure,omitempty"`
-	Temperature  Measurement  `json:"temperature"`
-	MediaErrors  Measurement  `json:"media_errors"`
-	GrownDefects Measurement  `json:"grown_defects"`
+	Availability  Availability            `json:"availability"`
+	Status        HealthStatus            `json:"status"`
+	Source        string                  `json:"source"`
+	ObservedAt    string                  `json:"observed_at"`
+	Reason        string                  `json:"reason,omitempty"`
+	Failure       string                  `json:"failure,omitempty"`
+	Temperature   Measurement             `json:"temperature"`
+	MediaErrors   Measurement             `json:"media_errors"`
+	GrownDefects  Measurement             `json:"grown_defects"`
+	CounterTrends map[string]CounterTrend `json:"counter_trends,omitempty"`
 }
 
 // ATASMARTHealth carries ATA SMART attributes. The smart-disk plugin owns this telemetry;

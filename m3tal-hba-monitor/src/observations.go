@@ -64,6 +64,8 @@ func buildObservationSetWithHealthAndEvents(
 
 	ports, phys, enclosures, topologyFindings := topologyObservations(found, controllerKeys, devices, observedAt)
 	linkStorageDevicePorts(devices, ports)
+	observePHYTrends(phys, observedAt)
+	observeDriveTrends(devices, observedAt)
 
 	// Alerts remain a later HBA task. The slice is kept so the serialized
 	// contract is stable instead of omitting the key.

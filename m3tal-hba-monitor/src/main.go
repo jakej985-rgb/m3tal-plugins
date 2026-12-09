@@ -796,6 +796,9 @@ func collectResponseWithHealthAndEvents(
 
 func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
 	settings := currentHbaSettings()
+	if interval, err := time.ParseDuration(settings.SampleInterval); err == nil && interval > 0 {
+		hbaCounters.setExpected(interval)
+	}
 	found := runDiscovery()
 	sasHealth := collectSASHealth(settings, found, newSASHealthProber(), sasHealthHistory, time.Now())
 	events, eventReport := kernelEventHistory.poll(settings, found, time.Now())
