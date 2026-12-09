@@ -22,16 +22,15 @@ For full profiles, capabilities, and detailed documentation on every plugin, con
 
 | Plugin Folder | Title | Canonical Process | Debian Package | Status | What it does |
 |---|---|---|---|---|---|
-| [`m3tal-docker`](./m3tal-docker/) | **Containers** | `m3tal-docker` | `m3tal-plugin-docker-monitor` | 🟢 Available | Docker fleet monitor, log inspector, lifecycle controls, image pruning. |
-| [`m3tal-mesh`](./m3tal-mesh/) | **Mesh Fleet** | `m3tal-mesh` | `m3tal-plugin-mesh` | 🟢 Available | Personal Cloud & Local Network Fleet Federation, peer discovery, and multi-node hardware telemetry reader. |
-| [`m3tal-docker`](./m3tal-docker/) | **Compose Editor** | `m3tal-docker` | `m3tal-plugin-docker-monitor` | � Available | Visual & YAML Compose editor, live syntax validator, stack deployer (`up`/`down`/`restart`). |
-| [`m3tal-docker`](./m3tal-docker/) | **Compose Template DB** | `m3tal-docker` | `m3tal-plugin-docker-monitor` *(planned)* | ⚪ Planned | Curated database of verified Docker Compose templates, argument presets, 1-click apps. |
-| [`m3tal-assistant`](./m3tal-assistant/) | **Local AI Assistant** | `m3tal-assistant` *(prototype)* | `m3tal-plugin-assistant` *(planned)* | 🟡 Developing | In-progress assistant/RAG prototype; not yet a complete installable Core plugin. |
-| [`m3tal-smart`](./m3tal-smart/) | **Smart Disk Telemetry** | `m3tal-smart` | `m3tal-plugin-smart` | 🟡 Planned | Drive health telemetry, NVMe wear life, S.M.A.R.T. self-tests, temperature history. |
-| [`m3tal-traefik`](./m3tal-traefik/) | **Traefik Gateway** | `m3tal-traefik` | `m3tal-plugin-traefik` | 🟡 Planned | Traefik v3 reverse proxy, automated Let's Encrypt SSL/TLS, dynamic routing. |
-| [`m3tal-vpn`](./m3tal-vpn/) | **VPN Tunnel** | `m3tal-vpn` | `m3tal-plugin-vpn` | 🟡 Planned | WireGuard/OpenVPN tunnel connectivity with container egress routing and leak protection. |
-| [`m3tal-samba-nfs`](./m3tal-samba-nfs/) | **File Shares** | `m3tal-samba-nfs` | `m3tal-plugin-samba-nfs` | 🟡 Developing | Graphical Samba/NFS share manager, guest permissions, user credentials, active mounts. |
-| [`m3tal-bench`](./m3tal-bench/) | **System Benchmarks** | `m3tal-bench` | `m3tal-plugin-bench` | 🟡 Planned | One-click benchmarking for CPU multi-threading, GPU compute, and disk I/O throughput. |
+| [`m3tal-docker`](./m3tal-docker/) | **Containers & Compose** | `m3tal-docker` | `m3tal-plugin-docker-monitor` | 🟢 Available | Docker fleet monitor, Compose visual/YAML editor, stack lifecycle (`up`/`down`/`restart`), and 1-click templates. |
+| [`m3tal-smart`](./m3tal-smart/) | **Smart Disk Telemetry** | `m3tal-smart` | `m3tal-plugin-smart` | 🟢 Available | Drive health telemetry, NVMe wear life, S.M.A.R.T. self-tests, temperature history. |
+| [`m3tal-hba-monitor`](./m3tal-hba-monitor/) | **HBA Monitor** | `m3tal-hba-monitor` | `m3tal-plugin-hba-monitor` | 🟡 Developing | PCIe HBA controller identification, link/AER monitoring, SAS topology & enclosures, and SCSI/SAS drive discovery. |
+| [`m3tal-samba-nfs`](./m3tal-samba-nfs/) | **File Shares** | `m3tal-samba-nfs` | `m3tal-plugin-samba-nfs` | 🟢 Available | Graphical Samba/NFS share manager, guest permissions, user credentials, active mounts. |
+| [`m3tal-mesh`](./m3tal-mesh/) | **Mesh Fleet** | `m3tal-mesh` | `m3tal-plugin-mesh`, `m3tal-plugin-mesh-cluster` | 🟢 Available | Personal Cloud & Local Network Fleet Federation, peer discovery, multi-node telemetry, and `broadcaster_only_mode`. |
+| [`m3tal-bench`](./m3tal-bench/) | **System Benchmarks** | `m3tal-bench` | `m3tal-plugin-bench` | 🟢 Available | One-click benchmarking for CPU multi-threading, GPU compute, and disk I/O throughput. |
+| [`m3tal-assistant`](./m3tal-assistant/) | **Local AI Assistant** | `m3tal-assistant` | `m3tal-plugin-assistant` | 🟡 Developing | Local documentation RAG engine, Ollama/local model integration, and safe Core mutation planner. |
+| [`m3tal-traefik`](./m3tal-traefik/) | **Traefik Gateway** | `m3tal-traefik` | `m3tal-plugin-traefik` | ⚪ Planned | Traefik v3 reverse proxy, automated Let's Encrypt SSL/TLS, dynamic routing. |
+| [`m3tal-vpn`](./m3tal-vpn/) | **VPN Tunnel** | `m3tal-vpn` | `m3tal-plugin-vpn` | ⚪ Planned | WireGuard/OpenVPN tunnel connectivity with container egress routing and leak protection. |
 
 ---
 
@@ -118,6 +117,7 @@ Generates `m3tal-plugin-docker-monitor_<version>_amd64.deb`.
 
 ## 5. Documentation
 
+- [**GitHub Wiki**](https://github.com/jakej985-rgb/m3tal-plugins/wiki) ([**User Manual**](https://github.com/jakej985-rgb/m3tal-plugins/wiki/User-Manual)) — end-user setup, 5-pillar workspace guide, and plugin reference.
 - [`PLUGINS.md`](./PLUGINS.md) — current plugin catalog, status, capabilities, and install commands.
 - [`catalog.json`](./catalog.json) — machine-readable catalog consumed by Core.
 - [`docs/IPC_PROTOCOL.md`](./docs/IPC_PROTOCOL.md) — JSON-RPC 2.0 stdio contract.
@@ -131,9 +131,15 @@ Generates `m3tal-plugin-docker-monitor_<version>_amd64.deb`.
 
 Release automation is a single workflow, `.github/workflows/release-plugins.yml`, driven by **release units** declared in [`release-units.json`](./release-units.json). A unit is the set of plugin directories that must be versioned, built, and published together:
 
-- `docker` → `m3tal-docker` (`m3tal-plugin-docker-monitor`, includes Compose & Stacks)
-- `samba-nfs` → `m3tal-samba-nfs`
+- `assistant` → `m3tal-assistant`
+- `bench` → `m3tal-bench`
+- `docker` → `m3tal-docker` (`m3tal-plugin-docker-monitor`, includes Compose & Stack Templates)
+- `hba-monitor` → `m3tal-hba-monitor`
 - `mesh` → `m3tal-mesh` + the `m3tal-plugin-mesh-cluster` metapackage (`m3tal-mesh-node` is deprecated and merged into `m3tal-mesh`)
+- `samba-nfs` → `m3tal-samba-nfs`
+- `smart` → `m3tal-smart`
+- `traefik` → `m3tal-traefik`
+- `vpn` → `m3tal-vpn`
 
 A plugin that ships a `plugin.yaml` must belong to a unit; adding one is a `release-units.json` edit, not a new workflow. On a push to `main`, a detection job maps the touched plugin directories to units and each touched unit runs as one matrix entry, one at a time.
 

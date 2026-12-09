@@ -23,8 +23,8 @@ All plugins map cleanly into 5 primary workspace routes:
 |---|---|---|---:|---|---:|
 | [`m3tal-docker`](./m3tal-docker/) | Containers & Compose | `m3tal-docker` | `m3tal-plugin-docker-monitor` | available | 0.9.0 |
 | [`m3tal-smart`](./m3tal-smart/) | Smart Disk Telemetry | `m3tal-smart` | `m3tal-plugin-smart` | available | 0.1.0 |
-| [`m3tal-hba-monitor`](./m3tal-hba-monitor/) | HBA Monitor | `m3tal-hba-monitor` | `m3tal-plugin-hba-monitor` | developing | 0.1.0 |
-| [`m3tal-samba-nfs`](./m3tal-samba-nfs/) | File Shares | `m3tal-samba-nfs` | `m3tal-plugin-samba-nfs` | available | 0.1.2 |
+| [`m3tal-hba-monitor`](./m3tal-hba-monitor/) | HBA Monitor | `m3tal-hba-monitor` | `m3tal-plugin-hba-monitor` | developing | 0.5.0 |
+| [`m3tal-samba-nfs`](./m3tal-samba-nfs/) | File Shares | `m3tal-samba-nfs` | `m3tal-plugin-samba-nfs` | available | 0.2.1 |
 | [`m3tal-mesh`](./m3tal-mesh/) | Mesh Fleet | `m3tal-mesh` | `m3tal-plugin-mesh`, `m3tal-plugin-mesh-cluster` | available | 0.6.0 |
 | [`m3tal-traefik`](./m3tal-traefik/) | Traefik Gateway | `m3tal-traefik` | `m3tal-plugin-traefik` | planned | 0.1.0 |
 | [`m3tal-vpn`](./m3tal-vpn/) | VPN Tunnel | `m3tal-vpn` | `m3tal-plugin-vpn` | planned | 0.1.0 |
@@ -53,17 +53,17 @@ All plugins map cleanly into 5 primary workspace routes:
 - **Route**: `/storage` (`HBA` tab)
 - **Capabilities**: `collector`, `settings`, `ui_view`, `ui_widget`
 - **What it does**: Linux storage-controller and fabric health: PCIe HBAs, SAS/SATA PHY links,
-  expanders, and SAS/SCSI drives attached through the controller. SATA/ATA SMART and NVMe
+  expanders, enclosures, and SAS/SCSI drives attached through the controller. SATA/ATA SMART and NVMe
   telemetry stay with `m3tal-smart`; the plugins are independently installable and have no
   runtime dependency on each other.
 - **Status**: HBA-01 scaffold, HBA-02 discovery, HBA-03 controller identification, HBA-04
-  PCIe link/AER monitoring and HBA-05 collection data model. Identity, lifecycle, configuration, a
-  bounded read-only sysfs discovery pass (PCI functions, SCSI/SAS hosts, host PHYs, SCSI-attached
-  block devices), an LSI/Broadcom adapter registry (SAS2008, SAS2308, SAS3008; unknown controllers
-  reported as unsupported), per-adapter link/AER evidence with per-pass deltas, and a versioned
-  UI-independent observation payload with stable identities and separate health domains are
-  implemented; SAS topology, SMART passthrough, event correlation, and history storage follow in
-  epic #84.
+  PCIe link/AER monitoring, HBA-05 collection data model, and HBA-06 SAS topology and enclosure
+  discovery. Identity, lifecycle, configuration, a bounded read-only sysfs discovery pass (PCI
+  functions, SCSI/SAS hosts, host PHYs, expanders, enclosures with host-free identity, and
+  SCSI-attached block devices), an LSI/Broadcom adapter registry (SAS2008, SAS2308, SAS3008; unknown
+  controllers reported as unsupported), per-adapter link/AER evidence with per-pass deltas, and a
+  versioned UI-independent observation payload with stable identities and separate health domains are
+  implemented; SMART passthrough, event correlation, and history storage follow in epic #84.
 
 ### File Shares — `m3tal-samba-nfs`
 - **Package**: `m3tal-plugin-samba-nfs`
@@ -71,7 +71,7 @@ All plugins map cleanly into 5 primary workspace routes:
 - **Capabilities**: `collector`, `actions`, `ui_view`, `settings`
 - **What it does**: Graphical Samba (SMB/CIFS) and NFS share manager, user credentials, active client connection monitoring, and network mounts.
 - **Implemented actions**: `get_shares`, `create_smb_share`, `delete_smb_share`, `create_nfs_export`, `delete_nfs_export`, `create_smb_user`, `delete_smb_user`, `set_smb_password`, `mount_share`, `unmount_share`, `restart_services`, `get_settings`, `set_settings`
-- **Status**: implementing. It is wired into `.github/workflows/release-plugins.yml` as the `samba-nfs` release unit, but `m3tal-plugin-samba-nfs` is not yet published to APT.
+- **Status**: `available` via the `samba-nfs` release unit (`m3tal-plugin-samba-nfs`).
 - **Operational note**: the manifest declares `root: true` because Samba/NFS administration requires privileged access to `/etc/samba`, `/etc/exports`, service reloads, and mount operations.
 
 ### Mesh Fleet — `m3tal-mesh`
