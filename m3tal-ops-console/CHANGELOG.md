@@ -17,3 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Phase 6 controlled Docker Engine adapter, container troubleshooting/logs UI, optional Docker terminal backend, allowlisted lifecycle, and constrained container exec (disabled by default).
 - Phase 7 Core-brokered ticket authentication, origin enforcement, rate limiting, structured audit logging (zero terminal I/O), security/sandbox regression test suite, and systemd/AppArmor/container hardening.
 - Phase 8 health/diagnostics endpoint, operations documentation, Debian `.deb` packaging, and catalog registration.
+
+
+## [0.1.1] - 2026-12-09
+
+### 🚀 Changes & Improvements
+- **chore(ops-console): clean up test body close, nesting, loop defer, and markdown whitespace** (`2ffea0c`)
+- **fix(ops-console): resolve remaining medium request-taint and unsafe findings** (`a66a6c9`)
+- **chore(ci): build ops-console ui/dist during CI and release packaging** (`4794564`)
+- **fix(ops-console): remediate m3tal-review security and structural findings** (`74f53bb`)
+- **chore(ops-console): keep prebuilt ui/dist in CI deb builds** (`91d5225`)
+
+---
+

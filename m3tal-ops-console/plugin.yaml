@@ -2,7 +2,7 @@ apiVersion: m3tal.io/v1alpha1
 kind: Plugin
 metadata:
   name: ops-console
-  version: "0.1.0"
+  version: "0.1.1"
   title: "Ops Console"
   description: "First-party secure remote terminal, sandboxed execution, workspace files, SSH profiles, and controlled Docker operations."
   author: "jakej985-rgb"
