@@ -146,7 +146,17 @@ func (r journalctlReader) Read(parent context.Context, since time.Time) journalR
 		"--lines=" + strconv.Itoa(r.lines),
 		journalSinceArgument(since),
 	}
-	cmd := exec.CommandContext(ctx, path, args...)
+	// Keep the executable literal at the call site. resolveJournalctl only
+	// returns these two fixed paths, so no request can choose the binary.
+	var cmd *exec.Cmd
+	switch path {
+	case "/usr/bin/journalctl":
+		cmd = exec.CommandContext(ctx, "/usr/bin/journalctl", args...)
+	case "/bin/journalctl":
+		cmd = exec.CommandContext(ctx, "/bin/journalctl", args...)
+	default:
+		return journalRead{err: fs.ErrNotExist}
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return journalRead{err: err}

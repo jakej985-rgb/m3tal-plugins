@@ -60,8 +60,25 @@ func historyTestRecord(observedAt string) historyRecord {
 
 func historyRowCount(t *testing.T, db *sql.DB, table string) int {
 	t.Helper()
+	var query string
+	switch table {
+	case "passes":
+		query = `SELECT COUNT(*) FROM passes`
+	case "events":
+		query = `SELECT COUNT(*) FROM events`
+	case "controllers":
+		query = `SELECT COUNT(*) FROM controllers`
+	case "storage_devices":
+		query = `SELECT COUNT(*) FROM storage_devices`
+	case "collection_health":
+		query = `SELECT COUNT(*) FROM collection_health`
+	case "counter_samples":
+		query = `SELECT COUNT(*) FROM counter_samples`
+	default:
+		t.Fatalf("unexpected table %q", table)
+	}
 	var count int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&count); err != nil {
+	if err := db.QueryRow(query).Scan(&count); err != nil {
 		t.Fatalf("count %s: %v", table, err)
 	}
 	return count

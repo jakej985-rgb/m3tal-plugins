@@ -220,8 +220,9 @@ type historyStore struct {
 	path          string
 	queue         chan historyRecord
 	done          chan struct{}
+	idle          chan struct{}
+	pending       int
 	closeOnce     sync.Once
-	wg            sync.WaitGroup
 	closed        bool
 	status        HistoryStatus
 	retentionDays int
@@ -246,11 +247,14 @@ func openHistoryStore(path string, retentionDays int) (*historyStore, error) {
 		db.Close()
 		return nil, err
 	}
+	idle := make(chan struct{})
+	close(idle)
 	store := &historyStore{
 		db:            db,
 		path:          path,
 		queue:         make(chan historyRecord, historyQueueSize),
 		done:          make(chan struct{}),
+		idle:          idle,
 		retentionDays: retentionDays,
 		now:           time.Now,
 		status: HistoryStatus{
@@ -312,12 +316,18 @@ func (s *historyStore) Record(record historyRecord) bool {
 	if s.closed || s.db == nil {
 		return false
 	}
-	s.wg.Add(1)
+	if s.pending == 0 {
+		s.idle = make(chan struct{})
+	}
+	s.pending++
 	select {
 	case s.queue <- record:
 		return true
 	default:
-		s.wg.Done()
+		s.pending--
+		if s.pending == 0 {
+			close(s.idle)
+		}
 		s.status.Dropped++
 		return false
 	}
@@ -337,8 +347,11 @@ func (s *historyStore) writer() {
 			s.status.Writes++
 			s.status.LastWriteAt = s.now().UTC().Format(time.RFC3339)
 		}
+		s.pending--
+		if s.pending == 0 {
+			close(s.idle)
+		}
 		s.mu.Unlock()
-		s.wg.Done()
 	}
 }
 
@@ -590,13 +603,11 @@ func (s *historyStore) Status() HistoryStatus {
 
 // flush waits for queued writes. Tests use it; production shutdown uses Close.
 func (s *historyStore) flush(timeout time.Duration) bool {
-	done := make(chan struct{})
-	go func() {
-		s.wg.Wait()
-		close(done)
-	}()
+	s.mu.Lock()
+	idle := s.idle
+	s.mu.Unlock()
 	select {
-	case <-done:
+	case <-idle:
 		return true
 	case <-time.After(timeout):
 		return false
