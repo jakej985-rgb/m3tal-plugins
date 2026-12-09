@@ -168,21 +168,5 @@
       "ui_view"
     ],
     "status": "planned"
-  },
-  {
-    "name": "ops-console",
-    "title": "Ops Console",
-    "process_name": "m3tal-ops-console",
-    "package_name": "m3tal-plugin-ops-console",
-    "category": "Operations",
-    "description": "First-party secure remote terminal with Linux Bubblewrap sandboxing, workspace file operations, SSH profiles, and controlled Docker troubleshooting.",
-    "capabilities": [
-      "collector",
-      "actions",
-      "ui_view",
-      "settings"
-    ],
-    "version": "0.1.0",
-    "status": "developing"
   }
 ]
