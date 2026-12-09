@@ -419,17 +419,20 @@ type DiagnosticFinding struct {
 // Alert is one active or historical alert. Alerts are model data, not UI rows;
 // the dashboard decides how to render them.
 type Alert struct {
-	ID         string       `json:"id"`
-	DedupeKey  string       `json:"dedupe_key,omitempty"`
-	Domain     HealthDomain `json:"domain"`
-	SubjectKey string       `json:"subject_key,omitempty"`
-	Code       string       `json:"code"`
-	Severity   string       `json:"severity"`
-	Message    string       `json:"message"`
-	FirstSeen  string       `json:"first_seen"`
-	LastSeen   string       `json:"last_seen"`
-	Active     bool         `json:"active"`
-	ResolvedAt string       `json:"resolved_at,omitempty"`
+	ID          string       `json:"id"`
+	DedupeKey   string       `json:"dedupe_key,omitempty"`
+	Domain      HealthDomain `json:"domain"`
+	SubjectKey  string       `json:"subject_key,omitempty"`
+	Code        string       `json:"code"`
+	Severity    string       `json:"severity"`
+	Message     string       `json:"message"`
+	FirstSeen   string       `json:"first_seen"`
+	LastSeen    string       `json:"last_seen"`
+	Active      bool         `json:"active"`
+	ResolvedAt  string       `json:"resolved_at,omitempty"`
+	Occurrences int          `json:"occurrences,omitempty"`
+	Evidence    []string     `json:"evidence,omitempty"`
+	RuleVersion string       `json:"rule_version,omitempty"`
 }
 
 // DomainHealth is one domain's independent health observation.
@@ -486,6 +489,7 @@ type ObservationSet struct {
 	Events           []ControllerEvent   `json:"events"`
 	Findings         []DiagnosticFinding `json:"findings"`
 	Alerts           []Alert             `json:"alerts"`
+	AlertReport      AlertReport         `json:"alert_report"`
 	Diagnostics      DiagnosticResult    `json:"diagnostics"`
 	Health           HealthSnapshot      `json:"health"`
 	Summary          ObservationSummary  `json:"summary"`

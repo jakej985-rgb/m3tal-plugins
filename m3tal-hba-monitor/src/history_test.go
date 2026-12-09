@@ -146,11 +146,41 @@ func TestHistoryStoreMigratesAVersionOneDatabase(t *testing.T) {
 		t.Fatalf("upgrade version one database: %v", err)
 	}
 	defer store.Close()
-	if store.Status().SchemaVersion != 2 {
-		t.Fatalf("schema version = %d, want 2", store.Status().SchemaVersion)
+	if store.Status().SchemaVersion != 3 {
+		t.Fatalf("schema version = %d, want 3", store.Status().SchemaVersion)
 	}
 	if historyRowCount(t, store.db, "counter_samples") != 0 {
 		t.Fatalf("counter_samples table was not created")
+	}
+}
+
+func TestHistoryStorePersistsAlertDetails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), historyFileName)
+	store, err := openHistoryStore(path, 30)
+	if err != nil {
+		t.Fatalf("open history: %v", err)
+	}
+	defer store.Close()
+	record := historyTestRecord(alertTestTime(0))
+	record.Alerts = []Alert{{
+		ID: "alert:test", DedupeKey: "phy_crc_growth|controller:1", Domain: DomainSASPHY,
+		SubjectKey: "controller:1", Code: "phy_crc_growth", Severity: "warning",
+		Message: "CRC growth", FirstSeen: alertTestTime(0), LastSeen: alertTestTime(0),
+		Active: true, Occurrences: 3, Evidence: []string{"counter=3"}, RuleVersion: alertRuleVersion,
+	}}
+	if !store.Record(record) {
+		t.Fatal("record history was rejected")
+	}
+	if !store.flush(5 * time.Second) {
+		t.Fatal("history write did not finish")
+	}
+	var occurrences int
+	var evidence, ruleVersion string
+	if err := store.db.QueryRow(`SELECT occurrences, evidence_json, rule_version FROM alerts WHERE alert_id = 'alert:test'`).Scan(&occurrences, &evidence, &ruleVersion); err != nil {
+		t.Fatalf("read alert: %v", err)
+	}
+	if occurrences != 3 || evidence != `["counter=3"]` || ruleVersion != alertRuleVersion {
+		t.Fatalf("stored alert = %d %s %s", occurrences, evidence, ruleVersion)
 	}
 }
 

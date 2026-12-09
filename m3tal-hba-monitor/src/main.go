@@ -734,7 +734,9 @@ func collectResponseWithHealth(
 	observations := buildObservationSetWithHealth(found, sasHealth)
 	telemetry["observations"] = observations
 	telemetry["diagnostics"] = observations.Diagnostics
+	telemetry["alerts"] = observations.AlertReport
 	metrics := append(hbaCollectMetricsWithHealth(settings, sample, found, sasHealth), hbaFindingMetrics(observations.Diagnostics)...)
+	metrics = append(metrics, hbaAlertMetrics(observations.AlertReport)...)
 	tables := append(hbaCollectTablesWithHealth(found, sasHealth),
 		map[string]interface{}{
 			"id":      "hba_findings",
@@ -747,6 +749,18 @@ func collectResponseWithHealth(
 			"title":   "Diagnostic Rules",
 			"headers": []string{"Rule Version", "Evaluated", "Status", "Findings", "Inconclusive"},
 			"rows":    hbaDiagnosticRows(observations.Diagnostics),
+		},
+		map[string]interface{}{
+			"id":      "hba_alerts",
+			"title":   "Alerts",
+			"headers": []string{"Severity", "State", "Code", "Domain", "Subject", "First Seen", "Last Seen", "Occurrences", "Message"},
+			"rows":    hbaAlertRows(observations.Alerts),
+		},
+		map[string]interface{}{
+			"id":      "hba_alert_rules",
+			"title":   "Alert Rules",
+			"headers": []string{"Rule Version", "Enabled", "State", "Active", "Resolved", "Suppressed", "Delivery", "Delivery Failures", "Last Error"},
+			"rows":    hbaAlertReportRows(observations.AlertReport),
 		},
 	)
 	return map[string]interface{}{
@@ -780,9 +794,11 @@ func collectResponseWithHealthAndEvents(
 	observations := buildObservationSetWithHealthAndEvents(found, sasHealth, events)
 	telemetry["observations"] = observations
 	telemetry["diagnostics"] = observations.Diagnostics
+	telemetry["alerts"] = observations.AlertReport
 	metrics := append(hbaCollectMetricsWithHealth(settings, sample, found, sasHealth), hbaEventMetrics(eventReport)...)
 	metrics = append(metrics, hbaHistoryMetrics(history)...)
 	metrics = append(metrics, hbaFindingMetrics(observations.Diagnostics)...)
+	metrics = append(metrics, hbaAlertMetrics(observations.AlertReport)...)
 	tables := append(hbaCollectTablesWithHealth(found, sasHealth),
 		map[string]interface{}{
 			"id":      "hba_events",
@@ -814,6 +830,18 @@ func collectResponseWithHealthAndEvents(
 			"headers": []string{"Rule Version", "Evaluated", "Status", "Findings", "Inconclusive"},
 			"rows":    hbaDiagnosticRows(observations.Diagnostics),
 		},
+		map[string]interface{}{
+			"id":      "hba_alerts",
+			"title":   "Alerts",
+			"headers": []string{"Severity", "State", "Code", "Domain", "Subject", "First Seen", "Last Seen", "Occurrences", "Message"},
+			"rows":    hbaAlertRows(observations.Alerts),
+		},
+		map[string]interface{}{
+			"id":      "hba_alert_rules",
+			"title":   "Alert Rules",
+			"headers": []string{"Rule Version", "Enabled", "State", "Active", "Resolved", "Suppressed", "Delivery", "Delivery Failures", "Last Error"},
+			"rows":    hbaAlertReportRows(observations.AlertReport),
+		},
 	)
 	return map[string]interface{}{
 		"status":    "ok",
@@ -831,6 +859,7 @@ func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
 	if interval, err := time.ParseDuration(settings.SampleInterval); err == nil && interval > 0 {
 		hbaCounters.setExpected(interval)
 	}
+	hbaAlerts.configure(settings.AlertsEnabled, settings.AlertCooldown)
 	found := runDiscovery()
 	sasHealth := collectSASHealth(settings, found, newSASHealthProber(), sasHealthHistory, time.Now())
 	events, eventReport := kernelEventHistory.poll(settings, found, time.Now())

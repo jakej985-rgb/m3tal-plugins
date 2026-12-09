@@ -56,6 +56,16 @@ spec:
       type: text
       default: 10s
       description: How often controller event sources are polled
+    - key: alerts_enabled
+      label: Enable Alerts
+      type: boolean
+      default: true
+      description: Produce alerts from validated evidence and return them in collection
+    - key: alert_cooldown
+      label: Alert Cooldown
+      type: text
+      default: 15m
+      description: Time before a resolved alert can be raised again; 0s disables the cooldown
     - key: ui_refresh_seconds
       label: UI Refresh Interval (seconds)
       type: number

@@ -78,7 +78,6 @@ func buildObservationSetWithHealthAndEvents(
 	})
 	findings := append([]DiagnosticFinding{}, topologyFindings...)
 	findings = append(findings, driveFindings(found.DriveChanges)...)
-	alerts := []Alert{}
 
 	sort.Slice(controllers, func(i, j int) bool { return controllers[i].Key < controllers[j].Key })
 	sort.Slice(links, func(i, j int) bool { return links[i].ControllerKey < links[j].ControllerKey })
@@ -87,6 +86,7 @@ func buildObservationSetWithHealthAndEvents(
 	diagnostics := evaluateDiagnostics(found, devices, phys, links, events, observedAt)
 	findings = append(findings, diagnostics.Findings...)
 	sort.SliceStable(findings, func(i, j int) bool { return findings[i].ID < findings[j].ID })
+	alertReport, alerts := hbaAlerts.evaluate(found, controllers, links, events, diagnostics, observedAt)
 
 	return ObservationSet{
 		ModelVersion:     ModelVersion,
@@ -101,6 +101,7 @@ func buildObservationSetWithHealthAndEvents(
 		Events:           events,
 		Findings:         findings,
 		Alerts:           alerts,
+		AlertReport:      alertReport,
 		Diagnostics:      diagnostics,
 		Health:           healthSnapshotFrom(found, controllers, devices, links, observedAt),
 		Summary: ObservationSummary{

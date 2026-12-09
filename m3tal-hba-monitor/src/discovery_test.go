@@ -1009,7 +1009,7 @@ func TestCollectResponseKeepsUnknownAdaptersHealthy(t *testing.T) {
 		t.Fatalf("collect message = %q", message)
 	}
 	tables, ok := response["tables"].([]map[string]interface{})
-	if !ok || len(tables) != 5 {
+	if !ok || len(tables) != 7 {
 		t.Fatalf("collect tables = %#v", response["tables"])
 	}
 	pcieTableFound := false

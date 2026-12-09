@@ -21,7 +21,7 @@ const (
 	historyCleanupInterval  = time.Hour
 	historyRetentionBatch   = 500
 	historyFlushTimeout     = 5 * time.Second
-	historySchemaVersion    = 2
+	historySchemaVersion    = 3
 	historyDatabaseFilePerm = 0o600
 	historyDatabaseDirPerm  = 0o700
 )
@@ -204,6 +204,11 @@ var historyMigrations = []historyMigration{
 			PRIMARY KEY (pass_id, counter_key)
 		)`,
 		`CREATE INDEX IF NOT EXISTS counter_samples_key ON counter_samples(counter_key, observed_at)`,
+	}},
+	{version: 3, statements: []string{
+		`ALTER TABLE alerts ADD COLUMN occurrences INTEGER NOT NULL DEFAULT 1`,
+		`ALTER TABLE alerts ADD COLUMN evidence_json TEXT NOT NULL DEFAULT '[]'`,
+		`ALTER TABLE alerts ADD COLUMN rule_version TEXT NOT NULL DEFAULT ''`,
 	}},
 }
 
@@ -452,19 +457,24 @@ func (s *historyStore) write(record historyRecord) error {
 		}
 	}
 	for _, alert := range record.Alerts {
+		alertEvidence, _ := json.Marshal(alert.Evidence)
 		if _, err := tx.Exec(`INSERT INTO alerts(
 			alert_id, dedupe_key, domain, subject_key, code, severity, message,
-			first_seen, last_seen, active, resolved_at
-		) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			first_seen, last_seen, active, resolved_at, occurrences, evidence_json, rule_version
+		) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(dedupe_key) DO UPDATE SET
 			severity = excluded.severity,
 			message = excluded.message,
 			last_seen = excluded.last_seen,
 			active = excluded.active,
-			resolved_at = excluded.resolved_at`,
+			resolved_at = excluded.resolved_at,
+			occurrences = excluded.occurrences,
+			evidence_json = excluded.evidence_json,
+			rule_version = excluded.rule_version`,
 			alert.ID, alert.DedupeKey, string(alert.Domain), alert.SubjectKey, alert.Code,
 			alert.Severity, alert.Message, alert.FirstSeen, alert.LastSeen,
-			boolInt(alert.Active), alert.ResolvedAt); err != nil {
+			boolInt(alert.Active), alert.ResolvedAt, alert.Occurrences,
+			string(alertEvidence), alert.RuleVersion); err != nil {
 			return fmt.Errorf("insert alert: %w", err)
 		}
 	}

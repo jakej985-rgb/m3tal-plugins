@@ -916,7 +916,7 @@ func TestCollectionResponseCarriesModelWithoutUIRows(t *testing.T) {
 	}
 
 	tables, ok := decoded["tables"].([]interface{})
-	if !ok || len(tables) != 5 {
+	if !ok || len(tables) != 7 {
 		t.Fatalf("UI tables must remain a separate contract: %#v", decoded["tables"])
 	}
 }
