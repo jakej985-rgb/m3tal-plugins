@@ -17,15 +17,17 @@ PHYs, expanders, and attached drives.
 
 HBA-01 scaffold, HBA-02 discovery, HBA-03 controller identification, HBA-04 PCIe link/AER
 monitoring, HBA-05 collection data model, HBA-06 SAS topology/PHY monitoring, HBA-07 drive
-discovery/stable identity mapping and HBA-08 native SAS/SCSI drive health. The daemon implements
-identity, lifecycle, configuration, a bounded read-only sysfs discovery pass (PCI functions,
-SCSI/SAS hosts, PHYs, ports, end devices, expanders, enclosures and SCSI-attached block devices),
-an LSI/Broadcom adapter registry (SAS2008, SAS2308, SAS3008 plus LSI-branded board models; unknown
-controllers reported as unsupported), per-adapter PCIe capability/negotiation and AER evidence,
-full SAS topology and raw PHY counter evidence, HBA-attached drive identity/attachment/protocol/
-lifecycle evidence, read-only SAS/SCSI health evidence through fixed `smartctl` calls, and a
-collector that reports all of it. Event correlation and history storage arrive in later tasks of
-epic #84.
+discovery/stable identity mapping, HBA-08 native SAS/SCSI drive health, HBA-09 kernel and
+controller events, HBA-10 SQLite history, HBA-11 counter trends, HBA-12 diagnostic correlation
+and HBA-13 alerts. The daemon implements identity, lifecycle, configuration, a bounded read-only
+sysfs discovery pass (PCI functions, SCSI/SAS hosts, PHYs, ports, end devices, expanders,
+enclosures and SCSI-attached block devices), an LSI/Broadcom adapter registry (SAS2008, SAS2308,
+SAS3008 plus LSI-branded board models; unknown controllers reported as unsupported), per-adapter
+PCIe capability/negotiation and AER evidence, full SAS topology and raw PHY counter evidence,
+HBA-attached drive identity/attachment/protocol/lifecycle evidence, read-only SAS/SCSI health
+evidence through fixed `smartctl` calls, bounded kernel events, durable history, counter trends,
+versioned diagnostics and deduplicated alerts. Phase 4 Ops Console views and Phase 5
+qualification remain planned in epic #84.
 
 ## Discovery
 
@@ -90,6 +92,21 @@ Sources, states, identity rules and bounds are documented in the
 - A pass is capped at 2 s and 2048 records per source, each attribute read stops at 4 KiB, and PCIe
   enrichment is capped at seven reads for each of at most 64 adapters. A truncated or failed
   topology source marks the topology incomplete so missing entries are not reported as removals.
+- Kernel events come from a fixed `/usr/bin/journalctl` or `/bin/journalctl` with a bounded
+  kernel-only read. A missing or denied journal is non-fatal, duplicates are suppressed, and
+  hardware association needs PCI, SAS, host or kernel-name evidence.
+- History is stored in SQLite under the persistent plugin data directory. Migrations are
+  versioned and transactional, retention is configurable, and a bounded background writer keeps
+  collection from blocking on disk. The database is never deleted automatically.
+- Counter trends share one engine: baseline, delta, rate, reset, wrap, unknown and unavailable.
+  Rates use actual elapsed time, missing samples never become zero, and every trend carries its
+  sample count and coverage.
+- Diagnostics are versioned rules with evidence, confidence, alternatives, recommended checks and
+  a time window. One counter cannot produce a high-confidence fault; weak evidence stays
+  inconclusive.
+- Alerts map validated evidence onto critical, high, warning, notice and info. Active alerts
+  deduplicate, resolved alerts cool down, recovery resolves the match, and history is persisted.
+  Alerts are returned in `m3tal.collect`; no Core push or streaming capability is assumed.
 - No sysfs writes, no direct ioctls from the plugin, no shell commands, and no elevated
   privileges. PCIe/AER and SAS evidence is read from world-readable attributes; root-port AER
   totals are not read in this phase. The SAS/SCSI probe delegates read-only SG_IO to `smartctl`.
@@ -112,8 +129,9 @@ The versioned collection payload is documented in the
   health, health ownership, event, finding, alert and health-snapshot models are normalized; the
   payload is built from discovery, never from UI tables. HBA-06 populates ports, PHYs and
   enclosures from the SAS sysfs classes, HBA-07 populates storage devices with their identity,
-  attachment, protocol, capacity, controller/port links and lifecycle annotations, and HBA-08
-  populates SAS/SCSI health for SAS drives.
+  attachment, protocol, capacity, controller/port links and lifecycle annotations, HBA-08
+  populates SAS/SCSI health for SAS drives, HBA-09 adds events, HBA-11 adds counter trends,
+  HBA-12 adds diagnostics and HBA-13 adds alerts.
 - Measurements carry source, timestamp and availability. A valid zero is `value: 0` with
   `availability: ok`; unavailable evidence is never zero.
 - Stable IDs are SAS addresses, WWIDs or serials. Linux/kernel names, SCSI/PCI addresses and sysfs

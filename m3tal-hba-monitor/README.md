@@ -1,6 +1,6 @@
 # M3TAL HBA Monitor Plugin (`m3tal-hba-monitor`)
 
-[![Status: Discovery](https://img.shields.io/badge/Status-Discovery-orange.svg)](https://m3tal.io)
+[![Status: Monitoring](https://img.shields.io/badge/Status-Monitoring-orange.svg)](https://m3tal.io)
 [![Process Identity: m3tal-hba-monitor](https://img.shields.io/badge/Process-m3tal--hba--monitor-brightgreen.svg)](https://m3tal.io)
 [![Package: m3tal-plugin-hba-monitor](https://img.shields.io/badge/Package-m3tal--plugin--hba--monitor-blue.svg)](https://m3tal.io)
 
@@ -22,7 +22,7 @@ requires the other at runtime.
 
 ---
 
-## 2. Task Status (HBA-01 through HBA-08)
+## 2. Task Status (HBA-01 through HBA-13)
 
 - **HBA-01** — declarative manifest (`plugin.yaml`, `m3tal.io/v1alpha1`) with identity,
   capabilities, settings, widget, and UI tab; JSON-RPC 2.0 newline-delimited stdio daemon
@@ -63,11 +63,31 @@ requires the other at runtime.
   command-failure and identity-mismatch states; SATA ATA SMART and NVMe remain with `smart-disk`
   (see
   [Native SAS/SCSI drive health](#native-sasscsi-drive-health-hba-08)).
+- **HBA-09** — kernel, SCSI, driver and controller events: a bounded, kernel-only journal read
+  with a fixed executable path, normalized event types and severities, duplicate suppression,
+  evidence-based hardware association, and a non-fatal source report (see
+  [Kernel and controller events](#kernel-and-controller-events-hba-09)).
+- **HBA-10** — SQLite history: a versioned, transactional store under the persistent plugin data
+  directory for passes, controllers, links, PHYs, drives, events, findings, alerts and collection
+  health, with indexes, configurable retention and a bounded asynchronous writer (see
+  [SQLite history](#sqlite-history-hba-10)).
+- **HBA-11** — shared counter trends: baseline, delta, rate, reset, wrap, unknown and unavailable
+  states for PCIe AER, SAS PHY and drive counters, with actual elapsed time, sample count and
+  window coverage (see [Counter trends](#counter-trends-hba-11)).
+- **HBA-12** — evidence-based diagnostics: seven versioned rules that correlate events, PHY and
+  AER counters, resets, link changes and drive evidence; findings carry confidence, alternatives,
+  recommended checks and a time window, and weak evidence stays inconclusive (see
+  [Diagnostic correlation](#diagnostic-correlation-hba-12)).
+- **HBA-13** — alerts: severity mapping, deduplication, cooldown, recovery and history for
+  controller, link, PHY, drive and discovery evidence. Alerts are returned in `m3tal.collect`;
+  no Core push or streaming capability is assumed (see [Alerts](#alerts-hba-13)).
 
-Event collection, SQLite history, and the Ops Console views follow in epic #84. HBA-06 collects raw
-link evidence only and HBA-07 maps drive identity, attachment and lifecycle only: neither turns
-counters into threshold verdicts. HBA-08 grades only the drive's own SAS/SCSI health. No task
-performs drive mutations or SMART self-tests, or invokes `m3tal-smart`.
+Phase 4 Ops Console views (HBA-14 through HBA-18) and Phase 5 qualification (HBA-19 through
+HBA-22) remain planned in epic #84. HBA-06 collects raw link evidence only and HBA-07 maps drive
+identity, attachment and lifecycle only: neither turns counters into threshold verdicts. HBA-08
+grades only the drive's own SAS/SCSI health. HBA-12 correlates evidence but never turns one
+counter into a definitive cable, controller or drive verdict. No task performs drive mutations or
+SMART self-tests, or invokes `m3tal-smart`.
 
 ---
 
@@ -401,6 +421,66 @@ disk. Many distributions restrict `/dev/sdX` to root and the `disk` group. If th
 cannot open the device, the drive health is `permission_denied`, not zero and not healthy. No
 privileged helper is added in this task.
 
+### Kernel and controller events (HBA-09)
+
+HBA-09 reads the kernel journal through a fixed `/usr/bin/journalctl` or `/bin/journalctl` path
+with a bounded argument array. It requests kernel records only, caps the output and never accepts
+a command or path from the UI. A missing, denied or unreadable journal is reported as an event
+source state and does not stop discovery, topology or drive collection.
+
+Events keep the source timestamp, normalized type, severity, message and the evidence that ties
+them to a controller, PHY, host or device. Association uses only PCI address, controller SAS
+address, host/PHY host id, device SAS address or kernel name; ambiguous evidence leaves the
+association empty. Duplicate records are suppressed by a stable dedupe key without discarding
+distinct events. Unknown formats stay visible as unclassified evidence. Event types cover
+controller reset and recovery, driver faults, SCSI timeouts, device removal and reappearance, PHY
+transitions, PCIe AER and firmware faults.
+
+### SQLite history (HBA-10)
+
+The history store lives under `$M3TAL_HBA_DATA_DIR`, else
+`$XDG_DATA_HOME/m3tal/plugins/hba-monitor/history.db`, else
+`~/.local/share/m3tal/plugins/hba-monitor/history.db`. It survives a daemon restart and a package
+upgrade. Migrations are versioned, transactional and applied in order; schema version 3 adds
+counter samples and the alert evidence fields. The database is never deleted automatically.
+
+Each pass records controller identity, PCIe links, SAS PHYs, drives, events, findings, alerts and
+collection health. Writes use a bounded queue and a background writer, so collection cannot block
+on disk. Retention is configurable and removes old rows in batches. An open, migration or write
+failure is reported in collector telemetry and metrics while monitoring continues.
+
+### Counter trends (HBA-11)
+
+The shared counter engine interprets cumulative PCIe AER, SAS PHY and drive counters. The first
+sample is a baseline. A later increase produces a delta and a rate over the actual elapsed time;
+a decrease becomes a reset, a wrap or unknown according to the source semantics. A missing sample
+stays unavailable and never becomes zero. Every trend carries its sample count, window start and
+end, coverage and a gap flag. Resets and wraps are retained in history with their raw values.
+
+### Diagnostic correlation (HBA-12)
+
+The diagnostic engine applies seven versioned rules: repeated PHY errors with a disconnect,
+reset before a disconnect, reset followed by rediscovery, PCIe change around instability, CRC
+growth without controller errors, media errors without link evidence, and multiple devices
+disappearing behind one controller. Findings include evidence, confidence, alternative
+explanations, recommended checks and the observation window. A single counter can produce only a
+low-confidence warning; a limited link with no change or error stays inconclusive. The rule
+version is stored with every finding.
+
+### Alerts (HBA-13)
+
+Alerts map validated findings and events onto the documented severities: critical for a missing
+controller or repeated uncorrectable AER, high for an unexpected disconnect or repeated resets,
+warning for PHY/AER growth or a link change, notice for topology or drive changes, and info for
+discovery or recovery. Each alert carries its evidence, rule version, first/last seen time and
+occurrence count.
+
+An active alert is updated in place, so repeated observations do not create duplicates. A
+resolved alert enters a configurable cooldown before it can be raised again. Recovery resolves the
+matching alert. Alerts are returned in `m3tal.collect` and stored in SQLite; there is no Core push
+or streaming notification capability. A delivery failure is reported in the alert summary and
+does not stop monitoring.
+
 ### Collection data model (HBA-05)
 
 `m3tal.collect` carries a normalized payload at `telemetry.observations`, versioned
@@ -417,8 +497,9 @@ The models are `Controller`, `PCIeLinkState`, `SASPort`, `SASPhy`, `SASEnclosure
 `HealthOwnership`, `ControllerEvent`, `DiagnosticFinding`, `Alert`, `HealthSnapshot` and
 `ObservationSummary`. SAS ports, PHYs and enclosures are populated by HBA-06, storage devices
 with their protocol, capacity, controller/port links and lifecycle annotations by HBA-07, and
-SAS/SCSI drive health for SAS drives by HBA-08. Event and alert records stay empty until their
-collection tasks land; those additions stay additive to the same model version.
+SAS/SCSI drive health for SAS drives by HBA-08, events by HBA-09, counter trends by HBA-11,
+diagnostics by HBA-12 and alerts by HBA-13. Those additions stay additive to the same model
+version.
 
 **Measurements.** Every value carries `source`, `observed_at`, `availability` and, when applicable,
 `unit` and `error`. Availability distinguishes `ok`, `unknown`, `unavailable`, `unsupported`,
@@ -473,7 +554,7 @@ collection response contract.
 | Method | Description |
 |---|---|
 | `m3tal.init` | Handshake reporting identity, version, and capabilities; applies Core's startup configuration. |
-| `m3tal.collect` | Runs discovery; returns status, metrics, UI tables, telemetry with observations, and a message. |
+| `m3tal.collect` | Runs discovery; returns status, metrics, UI tables, telemetry with observations, diagnostics and alerts, and a message. |
 | `m3tal.action` | Dispatches `get_settings` and `set_settings`. |
 | `m3tal.shutdown` | Stops the sampler, releases resources, and ends the stdio loop. |
 
@@ -489,12 +570,14 @@ collection response contract.
 | `smart_interval` | duration | `5m` | SAS/SCSI health cache interval (not shorter than `sample_interval`) |
 | `collect_events` | boolean | `true` | Read kernel and `mpt3sas` events |
 | `event_interval` | duration | `10s` | Event polling cadence |
+| `alerts_enabled` | boolean | `true` | Produce alerts from validated evidence |
+| `alert_cooldown` | duration (0s–24h) | `15m` | Time before a resolved alert can be raised again |
 | `ui_refresh_seconds` | integer (5–3600) | `30` | Dashboard refresh cadence |
 | `ui_show_empty_phys` | boolean | `false` | Show lanes without an attached drive |
 
 Settings persist to `~/.config/m3tal/plugins/hba-monitor/config.json`. Environment overrides
 exist for `M3TAL_HBA_SAMPLE_INTERVAL`, `M3TAL_HBA_RETENTION_DAYS`, `M3TAL_HBA_COLLECT_SMART`,
-and `M3TAL_HBA_COLLECT_EVENTS`.
+`M3TAL_HBA_COLLECT_EVENTS`, `M3TAL_HBA_ALERTS_ENABLED` and `M3TAL_HBA_ALERT_COOLDOWN`.
 
 ---
 
