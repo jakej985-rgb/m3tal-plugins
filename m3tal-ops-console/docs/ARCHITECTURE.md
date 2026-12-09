@@ -1,9 +1,9 @@
 # M3tal Ops Console — Architecture & Plugin Contract
 
-**Plugin ID:** `ops-console` (`m3tal-ops-console`)  
-**Package:** `m3tal-plugin-ops-console`  
-**Process Name:** `m3tal-ops-console`  
-**API Version:** `m3tal.io/v1alpha1`
+- **Plugin ID:** `ops-console` (`m3tal-ops-console`)
+- **Package:** `m3tal-plugin-ops-console`
+- **Process Name:** `m3tal-ops-console`
+- **API Version:** `m3tal.io/v1alpha1`
 
 ---
 

@@ -204,31 +204,40 @@ func (s *Server) pumpConnection(conn *websocket.Conn, sess *terminal.Session, su
 				enqueueControl(ControlFrame{Type: "error", Message: err.Error()})
 				continue
 			}
-			switch frame.Type {
-			case "input":
-				if err := sess.WriteInput([]byte(frame.Data)); err != nil {
-					enqueueControl(ControlFrame{Type: "error", Message: err.Error()})
-				}
-			case "resize":
-				if err := sess.Resize(frame.Cols, frame.Rows); err != nil {
-					enqueueControl(ControlFrame{Type: "error", Message: err.Error()})
-				}
-			case "signal":
-				sig, _ := ParseSignal(frame.Signal)
-				if err := sess.Signal(sig); err != nil {
-					enqueueControl(ControlFrame{Type: "error", Message: err.Error()})
-				}
-			case "heartbeat":
-				enqueueControl(ControlFrame{Type: "pong"})
-			case "close":
-				sess.Close(terminal.StateClosed)
-				signalDone()
-			}
+			dispatchControlFrame(sess, frame, enqueueControl, signalDone)
 		}
 	}
 
 	signalDone()
 	<-writerDone
+}
+
+func dispatchControlFrame(
+	sess *terminal.Session,
+	frame ControlFrame,
+	enqueueControl func(ControlFrame),
+	signalDone func(),
+) {
+	switch frame.Type {
+	case "input":
+		if err := sess.WriteInput([]byte(frame.Data)); err != nil {
+			enqueueControl(ControlFrame{Type: "error", Message: err.Error()})
+		}
+	case "resize":
+		if err := sess.Resize(frame.Cols, frame.Rows); err != nil {
+			enqueueControl(ControlFrame{Type: "error", Message: err.Error()})
+		}
+	case "signal":
+		sig, _ := ParseSignal(frame.Signal)
+		if err := sess.Signal(sig); err != nil {
+			enqueueControl(ControlFrame{Type: "error", Message: err.Error()})
+		}
+	case "heartbeat":
+		enqueueControl(ControlFrame{Type: "pong"})
+	case "close":
+		sess.Close(terminal.StateClosed)
+		signalDone()
+	}
 }
 
 func (s *Server) logAudit(action, actor, target, outcome, reason, ip string) {

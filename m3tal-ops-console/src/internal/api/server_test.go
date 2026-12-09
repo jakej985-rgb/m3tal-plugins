@@ -139,11 +139,15 @@ func TestAPIServerEndpointsWorkspacesSSHAndDocker(t *testing.T) {
 	defer ts.Close()
 
 	// Health & Version
-	if res, err := http.Get(ts.URL + "/api/v1/version"); err != nil || res.StatusCode != 200 {
-		t.Fatalf("version failed: %v %v", res, err)
-	}
-	if res, err := http.Get(ts.URL + "/api/v1/health"); err != nil || res.StatusCode != 200 {
-		t.Fatalf("health failed: %v %v", res, err)
+	for _, ep := range []string{"/api/v1/version", "/api/v1/health"} {
+		res, err := http.Get(ts.URL + ep)
+		if err != nil {
+			t.Fatalf("%s failed: %v", ep, err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != 200 {
+			t.Fatalf("%s status = %d, want 200", ep, res.StatusCode)
+		}
 	}
 
 	ticket, _, _ := auth.IssueTicket("admin1", security.RoleAdmin, time.Minute)

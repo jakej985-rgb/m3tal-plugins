@@ -246,41 +246,7 @@ func TestLiveLoopbackSSHBackendWithStrictPinning(t *testing.T) {
 			if err != nil {
 				return
 			}
-			go func(conn net.Conn) {
-				defer conn.Close()
-				_, chans, reqs, err := gossh.NewServerConn(conn, srvCfg)
-				if err != nil {
-					return
-				}
-				go gossh.DiscardRequests(reqs)
-				for ch := range chans {
-					if ch.ChannelType() != "session" {
-						_ = ch.Reject(gossh.UnknownChannelType, "unsupported")
-						continue
-					}
-					channel, creqs, err := ch.Accept()
-					if err != nil {
-						continue
-					}
-					go func() {
-						defer channel.Close()
-						for r := range creqs {
-							switch r.Type {
-							case "pty-req", "window-change":
-								if r.WantReply {
-									_ = r.Reply(true, nil)
-								}
-							case "shell":
-								if r.WantReply {
-									_ = r.Reply(true, nil)
-								}
-								_, _ = channel.Write([]byte("SSH_BANNER\n"))
-								return
-							}
-						}
-					}()
-				}
-			}(c)
+			go serveLoopbackSSHConn(c, srvCfg)
 		}
 	}()
 
@@ -336,4 +302,42 @@ func TestLiveLoopbackSSHBackendWithStrictPinning(t *testing.T) {
 		t.Fatalf("expected SSH_BANNER, got %q", string(buf[:n]))
 	}
 	_ = backend.ResizeSession(context.Background(), h2, 120, 40)
+}
+
+func serveLoopbackSSHConn(conn net.Conn, srvCfg *gossh.ServerConfig) {
+	defer conn.Close()
+	_, chans, reqs, err := gossh.NewServerConn(conn, srvCfg)
+	if err != nil {
+		return
+	}
+	go gossh.DiscardRequests(reqs)
+	for ch := range chans {
+		if ch.ChannelType() != "session" {
+			_ = ch.Reject(gossh.UnknownChannelType, "unsupported")
+			continue
+		}
+		channel, creqs, err := ch.Accept()
+		if err != nil {
+			continue
+		}
+		go serveLoopbackSSHChannel(channel, creqs)
+	}
+}
+
+func serveLoopbackSSHChannel(channel gossh.Channel, creqs <-chan *gossh.Request) {
+	defer channel.Close()
+	for r := range creqs {
+		switch r.Type {
+		case "pty-req", "window-change":
+			if r.WantReply {
+				_ = r.Reply(true, nil)
+			}
+		case "shell":
+			if r.WantReply {
+				_ = r.Reply(true, nil)
+			}
+			_, _ = channel.Write([]byte("SSH_BANNER\n"))
+			return
+		}
+	}
 }
