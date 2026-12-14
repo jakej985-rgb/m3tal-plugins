@@ -223,7 +223,7 @@ func TestCollectUsesOneObservationSet(t *testing.T) {
 		t.Fatalf("history changed the observation alerts: %#v", record.Alerts)
 	}
 	response := collectResponseFromObservations(
-		defaultHbaSettings(), startSamplerForTest(t), found, nil, nil, EventSourceReport{}, observations,
+		defaultHbaSettings(), collectClockForTest(t), found, nil, nil, EventSourceReport{}, observations,
 	)
 	telemetry, _ := response["telemetry"].(map[string]interface{})
 	returned, _ := telemetry["observations"].(ObservationSet)

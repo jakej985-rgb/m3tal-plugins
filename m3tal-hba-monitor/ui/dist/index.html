@@ -1,107 +1,970 @@
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HBA Monitor - M3TAL</title>
-  <style>
-    :root {
-      --bg: #0d1117;
-      --card-bg: #161b22;
-      --border: #30363d;
-      --text: #c9d1d9;
-      --text-muted: #8b949e;
-      --cyan: #06b6d4;
-      --amber: #f59e0b;
-    }
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    body { background: var(--bg); color: var(--text); padding: 24px; }
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 24px;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
-    .title-group h1 { font-size: 1.4rem; font-weight: 700; color: #fff; }
-    .subtitle { font-size: 0.85rem; color: var(--text-muted); margin-top: 4px; }
-    .badge {
-      font-size: 0.72rem;
-      padding: 3px 8px;
-      border-radius: 999px;
-      background: rgba(245,158,11,0.12);
-      color: var(--amber);
-      border: 1px solid rgba(245,158,11,0.35);
-      margin-left: 8px;
-      vertical-align: middle;
-    }
-    .summary {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 14px;
-      margin-bottom: 22px;
-    }
-    .stat { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
-    .stat .label { font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    .stat .value { font-size: 1.5rem; font-weight: 700; color: #fff; margin-top: 6px; }
-    .panel {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      margin-bottom: 18px;
-      overflow: hidden;
-    }
-    .panel-title { padding: 14px 18px; font-weight: 600; border-bottom: 1px solid var(--border); color: var(--cyan); }
-    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-    th, td { text-align: left; padding: 10px 18px; border-bottom: 1px solid var(--border); }
-    th {
-      color: var(--text-muted);
-      font-weight: 600;
-      font-size: 0.76rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    tr:last-child td { border-bottom: none; }
-    .empty { color: var(--text-muted); padding: 18px; font-size: 0.86rem; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HBA Monitor — Storage</title>
+<style>
+  :root {
+    --bg: #0b1016;
+    --bg-raised: #111820;
+    --bg-inset: #0d141b;
+    --border: #263241;
+    --border-strong: #344456;
+    --text: #d5dde6;
+    --text-muted: #8b9aab;
+    --text-faint: #7e8ea1;
+    --cyan: #22d3ee;
+    --cyan-dim: rgba(34, 211, 238, 0.12);
+    --emerald: #34d399;
+    --emerald-dim: rgba(52, 211, 153, 0.12);
+    --amber: #fbbf24;
+    --amber-dim: rgba(251, 191, 36, 0.12);
+    --rose: #fb7185;
+    --rose-dim: rgba(251, 113, 133, 0.12);
+    --radius: 12px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { color-scheme: dark; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(1100px 520px at 15% -12%, rgba(34, 211, 238, 0.09), transparent 62%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    line-height: 1.5;
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 0.86em;
+    color: var(--cyan);
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  .skip {
+    position: absolute;
+    left: -9999px;
+    top: 8px;
+    z-index: 20;
+    background: var(--cyan);
+    color: #06222a;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-weight: 700;
+  }
+  .skip:focus { left: 16px; }
+
+  .masthead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    padding: 22px 28px 20px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(11, 16, 22, 0.82);
+  }
+  .identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .mark {
+    display: grid;
+    place-items: center;
+    width: 50px;
+    height: 50px;
+    flex: none;
+    border-radius: 12px;
+    border: 1px solid rgba(34, 211, 238, 0.45);
+    background: linear-gradient(145deg, rgba(34, 211, 238, 0.2), rgba(34, 211, 238, 0.03));
+    color: var(--cyan);
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+  }
+  h1 { font-size: 1.35rem; line-height: 1.2; color: #f8fafc; letter-spacing: -0.01em; }
+  .identity p { margin-top: 3px; color: var(--text-muted); font-size: 0.82rem; }
+  .masthead-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-inset);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .chip::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .chip.good { color: var(--emerald); border-color: rgba(52, 211, 153, 0.4); background: var(--emerald-dim); }
+  .chip.warn { color: var(--amber); border-color: rgba(251, 191, 36, 0.4); background: var(--amber-dim); }
+  .chip.bad { color: var(--rose); border-color: rgba(251, 113, 133, 0.4); background: var(--rose-dim); }
+  .chip.pending { color: var(--cyan); border-color: rgba(34, 211, 238, 0.4); background: var(--cyan-dim); }
+  .chip.neutral { color: var(--text-muted); }
+
+  .button {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: #18212c;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 7px 16px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .button:hover { background: #202c39; border-color: #43566b; }
+  .button:disabled { cursor: progress; color: var(--text-faint); }
+  .button:focus-visible, .skip:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+  .banner {
+    margin: 18px 28px 0;
+    padding: 12px 16px;
+    border: 1px solid rgba(251, 191, 36, 0.4);
+    border-radius: 10px;
+    background: var(--amber-dim);
+    color: #fde68a;
+    font-size: 0.84rem;
+    overflow-wrap: anywhere;
+  }
+
+  main { padding: 24px 28px 34px; max-width: 1320px; margin: 0 auto; display: grid; gap: 30px; }
+  .card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0) 38%), var(--bg-raised);
+    padding: 20px;
+  }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  h2 { font-size: 0.95rem; color: #f1f5f9; letter-spacing: 0.01em; }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .hint { color: var(--text-muted); font-size: 0.78rem; }
+  .sub { display: block; margin-top: 2px; color: var(--text-faint); font-size: 0.74rem; font-weight: 400; }
+
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px 22px; }
+  .fact { min-width: 0; }
+  .fact dt { color: var(--text-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .fact dd { margin-top: 4px; color: var(--text); font-size: 0.9rem; overflow-wrap: anywhere; }
+  .message {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    overflow-wrap: anywhere;
+  }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 10px; }
+  .tile {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-inset);
+    padding: 13px 14px;
+  }
+  .tile-label { display: block; color: var(--text-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
+  .tile-value { display: block; margin-top: 5px; color: #f8fafc; font-family: var(--mono); font-size: 1.5rem; line-height: 1.1; }
+  .tile-value.missing { color: var(--text-faint); }
+
+  .domains { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+  .domain {
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--border-strong);
+    border-radius: 10px;
+    background: var(--bg-inset);
+    padding: 15px 16px;
+    min-width: 0;
+  }
+  .domain.tone-good { border-top-color: var(--emerald); }
+  .domain.tone-warn { border-top-color: var(--amber); }
+  .domain.tone-bad { border-top-color: var(--rose); }
+  .domain.tone-neutral { border-top-color: #4b5c70; }
+  .domain-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .domain h3 { font-size: 0.88rem; color: #f1f5f9; }
+  .domain p { margin-top: 7px; font-size: 0.79rem; color: var(--text-muted); overflow-wrap: anywhere; }
+  .domain .domain-availability { color: var(--text-faint); font-family: var(--mono); font-size: 0.72rem; }
+  .domain .domain-time { color: var(--text-faint); font-size: 0.7rem; }
+
+  .empty { color: var(--text-muted); font-size: 0.82rem; padding: 6px 0; }
+  .notice {
+    margin-bottom: 12px;
+    padding: 9px 12px;
+    border: 1px solid rgba(251, 191, 36, 0.4);
+    border-radius: 8px;
+    background: var(--amber-dim);
+    color: #fde68a;
+    font-size: 0.8rem;
+  }
+  .totals-note { margin: 12px 0 0; }
+  .subhead {
+    margin: 18px 0 8px;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .event-source {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-inset);
+    padding: 12px 14px;
+  }
+  .event-source-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .event-source-head .label { color: var(--text); font-size: 0.82rem; font-weight: 600; }
+  .event-source p { margin-top: 6px; color: var(--text-muted); font-size: 0.78rem; overflow-wrap: anywhere; }
+  .event-source .meta { color: var(--text-faint); font-family: var(--mono); font-size: 0.72rem; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th {
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: none; }
+  td.mono { font-family: var(--mono); font-size: 0.75rem; white-space: nowrap; }
+  td.detail { color: var(--text-muted); overflow-wrap: anywhere; }
+  .state-good { color: var(--emerald); }
+  .state-warn { color: var(--amber); }
+  .state-bad { color: var(--rose); }
+  .state-muted { color: var(--text-muted); }
+
+  .foot { padding: 0 28px 30px; max-width: 1320px; margin: 0 auto; color: var(--text-faint); font-size: 0.75rem; }
+  .foot code { color: var(--text-muted); }
+
+  @media (max-width: 640px) {
+    .masthead, main { padding-left: 16px; padding-right: 16px; }
+    .banner { margin-left: 16px; margin-right: 16px; }
+    .facts { grid-template-columns: 1fr 1fr; }
+    .tiles { grid-template-columns: 1fr 1fr; }
+    .foot { padding-left: 16px; padding-right: 16px; }
+  }
+</style>
 </head>
 <body>
-  <div class="header">
-    <div class="title-group">
-      <h1>Storage Controllers <span class="badge">SCAFFOLD</span></h1>
-      <div class="subtitle">Controller, PHY, and attached-drive health. Topology discovery arrives with HBA-02.</div>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="masthead">
+  <div class="identity">
+    <div class="mark" aria-hidden="true">HBA</div>
+    <div>
+      <h1>HBA Monitor</h1>
+      <p>Storage controllers, PCIe links, SAS fabric and attached drives</p>
     </div>
   </div>
-
-  <div class="summary">
-    <div class="stat"><div class="label">Controllers</div><div class="value">0</div></div>
-    <div class="stat"><div class="label">PHYs Up</div><div class="value">0</div></div>
-    <div class="stat"><div class="label">Drives</div><div class="value">0</div></div>
-    <div class="stat"><div class="label">Events (24h)</div><div class="value">0</div></div>
+  <div class="masthead-actions">
+    <span id="freshness" class="chip pending">Waiting for the first collection</span>
+    <button id="refresh" class="button" type="button">Refresh</button>
   </div>
+</header>
 
-  <div class="panel">
-    <div class="panel-title">HBA Controllers</div>
-    <div class="empty">
-      No controllers discovered yet. Sampling, retention, and SMART/event settings are managed in
-      Storage settings.
+<div id="banner" class="banner" role="alert" hidden></div>
+
+<main id="main">
+  <section class="card" aria-labelledby="collection-heading">
+    <div class="card-head">
+      <h2 id="collection-heading">Collection</h2>
+      <span id="collector-chip" class="chip neutral">not collected yet</span>
     </div>
-  </div>
+    <dl class="facts">
+      <div class="fact">
+        <dt>Last collection</dt>
+        <dd><span id="last-collect">No completed collection since the daemon started</span><span id="last-collect-age" class="sub"></span></dd>
+      </div>
+      <div class="fact">
+        <dt>Discovery pass</dt>
+        <dd><span id="pass-state">&mdash;</span><span id="pass-note" class="sub"></span></dd>
+      </div>
+      <div class="fact">
+        <dt>Sample interval</dt>
+        <dd><span id="sample-interval">&mdash;</span><span class="sub">Core collects on demand</span></dd>
+      </div>
+      <div class="fact">
+        <dt>Auto refresh</dt>
+        <dd><span id="refresh-interval">&mdash;</span><span class="sub">Marked stale after <span id="stale-after">&mdash;</span></span></dd>
+      </div>
+      <div class="fact">
+        <dt>History store</dt>
+        <dd><span id="history">&mdash;</span></dd>
+      </div>
+    </dl>
+    <p id="collector-message" class="message">Waiting for the first collection. The dashboard calls <code>m3tal.collect</code> as soon as it opens.</p>
+  </section>
 
-  <div class="panel">
-    <div class="panel-title">SAS/SATA Links</div>
-    <div class="empty">Link state, negotiated rate, and error counters will appear here.</div>
-  </div>
+  <section aria-labelledby="totals-heading">
+    <div class="section-head">
+      <h2 id="totals-heading">Observed records</h2>
+      <p class="hint">Counts come from one normalized observation set. A missing payload shows a dash, never zero.</p>
+    </div>
+    <div id="totals" class="tiles"></div>
+    <p id="totals-note" class="notice totals-note" hidden></p>
+  </section>
 
-  <div class="panel">
-    <div class="panel-title">Attached Drives</div>
-    <div class="empty">SAS/SCSI drive health reported through the controller will appear here.</div>
-  </div>
+  <section aria-labelledby="domains-heading">
+    <div class="section-head">
+      <h2 id="domains-heading">Health domains</h2>
+      <p class="hint">Each domain is graded from its own evidence. There is no combined health score.</p>
+    </div>
+    <div id="domains" class="domains"></div>
+  </section>
+
+  <section class="card" aria-labelledby="sources-heading">
+    <div class="card-head">
+      <h2 id="sources-heading">Collection sources</h2>
+      <span class="hint">One bounded sysfs pass and one kernel journal read</span>
+    </div>
+    <div id="event-source"><p class="empty">Waiting for the first collection.</p></div>
+    <h3 class="subhead">Sysfs discovery</h3>
+    <div id="sources"><p class="empty">Waiting for the first collection.</p></div>
+  </section>
+</main>
+
+<footer class="foot">
+  Read-only view. Data comes from <code>GET /api/v2/plugins/hba-monitor/collect</code>.
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var PLUGIN = 'hba-monitor';
+  var FALLBACK_REFRESH_SECONDS = 30;
+  var MIN_REFRESH_SECONDS = 5;
+  var MAX_REFRESH_SECONDS = 3600;
+  var MIN_STALE_SECONDS = 20;
+
+  var DOMAINS = [
+    { key: 'collector', label: 'Collector' },
+    { key: 'controller', label: 'Controller' },
+    { key: 'pcie', label: 'PCIe link' },
+    { key: 'sas_phy', label: 'SAS PHY' },
+    { key: 'device', label: 'Device' },
+    { key: 'sas_scsi', label: 'SAS/SCSI' },
+    { key: 'ata_smart', label: 'ATA SMART' },
+    { key: 'nvme', label: 'NVMe' }
+  ];
+
+  var TOTALS = [
+    { key: 'controllers', label: 'Controllers' },
+    { key: 'pcie_links', label: 'PCIe links' },
+    { key: 'sas_ports', label: 'SAS ports' },
+    { key: 'sas_phys', label: 'SAS PHYs' },
+    { key: 'enclosures', label: 'Enclosures' },
+    { key: 'storage_devices', label: 'HBA drives' },
+    { key: 'events', label: 'Events' },
+    { key: 'findings', label: 'Findings' },
+    { key: 'alerts', label: 'Alerts' }
+  ];
+
+  var state = {
+    payload: null,
+    lastCollectMs: 0,
+    serverOffsetMs: 0,
+    refreshSeconds: FALLBACK_REFRESH_SECONDS,
+    staleAfterSeconds: FALLBACK_REFRESH_SECONDS * 2,
+    error: '',
+    loading: false,
+    lastFetchAt: 0,
+    pollTimer: null
+  };
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (character) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
+    });
+  }
+
+  function apiToken() {
+    var fromQuery = new URLSearchParams(window.location.search).get('token');
+    if (fromQuery) {
+      try { localStorage.setItem('m3tal_token', fromQuery); } catch (error) { /* storage can be blocked */ }
+      return fromQuery;
+    }
+    try { return localStorage.getItem('m3tal_token') || 'change_me_api_token'; } catch (error) { return 'change_me_api_token'; }
+  }
+
+  function apiHeaders() {
+    var token = apiToken();
+    return {
+      'Content-Type': 'application/json',
+      'X-API-Token': token,
+      'Authorization': 'Bearer ' + token
+    };
+  }
+
+  function numberOrNull(value) {
+    var number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function formatCount(value) {
+    return typeof value === 'number' && Number.isFinite(value) ? String(value) : null;
+  }
+
+  function formatClock(milliseconds) {
+    var date = new Date(milliseconds);
+    if (isNaN(date.getTime())) {
+      return 'unknown time';
+    }
+    return date.toLocaleString();
+  }
+
+  function formatObservedAt(text) {
+    if (!text) {
+      return '';
+    }
+    var date = new Date(text);
+    return isNaN(date.getTime()) ? String(text) : date.toLocaleString();
+  }
+
+  function formatAge(seconds) {
+    var total = Math.max(0, Math.round(seconds));
+    if (total < 2) {
+      return 'just now';
+    }
+    if (total < 60) {
+      return total + ' s ago';
+    }
+    var minutes = Math.floor(total / 60);
+    if (minutes < 60) {
+      return minutes + ' min' + (total % 60 ? ' ' + (total % 60) + ' s' : '') + ' ago';
+    }
+    var hours = Math.floor(minutes / 60);
+    if (hours < 48) {
+      return hours + ' h' + (minutes % 60 ? ' ' + (minutes % 60) + ' min' : '') + ' ago';
+    }
+    var days = Math.floor(hours / 24);
+    return days + ' d' + (hours % 24 ? ' ' + (hours % 24) + ' h' : '') + ' ago';
+  }
+
+  function formatSeconds(seconds) {
+    var total = Math.max(0, Math.round(seconds));
+    if (total < 60) {
+      return total + ' s';
+    }
+    var minutes = Math.floor(total / 60);
+    if (minutes < 60) {
+      return minutes + ' min' + (total % 60 ? ' ' + (total % 60) + ' s' : '');
+    }
+    var hours = Math.floor(minutes / 60);
+    return hours + ' h' + (minutes % 60 ? ' ' + (minutes % 60) + ' min' : '');
+  }
+
+  function clampRefresh(seconds) {
+    if (!Number.isFinite(seconds)) {
+      return FALLBACK_REFRESH_SECONDS;
+    }
+    return Math.min(MAX_REFRESH_SECONDS, Math.max(MIN_REFRESH_SECONDS, Math.round(seconds)));
+  }
+
+  function findMetric(metrics, name) {
+    if (!Array.isArray(metrics)) {
+      return null;
+    }
+    for (var index = 0; index < metrics.length; index += 1) {
+      if (metrics[index] && metrics[index].name === name) {
+        return metrics[index];
+      }
+    }
+    return null;
+  }
+
+  function toneForStatus(status) {
+    switch (status) {
+      case 'ok': return 'good';
+      case 'degraded': return 'warn';
+      case 'unavailable': return 'bad';
+      default: return 'neutral';
+    }
+  }
+
+  function classForState(name) {
+    switch (name) {
+      case 'ok': return 'state-good';
+      case 'missing': return 'state-muted';
+      case 'unsupported': return 'state-muted';
+      case 'truncated':
+      case 'permission_denied':
+      case 'malformed': return 'state-warn';
+      case 'error': return 'state-bad';
+      default: return 'state-muted';
+    }
+  }
+
+  function ageSeconds() {
+    if (!state.lastCollectMs) {
+      return null;
+    }
+    return Math.max(0, (Date.now() + state.serverOffsetMs - state.lastCollectMs) / 1000);
+  }
+
+  function payloadHealth() {
+    var telemetry = state.payload && state.payload.telemetry;
+    var observations = telemetry && telemetry.observations;
+    return observations && observations.health ? observations.health : null;
+  }
+
+  function payloadDiscovery() {
+    var telemetry = state.payload && state.payload.telemetry;
+    return telemetry && telemetry.discovery ? telemetry.discovery : null;
+  }
+
+  function payloadSummary() {
+    var telemetry = state.payload && state.payload.telemetry;
+    var observations = telemetry && telemetry.observations;
+    return observations && observations.summary ? observations.summary : null;
+  }
+
+  function setText(id, text) {
+    var element = $(id);
+    if (element) {
+      element.textContent = text;
+    }
+  }
+
+  function updateFreshness() {
+    var chip = $('freshness');
+    var ageElement = $('last-collect-age');
+    if (!chip) {
+      return;
+    }
+    var age = ageSeconds();
+    chip.className = 'chip neutral';
+    if (!state.payload) {
+      chip.textContent = state.error ? 'Collector unreachable' : 'Waiting for the first collection';
+      chip.className = 'chip ' + (state.error ? 'bad' : 'pending');
+      if (ageElement) {
+        ageElement.textContent = '';
+      }
+      return;
+    }
+    if (state.error) {
+      chip.textContent = 'Connection lost · last data kept';
+      chip.className = 'chip bad';
+    } else if (age === null) {
+      chip.textContent = 'Collected · completion time not reported';
+      chip.className = 'chip neutral';
+    } else if (age > state.staleAfterSeconds) {
+      chip.textContent = 'Stale · ' + formatAge(age);
+      chip.className = 'chip warn';
+    } else {
+      chip.textContent = 'Live · ' + formatAge(age);
+      chip.className = 'chip good';
+    }
+    if (ageElement) {
+      ageElement.textContent = age === null ? '' : formatAge(age);
+    }
+  }
+
+  function renderBanner() {
+    var banner = $('banner');
+    if (!banner) {
+      return;
+    }
+    if (!state.error) {
+      banner.hidden = true;
+      banner.textContent = '';
+      return;
+    }
+    var hint = /HTTP (401|403)/.test(state.error)
+      ? ' Open this page from the Ops Console so the API token is available.'
+      : '';
+    var kept = state.payload ? ' The last successful collection is still shown.' : ' No collection data is available yet.';
+    banner.textContent = 'Collection request failed: ' + state.error + '.' + hint + kept;
+    banner.hidden = false;
+  }
+
+  function renderCollectorChip() {
+    var chip = $('collector-chip');
+    if (!chip) {
+      return;
+    }
+    if (!state.payload) {
+      chip.textContent = 'not collected yet';
+      chip.className = 'chip neutral';
+      return;
+    }
+    var health = payloadHealth();
+    var collector = health && health.collector;
+    var discovery = payloadDiscovery();
+    var status = (collector && collector.status) || (discovery && discovery.status) || 'unknown';
+    chip.textContent = 'Collector ' + status;
+    chip.className = 'chip ' + toneForStatus(status);
+  }
+
+  function renderFacts() {
+    var payload = state.payload;
+    var discovery = payloadDiscovery();
+    var telemetry = payload && payload.telemetry ? payload.telemetry : {};
+    var age = ageSeconds();
+
+    if (!payload) {
+      setText('last-collect', 'No completed collection since the daemon started');
+      setText('pass-state', '\u2014');
+      setText('pass-note', '');
+      setText('sample-interval', '\u2014');
+      setText('refresh-interval', 'every ' + state.refreshSeconds + ' s');
+      setText('stale-after', formatSeconds(state.staleAfterSeconds));
+      setText('history', '\u2014');
+      setText('collector-message', 'Waiting for the first collection. The dashboard calls m3tal.collect as soon as it opens.');
+      return;
+    }
+
+    if (state.lastCollectMs) {
+      setText('last-collect', formatClock(state.lastCollectMs));
+    } else {
+      setText('last-collect', 'No completed collection reported');
+    }
+    if (age !== null) {
+      setText('last-collect-age', formatAge(age));
+    } else {
+      setText('last-collect-age', '');
+    }
+
+    var passState = (discovery && discovery.status) || 'not reported';
+    setText('pass-state', passState);
+    var notes = [];
+    if (discovery && typeof discovery.duration_ms === 'number') {
+      notes.push('took ' + discovery.duration_ms + ' ms');
+    }
+    if (discovery && discovery.timestamp) {
+      notes.push('started ' + formatObservedAt(discovery.timestamp));
+    }
+    if (discovery && discovery.attachment_uncertain) {
+      notes.push('drive attachment is uncertain for this pass');
+    }
+    setText('pass-note', notes.join(' · '));
+
+    var sampleInterval = telemetry.sample_interval || '\u2014';
+    setText('sample-interval', sampleInterval);
+    setText('refresh-interval', 'every ' + state.refreshSeconds + ' s');
+    setText('stale-after', formatSeconds(state.staleAfterSeconds));
+
+    var history = telemetry.history;
+    if (!history) {
+      setText('history', 'not reported');
+    } else if (history.available) {
+      var parts = [];
+      var writes = formatCount(history.writes);
+      parts.push(writes === null ? 'writes not reported' : writes + ' writes');
+      var schema = formatCount(history.schema_version);
+      if (schema !== null) {
+        parts.push('schema v' + schema);
+      }
+      var dropped = formatCount(history.dropped);
+      if (dropped !== null && dropped > 0) {
+        parts.push(dropped + ' dropped');
+      }
+      if (history.last_error) {
+        parts.push('last error: ' + history.last_error);
+      }
+      setText('history', parts.join(' · '));
+    } else {
+      setText('history', 'unavailable' + (history.last_error ? ': ' + history.last_error : ''));
+    }
+
+    var message = payload.message || 'The collector returned no message.';
+    setText('collector-message', message);
+  }
+
+  function renderTotals() {
+    var summary = payloadSummary();
+    var markup = TOTALS.map(function (total) {
+      var value = summary ? formatCount(summary[total.key]) : null;
+      var rendered = value === null ? '<span class="tile-value missing">\u2014</span>' : '<span class="tile-value">' + esc(value) + '</span>';
+      return '<div class="tile"><span class="tile-label">' + esc(total.label) + '</span>' + rendered + '</div>';
+    }).join('');
+    var container = $('totals');
+    if (container) {
+      container.innerHTML = markup;
+    }
+  }
+
+  function renderDomains() {
+    var health = payloadHealth();
+    var markup = DOMAINS.map(function (domain) {
+      if (!state.payload) {
+        return '<article class="domain tone-neutral">' +
+          '<div class="domain-head"><h3>' + esc(domain.label) + '</h3><span class="chip neutral">waiting</span></div>' +
+          '<p>Waiting for the first collection.</p></article>';
+      }
+      var record = health && health[domain.key];
+      if (!record) {
+        return '<article class="domain tone-neutral">' +
+          '<div class="domain-head"><h3>' + esc(domain.label) + '</h3><span class="chip neutral">not reported</span></div>' +
+          '<p>This domain is not in the collection payload.</p></article>';
+      }
+      var status = record.status || 'unknown';
+      var availability = record.availability || 'unknown';
+      var tone = toneForStatus(status);
+      var observed = formatObservedAt(record.observed_at);
+      return '<article class="domain tone-' + tone + '">' +
+        '<div class="domain-head"><h3>' + esc(domain.label) + '</h3><span class="chip ' + tone + '">' + esc(status) + '</span></div>' +
+        '<p class="domain-availability">evidence: ' + esc(availability) + '</p>' +
+        '<p>' + esc(record.summary || 'No summary was reported for this domain.') + '</p>' +
+        (observed ? '<p class="domain-time">observed ' + esc(observed) + '</p>' : '') +
+        '</article>';
+    }).join('');
+    var container = $('domains');
+    if (container) {
+      container.innerHTML = markup;
+    }
+  }
+
+  function renderTotalsNote() {
+    var note = $('totals-note');
+    if (!note) {
+      return;
+    }
+    var report = state.payload && state.payload.telemetry && state.payload.telemetry.event_source;
+    if (!report) {
+      note.hidden = true;
+      note.textContent = '';
+      return;
+    }
+    var stateName = report.state || 'unknown';
+    if (stateName === 'ok') {
+      note.hidden = true;
+      note.textContent = '';
+      return;
+    }
+    note.hidden = false;
+    if (stateName === 'disabled') {
+      note.textContent = 'Kernel event collection is disabled. The Events count is zero because no source was read, not because controllers were quiet.';
+      return;
+    }
+    var detail = report.detail ? ' — ' + report.detail : '';
+    note.textContent = 'Kernel event source is ' + stateName + detail + '. The Events count covers collected records only; zero is not evidence that controllers were quiet.';
+  }
+
+  function renderEventSource() {
+    var container = $('event-source');
+    if (!container) {
+      return;
+    }
+    if (!state.payload) {
+      container.innerHTML = '<p class="empty">Waiting for the first collection.</p>';
+      return;
+    }
+    var report = state.payload.telemetry && state.payload.telemetry.event_source;
+    if (!report) {
+      container.innerHTML = '<p class="empty">The collection returned no event source report.</p>';
+      return;
+    }
+    var stateName = report.state || 'unknown';
+    var tone = 'neutral';
+    if (stateName === 'ok') {
+      tone = 'good';
+    } else if (stateName === 'error') {
+      tone = 'bad';
+    } else if (stateName === 'permission_denied' || stateName === 'truncated' || stateName === 'malformed') {
+      tone = 'warn';
+    }
+    var meta = [];
+    if (typeof report.events === 'number') {
+      meta.push(report.events + ' event(s)');
+    }
+    if (typeof report.unclassified === 'number') {
+      meta.push(report.unclassified + ' unclassified');
+    }
+    if (typeof report.malformed === 'number' && report.malformed > 0) {
+      meta.push(report.malformed + ' malformed');
+    }
+    if (report.polled_at) {
+      meta.push('polled ' + formatObservedAt(report.polled_at));
+    }
+    container.innerHTML = '<div class="event-source">' +
+      '<div class="event-source-head"><span class="label">Kernel events · ' + esc(report.source || 'source not reported') + '</span>' +
+      '<span class="chip ' + tone + '">' + esc(stateName) + '</span></div>' +
+      (report.detail ? '<p>' + esc(report.detail) + '</p>' : '') +
+      (meta.length ? '<p class="meta">' + esc(meta.join(' · ')) + '</p>' : '') +
+      '</div>';
+  }
+
+  function renderSources() {
+    var container = $('sources');
+    if (!container) {
+      return;
+    }
+    var discovery = payloadDiscovery();
+    if (!state.payload) {
+      container.innerHTML = '<p class="empty">Waiting for the first collection.</p>';
+      return;
+    }
+    if (!discovery || !Array.isArray(discovery.sources) || discovery.sources.length === 0) {
+      container.innerHTML = '<p class="empty">The collection returned no source report.</p>';
+      return;
+    }
+    var rows = discovery.sources.map(function (source) {
+      var stateName = source.state || 'unknown';
+      return '<tr>' +
+        '<td class="mono">' + esc(source.name || 'unknown') + '</td>' +
+        '<td class="' + classForState(stateName) + '">' + esc(stateName) + '</td>' +
+        '<td class="mono">' + esc(typeof source.entries === 'number' ? source.entries : '\u2014') + '</td>' +
+        '<td class="mono">' + esc(typeof source.duration_ms === 'number' ? source.duration_ms + ' ms' : '\u2014') + '</td>' +
+        '<td class="detail">' + esc(source.detail || '') + '</td>' +
+        '</tr>';
+    }).join('');
+    var notice = discovery.attachment_uncertain
+      ? '<p class="notice">At least one SCSI host could not prove its PCI attachment. Drive removal conclusions are suppressed for this pass.</p>'
+      : '';
+    container.innerHTML = notice +
+      '<div class="table-wrap"><table>' +
+      '<thead><tr><th>Source</th><th>State</th><th>Entries</th><th>Duration</th><th>Detail</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function render() {
+    updateFreshness();
+    renderBanner();
+    renderCollectorChip();
+    renderFacts();
+    renderTotals();
+    renderTotalsNote();
+    renderDomains();
+    renderEventSource();
+    renderSources();
+  }
+
+  function applyPayload(payload) {
+    state.payload = payload;
+    var telemetry = payload.telemetry || {};
+    var refresh = numberOrNull(telemetry.ui_refresh_seconds);
+    var sample = numberOrNull(telemetry.sample_interval_seconds);
+    state.refreshSeconds = clampRefresh(refresh);
+    state.staleAfterSeconds = Math.max(
+      state.refreshSeconds * 2,
+      (sample === null ? FALLBACK_REFRESH_SECONDS : sample) * 2,
+      MIN_STALE_SECONDS
+    );
+
+    var metric = findMetric(payload.metrics, 'hba_last_collect_timestamp');
+    var lastCollect = metric ? numberOrNull(metric.value) : null;
+    state.lastCollectMs = lastCollect !== null && lastCollect > 0 ? lastCollect * 1000 : 0;
+
+    var responseAt = numberOrNull(payload.timestamp);
+    state.serverOffsetMs = responseAt !== null && responseAt > 0 ? responseAt * 1000 - Date.now() : 0;
+  }
+
+  function setLoading(loading) {
+    state.loading = loading;
+    var button = $('refresh');
+    if (!button) {
+      return;
+    }
+    button.disabled = loading;
+    button.textContent = loading ? 'Refreshing\u2026' : 'Refresh';
+    button.setAttribute('aria-busy', loading ? 'true' : 'false');
+  }
+
+  function schedule() {
+    if (state.pollTimer) {
+      window.clearTimeout(state.pollTimer);
+      state.pollTimer = null;
+    }
+    // A hidden tab does not poll. Its next collection happens when the tab is
+    // visible again and the refresh interval has passed.
+    if (document.hidden) {
+      return;
+    }
+    state.pollTimer = window.setTimeout(collect, state.refreshSeconds * 1000);
+  }
+
+  function collect() {
+    if (state.loading) {
+      return;
+    }
+    if (state.pollTimer) {
+      window.clearTimeout(state.pollTimer);
+      state.pollTimer = null;
+    }
+    setLoading(true);
+    var controller = new AbortController();
+    var timedOut = false;
+    var timeout = window.setTimeout(function () {
+      timedOut = true;
+      controller.abort();
+    }, 20000);
+    fetch('/api/v2/plugins/' + PLUGIN + '/collect', {
+      method: 'GET',
+      headers: apiHeaders(),
+      cache: 'no-store',
+      signal: controller.signal
+    }).then(function (response) {
+      if (!response.ok) {
+        throw new Error('HTTP ' + response.status);
+      }
+      return response.json();
+    }).then(function (body) {
+      var payload = body && (body.data || body.result || body);
+      if (!payload || typeof payload !== 'object') {
+        throw new Error('collect response is empty');
+      }
+      if (payload.error) {
+        throw new Error(payload.error);
+      }
+      applyPayload(payload);
+      state.error = '';
+    }).catch(function (error) {
+      state.error = timedOut
+        ? 'request timed out after 20 s'
+        : (error && error.message ? error.message : String(error));
+    }).then(function () {
+      window.clearTimeout(timeout);
+      state.lastFetchAt = Date.now();
+      setLoading(false);
+      render();
+      schedule();
+    });
+  }
+
+  function refreshNow() {
+    collect();
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      if (state.pollTimer) {
+        window.clearTimeout(state.pollTimer);
+        state.pollTimer = null;
+      }
+      return;
+    }
+    if (Date.now() - state.lastFetchAt >= state.refreshSeconds * 1000) {
+      collect();
+    } else {
+      schedule();
+    }
+  });
+
+  $('refresh').addEventListener('click', refreshNow);
+  window.setInterval(updateFreshness, 1000);
+  render();
+  collect();
+})();
+</script>
 </body>
 </html>

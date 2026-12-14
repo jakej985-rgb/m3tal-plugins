@@ -203,6 +203,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.14.0] - 2026-12-11
+
+### Added
+- HBA-14 Ops Console dashboard: a static, self-contained `/storage` HBA tab that polls the
+  existing `m3tal.collect` response on `ui_refresh_seconds`. It shows the collector state, the
+  real last-collection time and age, a stale state, the observation summary, eight independent
+  health domains and per-source discovery states. A failed request keeps the last good data
+  visible, and missing or unsupported evidence is never rendered as zero. No charts, no new API
+  and no background sampling.
+- Additive `hba_last_collect_timestamp` metric with the completion time of the last collection
+  pass. `0` means no pass has completed since the daemon started.
+
+### Changed
+- The daemon records a real collection completion time and no longer runs a timer-only sampler.
+  New consumers use `hba_last_collect_timestamp`. The old `hba_last_sample_timestamp` name now
+  reports the same real completion time and stays as a deprecated alias, so the previous value
+  (a timer tick, not a collection) is no longer reported.
+- Plugin version is now `0.14.0`; the handshake version matches the manifest.
+
 ## [0.13.0] - 2026-12-09
 
 ### Added

@@ -253,7 +253,7 @@ func TestCollectResponseIncludesKernelEvents(t *testing.T) {
 		Detail: "denied", Events: 1, PolledAt: found.Timestamp,
 	}
 	response := collectResponseWithHealthAndEvents(
-		defaultHbaSettings(), &sampler{}, found, nil, []ControllerEvent{event}, report,
+		defaultHbaSettings(), &collectClock{}, found, nil, []ControllerEvent{event}, report,
 	)
 	telemetry, _ := response["telemetry"].(map[string]interface{})
 	observations, _ := telemetry["observations"].(ObservationSet)

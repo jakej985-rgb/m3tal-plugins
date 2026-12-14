@@ -568,8 +568,7 @@ func TestDiscoveryIdentifiesTheSAS2308PCIeLink(t *testing.T) {
 func TestCollectorReportsPCIeMetricsAndTable(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	initHbaSettings()
-	sample := startSampler()
-	defer sample.close()
+	sample := &collectClock{}
 
 	f := pcieFixture()
 	tracker := newPCIeTracker()
@@ -639,8 +638,7 @@ func TestPCIeMetricsCountDownAndChanges(t *testing.T) {
 func TestPCIeMetricsKeepUnavailableDistinctFromZero(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	initHbaSettings()
-	sample := startSampler()
-	defer sample.close()
+	sample := &collectClock{}
 
 	f := sasFixture()
 	found := discoverHardware(f, fixtureTime(), "linux")
@@ -666,8 +664,7 @@ func TestPCIeMetricsKeepUnavailableDistinctFromZero(t *testing.T) {
 func TestCollectResponseIncludesPCIeJSONAndTable(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	initHbaSettings()
-	sample := startSampler()
-	defer sample.close()
+	sample := &collectClock{}
 
 	found := discoverHardware(pcieFixture(), fixtureTime(), "linux")
 	response := collectResponse(currentHbaSettings(), sample, found)

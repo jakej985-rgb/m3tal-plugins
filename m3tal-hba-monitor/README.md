@@ -22,7 +22,7 @@ requires the other at runtime.
 
 ---
 
-## 2. Task Status (HBA-01 through HBA-13)
+## 2. Task Status (HBA-01 through HBA-14)
 
 - **HBA-01** — declarative manifest (`plugin.yaml`, `m3tal.io/v1alpha1`) with identity,
   capabilities, settings, widget, and UI tab; JSON-RPC 2.0 newline-delimited stdio daemon
@@ -81,9 +81,14 @@ requires the other at runtime.
 - **HBA-13** — alerts: severity mapping, deduplication, cooldown, recovery and history for
   controller, link, PHY, drive and discovery evidence. Alerts are returned in `m3tal.collect`;
   no Core push or streaming capability is assumed (see [Alerts](#alerts-hba-13)).
+- **HBA-14** — Ops Console dashboard: a static, self-contained view that polls `m3tal.collect`
+  on `ui_refresh_seconds`, shows the last real collection time and age, marks stale data, and
+  presents the collector state, observation summary, eight independent health domains and
+  per-source discovery states. No charts and no new API (see
+  [Ops Console dashboard](#ops-console-dashboard-hba-14)).
 
-Phase 4 Ops Console views (HBA-14 through HBA-18) and Phase 5 qualification (HBA-19 through
-HBA-22) remain planned in epic #84. HBA-06 collects raw link evidence only and HBA-07 maps drive
+Phase 4 views continue with HBA-15 through HBA-18, and Phase 5 qualification (HBA-19 through
+HBA-22) remains planned in epic #84. HBA-06 collects raw link evidence only and HBA-07 maps drive
 identity, attachment and lifecycle only: neither turns counters into threshold verdicts. HBA-08
 grades only the drive's own SAS/SCSI health. HBA-12 correlates evidence but never turns one
 counter into a definitive cable, controller or drive verdict. No task performs drive mutations or
@@ -480,6 +485,44 @@ resolved alert enters a configurable cooldown before it can be raised again. Rec
 matching alert. Alerts are returned in `m3tal.collect` and stored in SQLite; there is no Core push
 or streaming notification capability. A delivery failure is reported in the alert summary and
 does not stop monitoring.
+
+### Ops Console dashboard (HBA-14)
+
+The `/storage` HBA tab is a static, self-contained page: no build step, no framework and no
+private Core API. It reads the existing `GET /api/v2/plugins/hba-monitor/collect` response and
+refreshes every `ui_refresh_seconds` (30 s by default). The Refresh button resets the timer, and
+returning to a hidden tab collects immediately when the last attempt is older than the refresh
+interval.
+
+The dashboard shows:
+
+- **Collection state** — the collector domain status and the pass message.
+- **Last collection and age** — from the additive `hba_last_collect_timestamp` metric, which is
+  written after a pass completes. `0` means no pass has completed since the daemon started and is
+  shown as "No completed collection", never as a 1970 timestamp. `hba_last_sample_timestamp` is
+  kept as a deprecated alias with the same real value.
+- **Stale state** — data is marked stale when the last collection is older than the larger of
+  twice the refresh interval, twice the sample interval, or 20 s. A failed request keeps the last
+  successful data visible and shows a connection error; it does not replace values with zero.
+- **Observed records** — the normalized observation summary counts (controllers, PCIe links, SAS
+  ports, PHYs, enclosures, HBA drives, events, findings and alerts). A missing payload shows a
+  dash.
+- **Health domains** — collector, controller, PCIe, SAS PHY, device, SAS/SCSI, ATA SMART and NVMe
+  as eight separate cards with their own status, availability, summary and timestamp. Unsupported
+  ATA SMART/NVMe cards say that `smart-disk` owns that evidence; they are not styled as failures.
+- **Collection sources** — one row per sysfs source with its state, entry count, duration and
+  detail, plus an attachment-uncertain notice. The kernel event source shows its state, event and
+  unclassified counts, and poll time. When the journal is missing, denied or disabled, the page
+  says that the Events count is not evidence that controllers were quiet.
+
+The page does not poll while its tab is hidden; returning to the tab collects when the refresh
+interval has passed. A request is aborted after 20 s so a hung call cannot leave the view stuck.
+
+Phase 4 keeps these decisions: schema v4 is not used, background sampling is deferred, the first
+charts are built from the collect responses for the life of the page session, and any history read
+stays a narrow list query rather than a chart or bulk export API. Charts, list queries and
+dedicated controller, topology and drive views arrive with HBA-15 through HBA-18 without new
+storage or transport.
 
 ### Collection data model (HBA-05)
 

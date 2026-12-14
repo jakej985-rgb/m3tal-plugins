@@ -853,8 +853,7 @@ func TestCorrelateObservationsGroupsAndSplitsConflicts(t *testing.T) {
 func TestCollectionResponseCarriesModelWithoutUIRows(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	initHbaSettings()
-	sample := startSampler()
-	defer sample.close()
+	sample := &collectClock{}
 
 	found := discoverHardware(sasFixture(), fixtureTime(), "linux")
 	response := collectResponse(currentHbaSettings(), sample, found)

@@ -941,8 +941,7 @@ func TestDiscoveryRecordsAdapterFamilyConflict(t *testing.T) {
 func TestCollectorReportsAdapterMetricsAndHealth(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	initHbaSettings()
-	sample := startSampler()
-	defer sample.close()
+	sample := &collectClock{}
 
 	f := sasFixture()
 	f.file(scsiHostsDir+"/host0/version_product", "LSISAS3008\n")
@@ -993,8 +992,7 @@ func TestCollectorReportsAdapterMetricsAndHealth(t *testing.T) {
 func TestCollectResponseKeepsUnknownAdaptersHealthy(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	initHbaSettings()
-	sample := startSampler()
-	defer sample.close()
+	sample := &collectClock{}
 
 	unknown := sasFixture()
 	unknown.file(pciDevicesDir+"/0000:03:00.0/device", "0x005b\n")

@@ -20,7 +20,7 @@ import (
 const (
 	CanonicalProcessName = "m3tal-hba-monitor"
 	PluginName           = "hba-monitor"
-	PluginVersion        = "0.13.0"
+	PluginVersion        = "0.14.0"
 )
 
 // RPCRequest represents a standard JSON-RPC 2.0 request.
@@ -68,67 +68,27 @@ func main() {
 	runServer(os.Stdin, os.Stdout)
 }
 
-// sampler tracks the sampling cadence the daemon advertises. This sampler only
-// records that a collection pass is due, so shutdown has real state to stop;
-// discovery itself runs synchronously in m3tal.collect.
-type sampler struct {
-	stop      chan struct{}
-	reset     chan struct{}
-	done      chan struct{}
-	closeOnce sync.Once
-	mu        sync.RWMutex
-	last      time.Time
+// collectClock records when this process last completed a collection pass.
+// Core collects on demand, and the plugin runs no background sampling loop, so
+// a timer tick is not evidence that a collection happened. A zero time means no
+// pass has completed since the daemon started.
+type collectClock struct {
+	mu   sync.RWMutex
+	last time.Time
 }
 
-func startSampler() *sampler {
-	s := &sampler{stop: make(chan struct{}), reset: make(chan struct{}, 1), done: make(chan struct{})}
-	go s.loop()
-	return s
+// record marks one completed collection pass.
+func (c *collectClock) record(now time.Time) {
+	c.mu.Lock()
+	c.last = now
+	c.mu.Unlock()
 }
 
-// resetInterval wakes the sampler so a changed sample interval takes effect
-// immediately instead of after the previously armed timer fires.
-func (s *sampler) resetInterval() {
-	select {
-	case s.reset <- struct{}{}:
-	default:
-	}
-}
-
-func (s *sampler) loop() {
-	defer close(s.done)
-	for {
-		interval, err := time.ParseDuration(currentHbaSettings().SampleInterval)
-		if err != nil || interval <= 0 {
-			interval = 30 * time.Second
-		}
-		timer := time.NewTimer(interval)
-		select {
-		case <-s.stop:
-			timer.Stop()
-			return
-		case <-s.reset:
-			timer.Stop()
-			continue
-		case <-timer.C:
-			s.mu.Lock()
-			s.last = time.Now()
-			s.mu.Unlock()
-		}
-	}
-}
-
-func (s *sampler) lastSample() time.Time {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.last
-}
-
-// close stops the sampler and waits for its loop to exit. It is safe to call
-// more than once.
-func (s *sampler) close() {
-	s.closeOnce.Do(func() { close(s.stop) })
-	<-s.done
+// lastCollect returns the completion time of the most recent pass.
+func (c *collectClock) lastCollect() time.Time {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.last
 }
 
 // runServer serves newline-delimited JSON-RPC 2.0 requests. Only protocol
@@ -137,8 +97,7 @@ func runServer(reader io.Reader, writer io.Writer) {
 	initHbaSettings()
 	hbaHistory.ensure(time.Now(), currentHbaSettings().RetentionDays)
 	defer hbaHistory.close()
-	sample := startSampler()
-	defer sample.close()
+	clock := &collectClock{}
 
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
@@ -154,7 +113,7 @@ func runServer(reader io.Reader, writer io.Writer) {
 			continue
 		}
 
-		if handleRequest(writer, &req, sample) {
+		if handleRequest(writer, &req, clock) {
 			return
 		}
 	}
@@ -162,16 +121,16 @@ func runServer(reader io.Reader, writer io.Writer) {
 
 // handleRequest dispatches one request and reports whether the daemon should
 // stop serving.
-func handleRequest(writer io.Writer, req *RPCRequest, sample *sampler) bool {
+func handleRequest(writer io.Writer, req *RPCRequest, clock *collectClock) bool {
 	switch req.Method {
 	case "m3tal.init":
-		handleInit(writer, req, sample)
+		handleInit(writer, req)
 	case "m3tal.collect":
-		handleCollect(writer, req, sample)
+		handleCollect(writer, req, clock)
 	case "m3tal.action":
-		handleAction(writer, req, sample)
+		handleAction(writer, req)
 	case "m3tal.shutdown":
-		handleShutdown(writer, req, sample)
+		handleShutdown(writer, req)
 		return true
 	default:
 		sendError(writer, req.ID, -32601, fmt.Sprintf("Method not found: %s", req.Method))
@@ -179,7 +138,7 @@ func handleRequest(writer io.Writer, req *RPCRequest, sample *sampler) bool {
 	return false
 }
 
-func handleInit(writer io.Writer, req *RPCRequest, sample *sampler) {
+func handleInit(writer io.Writer, req *RPCRequest) {
 	result := map[string]interface{}{
 		"name":         PluginName,
 		"version":      PluginVersion,
@@ -197,7 +156,6 @@ func handleInit(writer io.Writer, req *RPCRequest, sample *sampler) {
 			result["settings_error"] = applyErr.Error()
 		} else {
 			storeHbaSettings(settings)
-			sample.resetInterval()
 		}
 	}
 	sendResult(writer, req.ID, result)
@@ -357,8 +315,8 @@ func discoveryMessage(found DiscoveryResult) string {
 
 // hbaCollectMetrics builds the collector metrics without drive-health probes.
 // The collector wraps this with the SAS/SCSI results from the same pass.
-func hbaCollectMetrics(settings hbaSettings, sample *sampler, found DiscoveryResult) []map[string]interface{} {
-	return hbaCollectMetricsWithHealth(settings, sample, found, nil)
+func hbaCollectMetrics(settings hbaSettings, clock *collectClock, found DiscoveryResult) []map[string]interface{} {
+	return hbaCollectMetricsWithHealth(settings, clock, found, nil)
 }
 
 // hbaCollectMetricsWithHealth builds the collector metrics, including how much
@@ -366,21 +324,27 @@ func hbaCollectMetrics(settings hbaSettings, sample *sampler, found DiscoveryRes
 // counts. Health is additive evidence; it never changes the discovery status.
 func hbaCollectMetricsWithHealth(
 	settings hbaSettings,
-	sample *sampler,
+	clock *collectClock,
 	found DiscoveryResult,
 	sasHealth map[string]SASSCSIHealth,
 ) []map[string]interface{} {
 	interval := durationSeconds("sample_interval", settings.SampleInterval, 30*time.Second)
-	lastSampleUnix := 0.0
-	if lastSample := sample.lastSample(); !lastSample.IsZero() {
-		lastSampleUnix = float64(lastSample.Unix())
+	// Zero means no pass has completed since the daemon started. Consumers show
+	// that as "no collection yet", never as a collection at the Unix epoch.
+	lastCollectUnix := 0.0
+	if lastCollect := clock.lastCollect(); !lastCollect.IsZero() {
+		lastCollectUnix = float64(lastCollect.Unix())
 	}
 	drives, nonHBA, nonDisk, uncertain := hbaDriveClasses(found)
 	sas, sata, unknown := hbaDriveProtocolCounts(drives)
 	metrics := []map[string]interface{}{
 		hbaMetric("hba_sample_interval_seconds", interval, "seconds"),
 		hbaMetric("hba_retention_days", float64(settings.RetentionDays), "days"),
-		hbaMetric("hba_last_sample_timestamp", lastSampleUnix, "unix"),
+		hbaMetric("hba_last_collect_timestamp", lastCollectUnix, "unix"),
+		// Deprecated alias: earlier releases reported the last timer tick under
+		// this name. It now carries the same real completion time so a consumer
+		// that already reads it is not silently broken.
+		hbaMetric("hba_last_sample_timestamp", lastCollectUnix, "unix"),
 		hbaMetric("hba_controllers_total", float64(len(found.Adapters)), "count"),
 		hbaMetric("hba_scsi_hosts_total", float64(len(found.SCSIHosts)), "count"),
 		hbaMetric("hba_adapters_unknown_total", float64(hbaUnknownAdapters(found.Adapters)), "count"),
@@ -714,8 +678,8 @@ func hbaCollectTablesWithHealth(found DiscoveryResult, sasHealth map[string]SASS
 // collectResponse builds the m3tal.collect result without health probes. It is
 // separate from the handler so the whole response contract can be assembled from
 // a fixture pass without real sysfs or smartctl.
-func collectResponse(settings hbaSettings, sample *sampler, found DiscoveryResult) map[string]interface{} {
-	return collectResponseWithHealth(settings, sample, found, nil)
+func collectResponse(settings hbaSettings, clock *collectClock, found DiscoveryResult) map[string]interface{} {
+	return collectResponseWithHealth(settings, clock, found, nil)
 }
 
 // collectResponseWithHealth builds the m3tal.collect result. The normalized
@@ -723,7 +687,7 @@ func collectResponse(settings hbaSettings, sample *sampler, found DiscoveryResul
 // consumes another's output.
 func collectResponseWithHealth(
 	settings hbaSettings,
-	sample *sampler,
+	clock *collectClock,
 	found DiscoveryResult,
 	sasHealth map[string]SASSCSIHealth,
 ) map[string]interface{} {
@@ -735,7 +699,7 @@ func collectResponseWithHealth(
 	telemetry["observations"] = observations
 	telemetry["diagnostics"] = observations.Diagnostics
 	telemetry["alerts"] = observations.AlertReport
-	metrics := append(hbaCollectMetricsWithHealth(settings, sample, found, sasHealth), hbaFindingMetrics(observations.Diagnostics)...)
+	metrics := append(hbaCollectMetricsWithHealth(settings, clock, found, sasHealth), hbaFindingMetrics(observations.Diagnostics)...)
 	metrics = append(metrics, hbaAlertMetrics(observations.AlertReport)...)
 	tables := append(hbaCollectTablesWithHealth(found, sasHealth),
 		map[string]interface{}{
@@ -778,14 +742,14 @@ func collectResponseWithHealth(
 // report. Events never change the discovery status or the healthy flag.
 func collectResponseWithHealthAndEvents(
 	settings hbaSettings,
-	sample *sampler,
+	clock *collectClock,
 	found DiscoveryResult,
 	sasHealth map[string]SASSCSIHealth,
 	events []ControllerEvent,
 	eventReport EventSourceReport,
 ) map[string]interface{} {
 	observations := buildObservationSetWithHealthAndEvents(found, sasHealth, events)
-	return collectResponseFromObservations(settings, sample, found, sasHealth, events, eventReport, observations)
+	return collectResponseFromObservations(settings, clock, found, sasHealth, events, eventReport, observations)
 }
 
 // collectResponseFromObservations builds the response from the one observation
@@ -793,7 +757,7 @@ func collectResponseWithHealthAndEvents(
 // alerts twice for the same pass.
 func collectResponseFromObservations(
 	settings hbaSettings,
-	sample *sampler,
+	clock *collectClock,
 	found DiscoveryResult,
 	sasHealth map[string]SASSCSIHealth,
 	events []ControllerEvent,
@@ -808,7 +772,7 @@ func collectResponseFromObservations(
 	telemetry["observations"] = observations
 	telemetry["diagnostics"] = observations.Diagnostics
 	telemetry["alerts"] = observations.AlertReport
-	metrics := append(hbaCollectMetricsWithHealth(settings, sample, found, sasHealth), hbaEventMetrics(eventReport)...)
+	metrics := append(hbaCollectMetricsWithHealth(settings, clock, found, sasHealth), hbaEventMetrics(eventReport)...)
 	metrics = append(metrics, hbaHistoryMetrics(history)...)
 	metrics = append(metrics, hbaFindingMetrics(observations.Diagnostics)...)
 	metrics = append(metrics, hbaAlertMetrics(observations.AlertReport)...)
@@ -867,7 +831,7 @@ func collectResponseFromObservations(
 	}
 }
 
-func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
+func handleCollect(writer io.Writer, req *RPCRequest, clock *collectClock) {
 	settings := currentHbaSettings()
 	if interval, err := time.ParseDuration(settings.SampleInterval); err == nil && interval > 0 {
 		hbaCounters.setExpected(interval)
@@ -878,10 +842,13 @@ func handleCollect(writer io.Writer, req *RPCRequest, sample *sampler) {
 	events, eventReport := kernelEventHistory.poll(settings, found, time.Now())
 	observations := buildObservationSetWithHealthAndEvents(found, sasHealth, events)
 	hbaHistory.record(historyRecordFromCollect(settings, found, events, eventReport, observations))
-	sendResult(writer, req.ID, collectResponseFromObservations(settings, sample, found, sasHealth, events, eventReport, observations))
+	// Record the real completion time of this pass. The timestamp is used by
+	// the UI to show how old the displayed evidence is.
+	clock.record(time.Now())
+	sendResult(writer, req.ID, collectResponseFromObservations(settings, clock, found, sasHealth, events, eventReport, observations))
 }
 
-func handleAction(writer io.Writer, req *RPCRequest, sample *sampler) {
+func handleAction(writer io.Writer, req *RPCRequest) {
 	var params struct {
 		ActionID string                 `json:"action_id"`
 		Args     map[string]interface{} `json:"args"`
@@ -921,7 +888,6 @@ func handleAction(writer io.Writer, req *RPCRequest, sample *sampler) {
 			return
 		}
 		storeHbaSettings(settings)
-		sample.resetInterval()
 		sendResult(writer, req.ID, map[string]interface{}{
 			"success":  true,
 			"settings": hbaSettingsPayload(settings),
@@ -934,8 +900,7 @@ func handleAction(writer io.Writer, req *RPCRequest, sample *sampler) {
 	}
 }
 
-func handleShutdown(writer io.Writer, req *RPCRequest, sample *sampler) {
-	sample.close()
+func handleShutdown(writer io.Writer, req *RPCRequest) {
 	hbaHistory.close()
 	sendResult(writer, req.ID, map[string]string{"status": "ok"})
 }

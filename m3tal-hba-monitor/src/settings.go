@@ -339,7 +339,7 @@ func durationSeconds(key, value string, fallback time.Duration) float64 {
 }
 
 // hbaSettingsPayload is the settings view shared by get_settings, set_settings
-// and the collector, including the values the sampler actually applies.
+// and the collector, including the values the collector and dashboard apply.
 func hbaSettingsPayload(settings hbaSettings) map[string]interface{} {
 	return map[string]interface{}{
 		"sample_interval":         settings.SampleInterval,

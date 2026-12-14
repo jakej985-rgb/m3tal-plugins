@@ -26,8 +26,8 @@ SAS3008 plus LSI-branded board models; unknown controllers reported as unsupport
 PCIe capability/negotiation and AER evidence, full SAS topology and raw PHY counter evidence,
 HBA-attached drive identity/attachment/protocol/lifecycle evidence, read-only SAS/SCSI health
 evidence through fixed `smartctl` calls, bounded kernel events, durable history, counter trends,
-versioned diagnostics and deduplicated alerts. Phase 4 Ops Console views and Phase 5
-qualification remain planned in epic #84.
+versioned diagnostics, deduplicated alerts and the HBA-14 Ops Console dashboard. Phase 4 views
+continue with HBA-15 through HBA-18; Phase 5 qualification remains planned in epic #84.
 
 ## Discovery
 
@@ -152,6 +152,17 @@ The versioned collection payload is documented in the
   telemetry belong to `smart-disk` (the `m3tal-smart` process).
 - No REST or WebSocket API is added; the existing JSON-RPC `m3tal.collect` response is the only
   transport.
+
+## Dashboard
+
+The `/storage` HBA tab is a static, self-contained page. It polls the existing
+`GET /api/v2/plugins/hba-monitor/collect` endpoint every `ui_refresh_seconds` while the tab is
+visible; it adds no API and no background sampling. It shows collection state, the last real
+collection time and age, a stale state, the observation summary, eight independent health
+domains, the eight sysfs sources and the kernel event source. A missing payload, a missing event
+source or an unsupported domain is shown as such, never as zero. Charts and history views belong
+to HBA-15 through HBA-18; the first charts are session-only and history reads stay narrow list
+queries. Schema v4 and background sampling are not part of Phase 4.
 
 ## Packaging
 
