@@ -1,0 +1,40 @@
+name: Update core example version
+on:
+  push:
+    branches:
+      - docs/update-m3tal-core-example-version
+permissions:
+  contents: write
+jobs:
+  update:
+    if: contains(github.event.head_commit.message, 'trigger-core-example-update')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: docs/update-m3tal-core-example-version
+      - name: Update examples
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          files = [
+              '.agents/agents/plugin-core-bridge/agent.md',
+              'docs/IPC_PROTOCOL.md',
+              'wiki/IPC-Protocol.md',
+          ]
+          old = '\"core_version\": \"0.24.6\"'
+          new = '\"core_version\": \"0.25.8\"'
+          for name in files:
+              path = Path(name)
+              text = path.read_text()
+              assert text.count(old) == 1, f'{name}: expected 1 match, got {text.count(old)}'
+              path.write_text(text.replace(old, new))
+          PY
+      - name: Commit and remove helper
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .agents/agents/plugin-core-bridge/agent.md docs/IPC_PROTOCOL.md wiki/IPC-Protocol.md
+          git rm .github/workflows/update-core-example-version.yml
+          git commit -m "docs: update stale m3tal-core core_version examples to 0.25.8"
+          git push origin HEAD:docs/update-m3tal-core-example-version
