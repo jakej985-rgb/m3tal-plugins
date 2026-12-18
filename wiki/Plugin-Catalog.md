@@ -23,6 +23,7 @@ This page summarizes all plugins in `m3tal-plugins`, their current status, Debia
 | `m3tal-vpn` | VPN Tunnel | `m3tal-vpn` | `m3tal-plugin-vpn` | `/network` | `planned` | [Plugin-VPN](Plugin-VPN) |
 | `m3tal-bench` | System Benchmarks | `m3tal-bench` | `m3tal-plugin-bench` | `/diagnostics` (`Benchmarks`) | `available` | [Plugin-Bench](Plugin-Bench) |
 | `m3tal-assistant` | Local AI Assistant | `m3tal-assistant` | `m3tal-plugin-assistant` | `/assistant` | `developing` | [Plugin-Assistant](Plugin-Assistant) |
+| `m3tal-ops-console` | Ops Console | `m3tal-ops-console` | `m3tal-plugin-ops-console` | `/ops-console` | `developing` | [Plugin-Ops-Console](Plugin-Ops-Console) |
 
 ## Installation
 
