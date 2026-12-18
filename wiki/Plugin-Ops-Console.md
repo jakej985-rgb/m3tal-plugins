@@ -11,7 +11,7 @@
 
 ## Overview
 
-Secure remote terminal and operations console. Sessions run in a Linux-first native sandbox (Bubblewrap, user/PID/mount/IPC/network namespaces, seccomp-BPF, `NO_NEW_PRIVS`, cgroups v2 memory/CPU/PID limits) and fail closed when the sandbox is not available. Docker/OCI and SSH backends are optional, default-deny subsystems.
+Secure remote terminal and operations console. Sessions run in a Linux-first native sandbox (Bubblewrap, user/PID/mount/IPC/network namespaces, seccomp-BPF, `NO_NEW_PRIVS`) and fail closed when the sandbox is not available. When cgroup v2 delegation is active, sessions also get cgroup v2 memory, CPU, and PID limits; otherwise the plugin falls back to best-effort `ulimit` memory/PID limits with no CPU quota. Docker/OCI and SSH backends are optional, default-deny subsystems.
 
 The browser UI is React + TypeScript + `@xterm/xterm`: multi-session tabs, scrollback search, keyboard shortcuts, and an Android/touch special-key toolbar.
 
@@ -31,7 +31,7 @@ sudo apt install -y bubblewrap m3tal-plugin-ops-console
 sudo systemctl reload-or-restart m3tal-api
 ```
 
-The package installs `plugin.yaml` and the binary under `/usr/lib/m3tal/plugins/m3tal-ops-console/`. Core discovers the plugin on start or on `SIGHUP`. The plugin is exposed in the sidebar to the `admin` and `operator` roles.
+The package installs `plugin.yaml` and the binary at `/usr/lib/m3tal/plugins/m3tal-ops-console/bin/m3tal-ops-console`. Core discovers the plugin on start or on `SIGHUP`. The plugin is exposed in the sidebar to the `admin` and `operator` roles.
 
 ## Settings
 
@@ -54,7 +54,7 @@ Settings are declared in `plugin.yaml` (`spec.settings`) and stored in `config.j
 | `default_backend` | select (`native`, `docker`) | `native` | Primary execution backend. |
 | `network_policy` | select (`none`, `restricted`, `allowed`) | `none` | Network isolation inside native sessions. |
 | `memory_limit_mb` | number | `512` | Memory limit per session (schema range 64–16384). |
-| `cpu_quota_percent` | number | `100` | CPU quota per session (`100` = 1 core; range 10–1600). |
+| `cpu_quota_percent` | number | `100` | CPU quota per session (`100` = 1 core; range 10–1600). Enforced only when cgroup v2 delegation is active; the fallback has no CPU quota. |
 | `max_pids` | number | `128` | Maximum processes in a session (range 16–4096). |
 | `max_concurrent_sessions` | number | `3` | Maximum active sessions per principal (range 1–32). |
 | `idle_timeout_minutes` | number | `30` | Terminate idle sessions (range 1–1440). |
@@ -81,21 +81,23 @@ The keystore master key comes from `M3TAL_OPS_KEY_SECRET` (32 bytes / 64 hex cha
 
 ## Commands
 
+The installed binary is at `/usr/lib/m3tal/plugins/m3tal-ops-console/bin/m3tal-ops-console` and is not on `PATH`.
+
 ```bash
 # Validate the configuration file and exit
-m3tal-ops-console --validate-config
+/usr/lib/m3tal/plugins/m3tal-ops-console/bin/m3tal-ops-console --validate-config
 
 # Probe sandbox, namespaces, cgroups v2, Docker, and SSH readiness
-m3tal-ops-console --health-check
+/usr/lib/m3tal/plugins/m3tal-ops-console/bin/m3tal-ops-console --health-check
 
 # JSON-RPC stdio loop only (no HTTP listener) — used by the IPC test
-m3tal-ops-console --stdio-only
+/usr/lib/m3tal/plugins/m3tal-ops-console/bin/m3tal-ops-console --stdio-only
 
 # Standalone HTTP/WebSocket listener without the stdio loop
-m3tal-ops-console --http-only
+/usr/lib/m3tal/plugins/m3tal-ops-console/bin/m3tal-ops-console --http-only
 
 # Print the version
-m3tal-ops-console --version
+/usr/lib/m3tal/plugins/m3tal-ops-console/bin/m3tal-ops-console --version
 ```
 
 `--config <path>` selects a different `config.json`.
@@ -136,7 +138,7 @@ The terminal WebSocket protocol is `m3tal-ops.v1`: binary frame `0x01` carries P
 
 ## Troubleshooting
 
-- **Native backend fails to start:** The plugin fails closed and does not fall back to an unsandboxed shell. Check the sandbox with `bwrap --unshare-user --unshare-pid --ro-bind / / /bin/true`, then run `m3tal-ops-console --health-check`.
+- **Native backend fails to start:** The plugin fails closed and does not fall back to an unsandboxed shell. Check the sandbox with `bwrap --unshare-user --unshare-pid --ro-bind / / /bin/true`, then run `/usr/lib/m3tal/plugins/m3tal-ops-console/bin/m3tal-ops-console --health-check`.
 - **Ubuntu 24.04+ AppArmor blocks user namespaces:** Install the profile from `packaging/deb/apparmor.profile`, or confirm the `bwrap` AppArmor profile is active.
 - **UI cannot open the terminal:** Check `allowed_origins` and `base_path` against the browser origin and proxy prefix. Same-origin works without extra entries.
 - **SSH profiles are ignored:** Set `ssh_enabled: true`, and set `ssh_agent_enabled` only if you use `SSH_AUTH_SOCK`. Host keys must be approved in `known_hosts`.
