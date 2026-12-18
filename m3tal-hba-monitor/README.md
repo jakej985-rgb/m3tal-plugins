@@ -22,7 +22,7 @@ requires the other at runtime.
 
 ---
 
-## 2. Task Status (HBA-01 through HBA-14)
+## 2. Task Status (HBA-01 through HBA-15)
 
 - **HBA-01** — declarative manifest (`plugin.yaml`, `m3tal.io/v1alpha1`) with identity,
   capabilities, settings, widget, and UI tab; JSON-RPC 2.0 newline-delimited stdio daemon
@@ -86,8 +86,14 @@ requires the other at runtime.
   presents the collector state, observation summary, eight independent health domains and
   per-source discovery states. No charts and no new API (see
   [Ops Console dashboard](#ops-console-dashboard-hba-14)).
+- **HBA-15** — live controller and PCIe view plus session-only charts: one card per identified
+  adapter with PCI identity, registry support, driver, firmware, SAS address, PHYs, SCSI hosts,
+  negotiated versus capable PCIe link, any observed link change, and correctable, fatal and
+  non-fatal AER totals with deltas and trends. Two charts draw AER totals and the negotiated link
+  from the collect responses this page received; the samples stay in page memory (see
+  [Ops Console dashboard](#ops-console-dashboard-hba-14)).
 
-Phase 4 views continue with HBA-15 through HBA-18, and Phase 5 qualification (HBA-19 through
+Phase 4 views continue with HBA-16 through HBA-18, and Phase 5 qualification (HBA-19 through
 HBA-22) remains planned in epic #84. HBA-06 collects raw link evidence only and HBA-07 maps drive
 identity, attachment and lifecycle only: neither turns counters into threshold verdicts. HBA-08
 grades only the drive's own SAS/SCSI health. HBA-12 correlates evidence but never turns one
@@ -510,6 +516,14 @@ The dashboard shows:
 - **Health domains** — collector, controller, PCIe, SAS PHY, device, SAS/SCSI, ATA SMART and NVMe
   as eight separate cards with their own status, availability, summary and timestamp. Unsupported
   ATA SMART/NVMe cards say that `smart-disk` owns that evidence; they are not styled as failures.
+- **Controllers and PCIe links** — one card per identified adapter with its PCI address, family,
+  registry support, driver, firmware, SAS address, PHY count and SCSI hosts. Each card compares the
+  negotiated link with adapter capability, shows the link state and any observed change, and lists
+  the correctable, fatal and non-fatal AER totals with their deltas and trends. A field the kernel
+  did not provide shows its state instead of a value.
+- **Session charts** — AER error totals by class and the negotiated link width or speed, one line
+  per adapter, built from the collect responses this page received. A class that was not reported
+  stays a gap, never zero. The charts start empty on reload and keep no history.
 - **Collection sources** — one row per sysfs source with its state, entry count, duration and
   detail, plus an attachment-uncertain notice. The kernel event source shows its state, event and
   unclassified counts, and poll time. When the journal is missing, denied or disabled, the page
@@ -520,9 +534,9 @@ interval has passed. A request is aborted after 20 s so a hung call cannot leave
 
 Phase 4 keeps these decisions: schema v4 is not used, background sampling is deferred, the first
 charts are built from the collect responses for the life of the page session, and any history read
-stays a narrow list query rather than a chart or bulk export API. Charts, list queries and
-dedicated controller, topology and drive views arrive with HBA-15 through HBA-18 without new
-storage or transport.
+stays a narrow list query rather than a chart or bulk export API. The live controller and PCIe view
+and the session-only charts ship with HBA-15; dedicated topology and drive views plus the narrow
+history list queries arrive with HBA-16 through HBA-18 without new storage or transport.
 
 ### Collection data model (HBA-05)
 
@@ -599,7 +613,7 @@ collection response contract.
 | `m3tal.init` | Handshake reporting identity, version, and capabilities; applies Core's startup configuration. |
 | `m3tal.collect` | Runs discovery; returns status, metrics, UI tables, telemetry with observations, diagnostics and alerts, and a message. |
 | `m3tal.action` | Dispatches `get_settings` and `set_settings`. |
-| `m3tal.shutdown` | Stops the sampler, releases resources, and ends the stdio loop. |
+| `m3tal.shutdown` | Releases resources and ends the stdio loop. |
 
 ---
 

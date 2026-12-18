@@ -20,7 +20,7 @@ import (
 const (
 	CanonicalProcessName = "m3tal-hba-monitor"
 	PluginName           = "hba-monitor"
-	PluginVersion        = "0.14.0"
+	PluginVersion        = "0.15.0"
 )
 
 // RPCRequest represents a standard JSON-RPC 2.0 request.

@@ -43,7 +43,7 @@ You are the dedicated **Plugin Maintainer** for the **HBA Monitor** plugin (`m3t
 - **`m3tal.collect`**: Emits `status`, `metrics`, `tables` (`hba_controllers`, `hba_links`,
   `hba_drives`), `telemetry`, and a message.
 - **`m3tal.action`**: Dispatches `get_settings` and `set_settings`.
-- **`m3tal.shutdown`**: Stops the sampler, releases resources, and ends the stdio loop.
+- **`m3tal.shutdown`**: Releases resources and ends the stdio loop.
 
 ### UI & Dashboard Integration:
 - Dashboard route: `/storage` (Category: `storage`, Tab: `hba_monitor`).

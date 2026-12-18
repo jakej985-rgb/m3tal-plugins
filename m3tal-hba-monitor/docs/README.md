@@ -26,8 +26,9 @@ SAS3008 plus LSI-branded board models; unknown controllers reported as unsupport
 PCIe capability/negotiation and AER evidence, full SAS topology and raw PHY counter evidence,
 HBA-attached drive identity/attachment/protocol/lifecycle evidence, read-only SAS/SCSI health
 evidence through fixed `smartctl` calls, bounded kernel events, durable history, counter trends,
-versioned diagnostics, deduplicated alerts and the HBA-14 Ops Console dashboard. Phase 4 views
-continue with HBA-15 through HBA-18; Phase 5 qualification remains planned in epic #84.
+versioned diagnostics, deduplicated alerts, the HBA-14 Ops Console dashboard and the HBA-15
+controller/PCIe view with session-only charts. Phase 4 views continue with HBA-16 through HBA-18;
+Phase 5 qualification remains planned in epic #84.
 
 ## Discovery
 
@@ -159,10 +160,18 @@ The `/storage` HBA tab is a static, self-contained page. It polls the existing
 `GET /api/v2/plugins/hba-monitor/collect` endpoint every `ui_refresh_seconds` while the tab is
 visible; it adds no API and no background sampling. It shows collection state, the last real
 collection time and age, a stale state, the observation summary, eight independent health
-domains, the eight sysfs sources and the kernel event source. A missing payload, a missing event
-source or an unsupported domain is shown as such, never as zero. Charts and history views belong
-to HBA-15 through HBA-18; the first charts are session-only and history reads stay narrow list
-queries. Schema v4 and background sampling are not part of Phase 4.
+domains, one card per controller with its PCIe link and AER evidence, the eight sysfs sources and
+the kernel event source. A missing payload, a missing event source or an unsupported domain is
+shown as such, never as zero.
+
+The controller cards show the negotiated PCIe link against adapter capability, any observed link
+change, and the correctable, fatal and non-fatal AER totals with deltas and trends. Two session
+charts draw AER totals and the negotiated link width or speed, one line per adapter, from the
+collect responses this page received. Samples live in page memory only, so the charts start empty
+on reload; a counter that was not reported is a gap, never zero.
+
+Topology and drive views and the narrow history list queries belong to HBA-16 through HBA-18;
+history reads stay narrow list queries. Schema v4 and background sampling are not part of Phase 4.
 
 ## Packaging
 

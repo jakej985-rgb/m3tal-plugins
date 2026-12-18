@@ -203,6 +203,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.15.0] - 2026-12-14
+
+### Added
+- HBA-15 live controller and PCIe view: one card per identified adapter with its PCI address,
+  family, registry support, driver, firmware, SAS address, PHY count and SCSI hosts. Each card
+  compares the negotiated PCIe link with adapter capability, shows the link state and any observed
+  change, and lists the correctable, fatal and non-fatal AER totals with their deltas and trends.
+  A field the kernel did not provide keeps its state and is never shown as zero.
+- Session-only charts on the dashboard: AER error totals by class and the negotiated PCIe link
+  width or speed, one line per adapter. A chart sample is kept only in page memory for each
+  successful collection this page received; nothing is stored or fetched. The charts start empty
+  on reload, and a counter the kernel did not report stays a gap instead of becoming zero.
+
+### Changed
+- Plugin version is now `0.15.0`; the handshake version matches the manifest.
+
 ## [0.14.0] - 2026-12-11
 
 ### Added

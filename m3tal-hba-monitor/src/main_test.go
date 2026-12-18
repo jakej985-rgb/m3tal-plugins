@@ -83,7 +83,7 @@ func TestInitReturnsIdentityAndCapabilities(t *testing.T) {
 	if result["name"] != "hba-monitor" || result["process_name"] != "m3tal-hba-monitor" {
 		t.Fatalf("unexpected identity: %#v", result)
 	}
-	if result["version"] != "0.14.0" {
+	if result["version"] != "0.15.0" {
 		t.Fatalf("unexpected version: %#v", result["version"])
 	}
 	if result["status"] != "ok" {
