@@ -203,6 +203,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.16.0] - 2026-12-18
+
+### Added
+- HBA-16 SAS topology view: controllers, host and expander ports, expanders, enclosures and
+  attached devices from discovered evidence in a nested view. Each port shows its state, endpoint
+  association and unresolved notes, and each PHY shows its rate, link state, SAS address,
+  attached address, per-counter cumulative total versus delta, and last transition. The last PHY
+  transition stays in page memory while the page is open. Unattached PHYs, unresolved links and
+  raw SAS end devices stay visible; removal and change evidence is listed from the topology
+  tracker.
+- Compact list view and safe fallback: the section switches to a compact port table plus device
+  and PHY details when topology evidence is incomplete or the viewport is narrow, with a Topology /
+  Compact list toggle. Expansion uses native details/summary elements for keyboard access.
+  Open detail cards and keyboard focus stay in place across refreshes, and narrow-screen PHY
+  counter rows stack so delta values stay visible without horizontal scrolling.
+
+### Changed
+- Plugin version is now `0.16.0`; the handshake version matches the manifest.
+
 ## [0.15.0] - 2026-12-14
 
 ### Added

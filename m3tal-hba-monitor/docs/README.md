@@ -26,9 +26,9 @@ SAS3008 plus LSI-branded board models; unknown controllers reported as unsupport
 PCIe capability/negotiation and AER evidence, full SAS topology and raw PHY counter evidence,
 HBA-attached drive identity/attachment/protocol/lifecycle evidence, read-only SAS/SCSI health
 evidence through fixed `smartctl` calls, bounded kernel events, durable history, counter trends,
-versioned diagnostics, deduplicated alerts, the HBA-14 Ops Console dashboard and the HBA-15
-controller/PCIe view with session-only charts. Phase 4 views continue with HBA-16 through HBA-18;
-Phase 5 qualification remains planned in epic #84.
+versioned diagnostics, deduplicated alerts, the HBA-14 Ops Console dashboard, the HBA-15
+controller/PCIe view with session-only charts and the HBA-16 SAS topology view. Phase 4 views
+continue with HBA-17 and HBA-18; Phase 5 qualification remains planned in epic #84.
 
 ## Discovery
 
@@ -170,8 +170,15 @@ charts draw AER totals and the negotiated link width or speed, one line per adap
 collect responses this page received. Samples live in page memory only, so the charts start empty
 on reload; a counter that was not reported is a gap, never zero.
 
-Topology and drive views and the narrow history list queries belong to HBA-16 through HBA-18;
-history reads stay narrow list queries. Schema v4 and background sampling are not part of Phase 4.
+The SAS topology section shows controllers, host and expander ports, expanders, enclosures and
+attached devices from discovered evidence. It marks unresolved relationships, keeps unattached
+PHYs visible, shows each PHY's rate, link state, SAS address, counter total versus delta and last
+transition, lists recent topology transitions, and falls back to a compact list with port, device
+and PHY details when evidence is incomplete or the screen is narrow. The last PHY transition is
+kept in page memory for the life of the page session.
+
+The drive view and the narrow history list queries belong to HBA-17 and HBA-18; history reads stay
+narrow list queries. Schema v4 and background sampling are not part of Phase 4.
 
 ## Packaging
 

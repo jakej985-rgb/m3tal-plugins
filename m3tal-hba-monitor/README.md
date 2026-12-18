@@ -22,7 +22,7 @@ requires the other at runtime.
 
 ---
 
-## 2. Task Status (HBA-01 through HBA-15)
+## 2. Task Status (HBA-01 through HBA-16)
 
 - **HBA-01** — declarative manifest (`plugin.yaml`, `m3tal.io/v1alpha1`) with identity,
   capabilities, settings, widget, and UI tab; JSON-RPC 2.0 newline-delimited stdio daemon
@@ -92,8 +92,13 @@ requires the other at runtime.
   non-fatal AER totals with deltas and trends. Two charts draw AER totals and the negotiated link
   from the collect responses this page received; the samples stay in page memory (see
   [Ops Console dashboard](#ops-console-dashboard-hba-14)).
+- **HBA-16** — SAS topology view: controllers, host and expander ports, expanders, enclosures and
+  attached devices from discovered evidence, with per-PHY rate, link state, SAS address,
+  counter total versus delta and last transition. Unresolved links and unattached PHYs stay
+  visible; incomplete evidence or a narrow screen uses a compact list fallback (see
+  [Ops Console dashboard](#ops-console-dashboard-hba-14)).
 
-Phase 4 views continue with HBA-16 through HBA-18, and Phase 5 qualification (HBA-19 through
+Phase 4 views continue with HBA-17 and HBA-18, and Phase 5 qualification (HBA-19 through
 HBA-22) remains planned in epic #84. HBA-06 collects raw link evidence only and HBA-07 maps drive
 identity, attachment and lifecycle only: neither turns counters into threshold verdicts. HBA-08
 grades only the drive's own SAS/SCSI health. HBA-12 correlates evidence but never turns one
@@ -524,6 +529,17 @@ The dashboard shows:
 - **Session charts** — AER error totals by class and the negotiated link width or speed, one line
   per adapter, built from the collect responses this page received. A class that was not reported
   stays a gap, never zero. The charts start empty on reload and keep no history.
+- **SAS topology** — controllers, host and expander ports, expanders, enclosures and attached
+  devices from discovered evidence. Each port shows its state, endpoint association and any
+  unresolved notes. Each PHY expands to show rate, link state, SAS address, index, identifier,
+  attached SAS address and endpoint, last seen, and a counter table with the cumulative total next
+  to the per-pass delta and its state. The PHY summary line shows rate, state and address, positive
+  deltas, and the last transition. The page keeps the last transition it saw for each PHY while it
+  stays open; a reload starts that memory again. Unattached PHYs and unresolved links stay visible
+  instead of being dropped. Recent topology transitions come from the tracker and start at a new
+  baseline after a daemon restart. The section uses a compact port table plus device and PHY
+  details when topology evidence is incomplete or the viewport is narrow; a Topology / Compact
+  list control switches the view.
 - **Collection sources** — one row per sysfs source with its state, entry count, duration and
   detail, plus an attachment-uncertain notice. The kernel event source shows its state, event and
   unclassified counts, and poll time. When the journal is missing, denied or disabled, the page
@@ -535,8 +551,9 @@ interval has passed. A request is aborted after 20 s so a hung call cannot leave
 Phase 4 keeps these decisions: schema v4 is not used, background sampling is deferred, the first
 charts are built from the collect responses for the life of the page session, and any history read
 stays a narrow list query rather than a chart or bulk export API. The live controller and PCIe view
-and the session-only charts ship with HBA-15; dedicated topology and drive views plus the narrow
-history list queries arrive with HBA-16 through HBA-18 without new storage or transport.
+and the session-only charts ship with HBA-15, and the SAS topology view ships with HBA-16; the drive
+view and the narrow history list queries arrive with HBA-17 and HBA-18 without new storage or
+transport.
 
 ### Collection data model (HBA-05)
 
