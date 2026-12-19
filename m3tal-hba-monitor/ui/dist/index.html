@@ -680,6 +680,17 @@
     });
   }
 
+  function replaceEscapedMarkup(container, markup) {
+    if (!container) return;
+    var parsed = new DOMParser().parseFromString(markup, 'text/html');
+    var fragment = document.createDocumentFragment();
+    var nodes = Array.prototype.slice.call(parsed.body.childNodes);
+    nodes.forEach(function (node) {
+      fragment.appendChild(document.importNode(node, true));
+    });
+    container.replaceChildren(fragment);
+  }
+
   function apiToken() {
     var fromQuery = new URLSearchParams(window.location.search).get('token');
     if (fromQuery) {
@@ -2189,13 +2200,13 @@
     var view = buildTopologyView();
     var counts = topologyCounts(view);
     if (summary) {
-      summary.innerHTML = '<span class="chip small ' + (view.complete ? 'good' : 'warn') + '">' + (view.complete ? 'topology complete' : 'topology incomplete') + '</span>' +
+      replaceEscapedMarkup(summary, '<span class="chip small ' + (view.complete ? 'good' : 'warn') + '">' + (view.complete ? 'topology complete' : 'topology incomplete') + '</span>' +
         topologyCountChip('controller' + (counts.controllers === 1 ? '' : 's'), counts.controllers) +
         topologyCountChip('port' + (counts.ports === 1 ? '' : 's'), counts.ports) +
         topologyCountChip('PHY' + (counts.phys === 1 ? '' : 's'), counts.phys) +
         topologyCountChip('expander' + (counts.expanders === 1 ? '' : 's'), counts.expanders) +
         topologyCountChip('enclosure' + (counts.enclosures === 1 ? '' : 's'), counts.enclosures) +
-        topologyCountChip('linked device' + (counts.devices === 1 ? '' : 's'), counts.devices);
+        topologyCountChip('linked device' + (counts.devices === 1 ? '' : 's'), counts.devices));
     }
     if (notice) {
       if (!view.complete) {
@@ -2232,10 +2243,10 @@
     }
     syncTopologyModeButtons(mode);
     if (!view.observationsPresent) {
-      container.innerHTML = topologyChangesBlock(view) + '<p class="empty">The collection returned no normalized SAS port or PHY observations. Raw topology evidence is not rendered as zero; check the collection sources above.</p>';
+      replaceEscapedMarkup(container, topologyChangesBlock(view) + '<p class="empty">The collection returned no normalized SAS port or PHY observations. Raw topology evidence is not rendered as zero; check the collection sources above.</p>');
       return;
     }
-    container.innerHTML = mode === 'compact' ? renderTopologyCompact(view) : renderTopologyVisual(view);
+    replaceEscapedMarkup(container, mode === 'compact' ? renderTopologyCompact(view) : renderTopologyVisual(view));
     restoreTopologyDetails(container, detailSnapshot);
   }
 
@@ -2261,9 +2272,9 @@
     var sorted = adapters.slice().sort(function (left, right) {
       return String(left.pci_address || '').localeCompare(String(right.pci_address || ''));
     });
-    container.innerHTML = sorted.map(function (adapter) {
+    replaceEscapedMarkup(container, sorted.map(function (adapter) {
       return controllerCard(adapter, index);
-    }).join('');
+    }).join(''));
   }
 
   function sampleTimestampMs(payload) {
@@ -2455,24 +2466,24 @@
       if (samples.length === 0) {
         legend.innerHTML = '';
       } else {
-        legend.innerHTML = legendItems.map(function (item) {
+        replaceEscapedMarkup(legend, legendItems.map(function (item) {
           var color = SERIES_COLORS[item.meta.colorIndex != null ? item.meta.colorIndex : 0];
           var dash = SERIES_DASHES[item.meta.dashIndex != null ? item.meta.dashIndex : 0];
           return '<li><span class="swatch' + (dash ? ' dashed' : '') + '" style="color: ' + color + '"></span>' +
             '<span>' + esc(seriesLabel(item)) + '</span> <span class="legend-value">' + esc(latestText(item)) + '</span></li>';
-        }).join('');
+        }).join(''));
       }
     }
 
     if (samples.length === 0) {
-      container.innerHTML = state.payload
+      replaceEscapedMarkup(container, state.payload
         ? '<p class="chart-empty">No session samples yet. Each successful collection with PCIe link observations adds one timestamped sample to this chart.</p>'
-        : '<p class="chart-empty">Waiting for the first collection.</p>';
+        : '<p class="chart-empty">Waiting for the first collection.</p>');
       return;
     }
 
     if (!hasValue) {
-      container.innerHTML = '<p class="chart-empty">No adapter reported ' + esc(options.subject) + ' in this session yet.</p>';
+      replaceEscapedMarkup(container, '<p class="chart-empty">No adapter reported ' + esc(options.subject) + ' in this session yet.</p>');
       return;
     }
 
@@ -2573,7 +2584,7 @@
       });
     });
     svg.push('</svg>');
-    container.innerHTML = svg.join('');
+    replaceEscapedMarkup(container, svg.join(''));
   }
 
   function renderCharts() {
@@ -2783,7 +2794,7 @@
     }).join('');
     var container = $('totals');
     if (container) {
-      container.innerHTML = markup;
+      replaceEscapedMarkup(container, markup);
     }
   }
 
@@ -2814,7 +2825,7 @@
     }).join('');
     var container = $('domains');
     if (container) {
-      container.innerHTML = markup;
+      replaceEscapedMarkup(container, markup);
     }
   }
 
@@ -2880,12 +2891,12 @@
     if (report.polled_at) {
       meta.push('polled ' + formatObservedAt(report.polled_at));
     }
-    container.innerHTML = '<div class="event-source">' +
+    replaceEscapedMarkup(container, '<div class="event-source">' +
       '<div class="event-source-head"><span class="label">Kernel events · ' + esc(report.source || 'source not reported') + '</span>' +
       '<span class="chip ' + tone + '">' + esc(stateName) + '</span></div>' +
       (report.detail ? '<p>' + esc(report.detail) + '</p>' : '') +
       (meta.length ? '<p class="meta">' + esc(meta.join(' · ')) + '</p>' : '') +
-      '</div>';
+      '</div>');
   }
 
   function renderSources() {
@@ -2915,10 +2926,10 @@
     var notice = discovery.attachment_uncertain
       ? '<p class="notice">At least one SCSI host could not prove its PCI attachment. Drive removal conclusions are suppressed for this pass.</p>'
       : '';
-    container.innerHTML = notice +
+    replaceEscapedMarkup(container, notice +
       '<div class="table-wrap"><table>' +
       '<thead><tr><th>Source</th><th>State</th><th>Entries</th><th>Duration</th><th>Detail</th></tr></thead>' +
-      '<tbody>' + rows + '</tbody></table></div>';
+      '<tbody>' + rows + '</tbody></table></div>');
   }
 
   function render() {
