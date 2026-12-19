@@ -674,21 +674,63 @@
     return document.getElementById(id);
   }
 
-  function esc(value) {
-    return String(value == null ? '' : value).replace(/[&<>"']/g, function (character) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
-    });
+  function el(tag, className, text) {
+    var element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined && text !== null) element.textContent = String(text);
+    return element;
   }
 
-  function replaceEscapedMarkup(container, markup) {
+  function append(parent, child) {
+    if (child === null || child === undefined || child === false) return parent;
+    if (Array.isArray(child)) {
+      child.forEach(function (item) { append(parent, item); });
+      return parent;
+    }
+    if (typeof child === 'string' || typeof child === 'number') {
+      parent.appendChild(document.createTextNode(String(child)));
+      return parent;
+    }
+    parent.appendChild(child);
+    return parent;
+  }
+
+  function clearElement(container) {
+    if (container) container.replaceChildren();
+  }
+
+  function setContent(container, content) {
     if (!container) return;
-    var parsed = new DOMParser().parseFromString(markup, 'text/html');
-    var fragment = document.createDocumentFragment();
-    var nodes = Array.prototype.slice.call(parsed.body.childNodes);
-    nodes.forEach(function (node) {
-      fragment.appendChild(document.importNode(node, true));
-    });
-    container.replaceChildren(fragment);
+    container.replaceChildren();
+    append(container, content);
+  }
+
+  function factRow(label, value) {
+    var row = el('div');
+    append(row, el('dt', '', label));
+    var valueCell = el('dd');
+    append(valueCell, value);
+    append(row, valueCell);
+    return row;
+  }
+
+  function tableCell(text, className, label) {
+    var cell = el('td', className, text);
+    if (label) cell.setAttribute('data-label', label);
+    return cell;
+  }
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function svgEl(tag, attrs, text) {
+    var element = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (name) {
+        element.setAttribute(name, String(attrs[name]));
+      });
+    }
+    if (text !== undefined && text !== null) element.textContent = String(text);
+    return element;
   }
 
   function apiToken() {
@@ -851,9 +893,9 @@
 
   function fieldMarkup(field) {
     if (fieldOk(field)) {
-      return esc(String(field.value));
+      return String(field.value);
     }
-    return '<span class="' + classForState(fieldStateName(field)) + '">unavailable (' + esc(fieldStateName(field)) + ')</span>';
+    return el('span', classForState(fieldStateName(field)), 'unavailable (' + fieldStateName(field) + ')');
   }
 
   function measurementNumber(measurement) {
@@ -1051,8 +1093,8 @@
   function aerCell(definition, aerState, trend) {
     var record = aerState || {};
     var total = fieldOk(record.total)
-      ? esc(String(record.total.value))
-      : '<span class="' + classForState(fieldStateName(record.total)) + '">unavailable (' + esc(fieldStateName(record.total)) + ')</span>';
+      ? String(record.total.value)
+      : el('span', classForState(fieldStateName(record.total)), 'unavailable (' + fieldStateName(record.total) + ')');
     var deltaState = record.delta_state || 'unavailable';
     var trendState = record.trend || 'unavailable';
     var deltaText;
@@ -1081,13 +1123,17 @@
     if (record.previous_at) {
       notes.push('previous ' + formatObservedAt(record.previous_at));
     }
-    return '<div class="aer-cell">' +
-      '<span class="label">' + esc(definition.label) + '</span>' +
-      '<div class="total">' + total + '</div>' +
-      '<div class="delta">' + esc(deltaText) + '</div>' +
-      '<div><span class="chip small ' + trendTone(trendState) + '">' + esc(trendText(trendState)) + '</span></div>' +
-      (notes.length ? '<div class="trend-note">' + esc(notes.join(' \u00b7 ')) + '</div>' : '') +
-      '</div>';
+    var cell = el('div', 'aer-cell');
+    append(cell, el('span', 'label', definition.label));
+    var totalBox = el('div', 'total');
+    append(totalBox, total);
+    append(cell, totalBox);
+    append(cell, el('div', 'delta', deltaText));
+    var trendBox = el('div');
+    append(trendBox, el('span', 'chip small ' + trendTone(trendState), trendText(trendState)));
+    append(cell, trendBox);
+    if (notes.length) append(cell, el('div', 'trend-note', notes.join(' \u00b7 ')));
+    return cell;
   }
 
   function controllerCard(adapter, index) {
@@ -1103,75 +1149,82 @@
     var family = adapter.family && adapter.family !== 'unknown' ? adapter.family : 'unknown family';
     var model = adapter.model && adapter.model !== 'unknown' ? ' ' + adapter.model : '';
     var title = family + model;
-    var chips = '<span class="chip ' + (adapter.supported ? 'good' : 'neutral') + '">' + (adapter.supported ? 'registry supported' : 'unsupported adapter') + '</span>' +
-      '<span class="chip ' + linkTone(linkState) + '">link ' + esc(linkState) + '</span>';
+    var chips = [
+      el('span', 'chip ' + (adapter.supported ? 'good' : 'neutral'), adapter.supported ? 'registry supported' : 'unsupported adapter'),
+      el('span', 'chip ' + linkTone(linkState), 'link ' + linkState)
+    ];
 
-    var pciIDs = esc(adapter.vendor_id || 'not reported') + ':' + esc(adapter.device_id || 'not reported');
+    var pciIDs = el('span', 'mono');
+    append(pciIDs, (adapter.vendor_id || 'not reported') + ':' + (adapter.device_id || 'not reported'));
     if (adapter.subsystem_vendor || adapter.subsystem_device) {
-      pciIDs += ' <span class="state-muted">(subsystem ' + esc(adapter.subsystem_vendor || '?') + ':' + esc(adapter.subsystem_device || '?') + ')</span>';
+      append(pciIDs, ' ');
+      append(pciIDs, el('span', 'state-muted', '(subsystem ' + (adapter.subsystem_vendor || '?') + ':' + (adapter.subsystem_device || '?') + ')'));
     }
     var hosts = Array.isArray(adapter.hosts) && adapter.hosts.length ? adapter.hosts.join(', ') : 'none';
-    function fact(label, valueMarkup) {
-      return '<div><dt>' + esc(label) + '</dt><dd>' + valueMarkup + '</dd></div>';
-    }
-    var facts = fact('PCI address', '<span class="mono">' + esc(adapter.pci_address || 'not reported') + '</span>') +
-      fact('PCI IDs', '<span class="mono">' + pciIDs + '</span>') +
-      fact('Driver', fieldMarkup(adapter.driver)) +
-      fact('Firmware', fieldMarkup(adapter.firmware)) +
-      fact('SAS address', fieldMarkup(adapter.sas_address)) +
-      fact('Host PHYs', fieldMarkup(adapter.phys)) +
-      fact('Product', fieldMarkup(adapter.product)) +
-      fact('SCSI hosts', esc(hosts));
+    var facts = el('dl', 'controller-facts');
+    append(facts, factRow('PCI address', el('span', 'mono', adapter.pci_address || 'not reported')));
+    append(facts, factRow('PCI IDs', pciIDs));
+    append(facts, factRow('Driver', fieldMarkup(adapter.driver)));
+    append(facts, factRow('Firmware', fieldMarkup(adapter.firmware)));
+    append(facts, factRow('SAS address', fieldMarkup(adapter.sas_address)));
+    append(facts, factRow('Host PHYs', fieldMarkup(adapter.phys)));
+    append(facts, factRow('Product', fieldMarkup(adapter.product)));
+    append(facts, factRow('SCSI hosts', hosts));
 
-    var linkMarkup = '<div class="link-pair">' +
-      '<div class="link-box capability"><span class="label">Maximum capability</span>' +
-      '<div class="value">' + esc(capability.value) + '</div>' +
-      '<div class="detail">' + esc(capability.detail) + '</div></div>' +
-      '<div class="link-box negotiated"><span class="label">Negotiated link</span>' +
-      '<div class="value ' + linkValueClass(linkState) + '">' + esc(negotiated.value) + '</div>' +
-      '<div class="detail">' + esc(negotiated.detail) + '</div></div>' +
-      '</div>';
+    var linkMarkup = el('div', 'link-pair');
+    var capabilityBox = el('div', 'link-box capability');
+    append(capabilityBox, el('span', 'label', 'Maximum capability'));
+    append(capabilityBox, el('div', 'value', capability.value));
+    append(capabilityBox, el('div', 'detail', capability.detail));
+    append(linkMarkup, capabilityBox);
+    var negotiatedBox = el('div', 'link-box negotiated');
+    append(negotiatedBox, el('span', 'label', 'Negotiated link'));
+    append(negotiatedBox, el('div', 'value ' + linkValueClass(linkState), negotiated.value));
+    append(negotiatedBox, el('div', 'detail', negotiated.detail));
+    append(linkMarkup, negotiatedBox);
     var linkNotes = [];
     if (link.changed) {
-      linkNotes.push('<p class="link-note warn">Link changed' + (link.changed_at ? ' at ' + esc(formatObservedAt(link.changed_at)) : '') +
-        ': ' + esc(link.previous || 'previous value not reported') + ' \u2192 ' + esc(negotiated.value) + '.</p>');
+      linkNotes.push(el('p', 'link-note warn', 'Link changed' + (link.changed_at ? ' at ' + formatObservedAt(link.changed_at) : '') +
+        ': ' + (link.previous || 'previous value not reported') + ' \u2192 ' + negotiated.value + '.'));
     } else if (link.baseline) {
-      linkNotes.push('<p class="link-note">First observation for this link (baseline); no change to compare yet.</p>');
+      linkNotes.push(el('p', 'link-note', 'First observation for this link (baseline); no change to compare yet.'));
     } else if (linkState === 'unknown') {
-      linkNotes.push('<p class="link-note">Link comparison is unavailable for this pass; no change conclusion can be drawn.</p>');
+      linkNotes.push(el('p', 'link-note', 'Link comparison is unavailable for this pass; no change conclusion can be drawn.'));
     } else {
-      linkNotes.push('<p class="link-note">No link change observed in the last pass.</p>');
+      linkNotes.push(el('p', 'link-note', 'No link change observed in the last pass.'));
     }
     if (link.detail) {
-      linkNotes.push('<p class="link-note">' + esc(link.detail) + '</p>');
+      linkNotes.push(el('p', 'link-note', link.detail));
     }
 
-    var aerCells = AER_CLASSES.map(function (definition) {
+    var aerGrid = el('div', 'aer-grid');
+    AER_CLASSES.forEach(function (definition) {
       var trend = linkObservation && linkObservation.counter_trends ? linkObservation.counter_trends[definition.key] : null;
-      return aerCell(definition, aer[definition.key], trend);
-    }).join('');
+      append(aerGrid, aerCell(definition, aer[definition.key], trend));
+    });
 
     var identityNote;
     if (!index.observations) {
-      identityNote = '<p class="link-note">Controller identity and history key were not reported in this payload.</p>';
+      identityNote = el('p', 'link-note', 'Controller identity and history key were not reported in this payload.');
     } else if (controller && controller.identity) {
       var identity = controller.identity;
-      var stable = identity.stable_id ? '<code>' + esc(identity.stable_id) + '</code>' : 'no stable ID';
       var status = identity.status || 'unknown';
-      var detail = identity.detail ? ' \u2014 ' + esc(identity.detail) : '';
       var tone = identity.correlatable ? '' : ' warn';
       var keyNote = identity.correlatable && identity.stable_id
         ? 'Chart lines and history use this key, so a replacement controller with a different SAS address starts a new line.'
         : 'This identity is not stable; history cannot separate a replaced controller at this PCI address.';
-      identityNote = '<p class="link-note' + tone + '">Identity: ' + stable + ' (' + esc(status) + ')' + detail + '. ' + keyNote + '</p>';
+      identityNote = el('p', 'link-note' + tone);
+      append(identityNote, 'Identity: ');
+      append(identityNote, identity.stable_id ? el('code', '', identity.stable_id) : 'no stable ID');
+      append(identityNote, ' (' + status + ')' + (identity.detail ? ' \u2014 ' + identity.detail : '') + '. ' + keyNote);
     } else {
-      identityNote = '<p class="link-note">The normalized observations did not include this controller; identity is not confirmed for this pass.</p>';
+      identityNote = el('p', 'link-note', 'The normalized observations did not include this controller; identity is not confirmed for this pass.');
     }
 
+    var eventsNodes = [];
     var eventSource = state.payload.telemetry && state.payload.telemetry.event_source;
-    var eventsMarkup;
     if (!index.observations || !Array.isArray(index.observations.events)) {
-      eventsMarkup = '<p class="empty">Associated events are not in this payload.</p>';
+      eventsNodes.push(el('p', 'empty', 'Associated events are not in this payload.'));
     } else {
       var events = index.observations.events.filter(function (event) {
         return event && event.controller_key === key;
@@ -1179,22 +1232,28 @@
         return String(right.observed_at || '').localeCompare(String(left.observed_at || ''));
       });
       if (events.length === 0) {
-        eventsMarkup = '<p class="empty">No events associated with this controller in this pass.</p>';
+        eventsNodes.push(el('p', 'empty', 'No events associated with this controller in this pass.'));
         if (eventSource && eventSource.state && eventSource.state !== 'ok') {
-          eventsMarkup += '<p class="link-note warn">Kernel event source is ' + esc(eventSource.state) + '; no events is not evidence that this controller was quiet.</p>';
+          eventsNodes.push(el('p', 'link-note warn', 'Kernel event source is ' + eventSource.state + '; no events is not evidence that this controller was quiet.'));
         }
       } else {
-        eventsMarkup = '<ul class="mini-list">' + events.slice(0, 3).map(function (event) {
+        var eventsList = el('ul', 'mini-list');
+        events.slice(0, 3).forEach(function (event) {
           var meta = [event.severity || 'unknown', event.type || 'event', formatObservedAt(event.observed_at)].filter(Boolean).join(' \u00b7 ');
-          return '<li><span class="meta">' + esc(meta) + '</span><br>' + esc(event.message || 'No message.') + '</li>';
-        }).join('') + '</ul>' +
-          (events.length > 3 ? '<p class="chart-foot">Showing 3 of ' + events.length + ' events.</p>' : '');
+          var item = el('li');
+          append(item, el('span', 'meta', meta));
+          append(item, el('br'));
+          append(item, event.message || 'No message.');
+          append(eventsList, item);
+        });
+        eventsNodes.push(eventsList);
+        if (events.length > 3) eventsNodes.push(el('p', 'chart-foot', 'Showing 3 of ' + events.length + ' events.'));
       }
     }
 
-    var findingsMarkup;
+    var findingsNodes = [];
     if (!index.observations || !Array.isArray(index.observations.findings)) {
-      findingsMarkup = '<p class="empty">Associated findings are not in this payload.</p>';
+      findingsNodes.push(el('p', 'empty', 'Associated findings are not in this payload.'));
     } else {
       var findings = index.observations.findings.filter(function (finding) {
         return finding && finding.subject_key === key;
@@ -1202,26 +1261,57 @@
         return String(right.observed_at || '').localeCompare(String(left.observed_at || ''));
       });
       if (findings.length === 0) {
-        findingsMarkup = '<p class="empty">No findings for this controller in this pass.</p>';
+        findingsNodes.push(el('p', 'empty', 'No findings for this controller in this pass.'));
       } else {
-        findingsMarkup = '<ul class="mini-list">' + findings.slice(0, 3).map(function (finding) {
+        var findingsList = el('ul', 'mini-list');
+        findings.slice(0, 3).forEach(function (finding) {
           var meta = [finding.severity || 'unknown', finding.code || 'finding', formatObservedAt(finding.observed_at)].filter(Boolean).join(' \u00b7 ');
-          return '<li><span class="meta">' + esc(meta) + '</span><br>' + esc(finding.message || 'No message.') + '</li>';
-        }).join('') + '</ul>' +
-          (findings.length > 3 ? '<p class="chart-foot">Showing 3 of ' + findings.length + ' findings.</p>' : '');
+          var item = el('li');
+          append(item, el('span', 'meta', meta));
+          append(item, el('br'));
+          append(item, finding.message || 'No message.');
+          append(findingsList, item);
+        });
+        findingsNodes.push(findingsList);
+        if (findings.length > 3) findingsNodes.push(el('p', 'chart-foot', 'Showing 3 of ' + findings.length + ' findings.'));
       }
     }
 
-    return '<article class="controller-card" aria-label="' + esc(title + ' at ' + (adapter.pci_address || 'unknown PCI address')) + '">' +
-      '<div class="controller-head"><div class="controller-title"><h3>' + esc(title) + '</h3><p>' + esc(adapter.pci_address || 'PCI address not reported') + '</p></div>' +
-      '<div class="chip-row">' + chips + '</div></div>' +
-      '<dl class="controller-facts">' + facts + '</dl>' +
-      identityNote +
-      '<div><h3 class="subhead">PCIe link</h3>' + linkMarkup + linkNotes.join('') + '</div>' +
-      '<div><h3 class="subhead">AER counters</h3><div class="aer-grid">' + aerCells + '</div></div>' +
-      '<div><h3 class="subhead">Associated events</h3>' + eventsMarkup + '</div>' +
-      '<div><h3 class="subhead">Associated findings</h3>' + findingsMarkup + '</div>' +
-      '</article>';
+    var card = el('article', 'controller-card');
+    card.setAttribute('aria-label', title + ' at ' + (adapter.pci_address || 'unknown PCI address'));
+    var head = el('div', 'controller-head');
+    var titleWrap = el('div', 'controller-title');
+    append(titleWrap, el('h3', '', title));
+    append(titleWrap, el('p', '', adapter.pci_address || 'PCI address not reported'));
+    append(head, titleWrap);
+    var chipRow = el('div', 'chip-row');
+    append(chipRow, chips);
+    append(head, chipRow);
+    append(card, head);
+    append(card, facts);
+    append(card, identityNote);
+
+    var linkSection = el('div');
+    append(linkSection, el('h3', 'subhead', 'PCIe link'));
+    append(linkSection, linkMarkup);
+    append(linkSection, linkNotes);
+    append(card, linkSection);
+
+    var aerSection = el('div');
+    append(aerSection, el('h3', 'subhead', 'AER counters'));
+    append(aerSection, aerGrid);
+    append(card, aerSection);
+
+    var eventsSection = el('div');
+    append(eventsSection, el('h3', 'subhead', 'Associated events'));
+    append(eventsSection, eventsNodes);
+    append(card, eventsSection);
+
+    var findingsSection = el('div');
+    append(findingsSection, el('h3', 'subhead', 'Associated findings'));
+    append(findingsSection, findingsNodes);
+    append(card, findingsSection);
+    return card;
   }
 
   function transientValue(identity, kind) {
@@ -1272,21 +1362,23 @@
   }
 
   function topologyIdentityChip(identity) {
-    if (!identity) return '<span class="chip small neutral">identity not reported</span>';
+    if (!identity) return el('span', 'chip small neutral', 'identity not reported');
     var status = identity.status || 'unknown';
     var tone = identity.correlatable ? 'good' : (status === 'ambiguous' || status === 'conflicted' ? 'warn' : 'neutral');
-    return '<span class="chip small ' + tone + '">identity ' + esc(status) + '</span>';
+    return el('span', 'chip small ' + tone, 'identity ' + status);
   }
 
   function topologyIdentityNote(identity) {
-    if (!identity) return '<p class="unresolved-note neutral">No identity record was reported for this entry.</p>';
-    var stable = identity.stable_id ? '<code>' + esc(identity.stable_id) + '</code>' : 'no stable ID';
-    var detail = identity.detail ? ' \u2014 ' + esc(identity.detail) : '';
-    return '<p class="unresolved-note ' + (identity.correlatable ? 'neutral' : 'warn') + '">Identity: ' + stable + ' (' + esc(identity.status || 'unknown') + ')' + detail + '</p>';
+    if (!identity) return el('p', 'unresolved-note neutral', 'No identity record was reported for this entry.');
+    var note = el('p', 'unresolved-note ' + (identity.correlatable ? 'neutral' : 'warn'));
+    append(note, 'Identity: ');
+    append(note, identity.stable_id ? el('code', '', identity.stable_id) : 'no stable ID');
+    append(note, ' (' + (identity.status || 'unknown') + ')' + (identity.detail ? ' \u2014 ' + identity.detail : ''));
+    return note;
   }
 
   function topologyCountChip(label, count) {
-    return '<span class="chip small neutral">' + esc(count + ' ' + label) + '</span>';
+    return el('span', 'chip small neutral', count + ' ' + label);
   }
 
   function portStateTone(stateName) {
@@ -1712,12 +1804,23 @@
   }
 
   function topologyGroup(title, content) {
-    return '<div class="topology-group"><span class="topology-group-title">' + esc(title) + '</span>' + content + '</div>';
+    var group = el('div', 'topology-group');
+    append(group, el('span', 'topology-group-title', title));
+    append(group, content);
+    return group;
   }
 
   function topologyControllerHead(controller, extraChips) {
-    return '<div class="controller-head"><div class="controller-title"><h3>' + esc(controller.label) + '</h3><p>' + esc(controller.pci || 'PCI address not reported') + '</p></div>' +
-      '<div class="chip-row">' + topologyIdentityChip(controller.identity) + extraChips + '</div></div>';
+    var head = el('div', 'controller-head');
+    var titleWrap = el('div', 'controller-title');
+    append(titleWrap, el('h3', '', controller.label));
+    append(titleWrap, el('p', '', controller.pci || 'PCI address not reported'));
+    append(head, titleWrap);
+    var chipRow = el('div', 'chip-row');
+    append(chipRow, topologyIdentityChip(controller.identity));
+    append(chipRow, extraChips);
+    append(head, chipRow);
+    return head;
   }
 
   function portEndpointText(port, view) {
@@ -1739,7 +1842,16 @@
     else if (port.parentPortName) parts.push('via ' + port.parentPortName + ' (not resolved)');
     parts.push('PHYs ' + measurementShortText(port.numPHYs));
     parts.push(portEndpointText(port, view));
-    return parts.map(esc).join(' <span class="sep">\u00b7</span> ');
+    var content = document.createDocumentFragment();
+    parts.forEach(function (part, index) {
+      if (index > 0) {
+        append(content, ' ');
+        append(content, el('span', 'sep', '\u00b7'));
+        append(content, ' ');
+      }
+      append(content, part);
+    });
+    return content;
   }
 
   function portUnresolvedNotes(port, view) {
@@ -1783,53 +1895,75 @@
     var attachedEndpoint = raw.endpoint_name ? raw.endpoint_name : (port ? (port.endpointName || '') : '');
     var rateText = measurementText(phy.negotiatedRate);
     var summaries = [];
-    summaries.push('<span class="name">' + esc(phy.name) + '</span>');
-    summaries.push('<span class="chip small ' + (phy.linkState === 'active' ? 'good' : 'neutral') + '">' + esc(phy.linkState) + '</span>');
-    summaries.push('<span class="meta">' + esc(rateText) + '</span>');
-    summaries.push('<span class="meta">SAS ' + esc(measurementText(phy.sasAddress)) + '</span>');
-    if (!phy.portKey) summaries.push('<span class="chip small neutral">unattached</span>');
-    else if (!port) summaries.push('<span class="chip small warn">port link unresolved</span>');
-    if (phy.changed) summaries.push('<span class="chip small warn">changed</span>');
+    summaries.push(el('span', 'name', phy.name));
+    summaries.push(el('span', 'chip small ' + (phy.linkState === 'active' ? 'good' : 'neutral'), phy.linkState));
+    summaries.push(el('span', 'meta', rateText));
+    summaries.push(el('span', 'meta', 'SAS ' + measurementText(phy.sasAddress)));
+    if (!phy.portKey) summaries.push(el('span', 'chip small neutral', 'unattached'));
+    else if (!port) summaries.push(el('span', 'chip small warn', 'port link unresolved'));
+    if (phy.changed) summaries.push(el('span', 'chip small warn', 'changed'));
     if (phy.identity && !phy.identity.correlatable) summaries.push(topologyIdentityChip(phy.identity));
     if (showContext) {
-      summaries.push('<span class="meta">' + esc((controller ? controller.label : phy.controllerKey) + ' \u00b7 ' + (port ? port.name : (phy.portKey ? 'port not resolved' : 'unattached'))) + '</span>');
+      summaries.push(el('span', 'meta', (controller ? controller.label : phy.controllerKey) + ' \u00b7 ' + (port ? port.name : (phy.portKey ? 'port not resolved' : 'unattached'))));
     }
-    var rows = phyCounterEntries(phy).map(function (entry) {
+    var rows = [];
+    phyCounterEntries(phy).forEach(function (entry) {
       var info = phyCounterTrendInfo(entry.trend);
-      var totalText = measurementText(entry.measurement);
-      var note = info.note ? '<span class="delta-note">' + esc(info.note) + '</span>' : '';
-      return '<tr>' +
-        '<td data-label="Counter">' + esc(entry.definition.label) + '</td>' +
-        '<td class="num" data-label="Total (cumulative)">' + esc(totalText) + '</td>' +
-        '<td class="num" data-label="Change since previous pass"><span class="delta-badge ' + info.tone + '">' + esc(info.badge) + '</span>' + note + '</td>' +
-        '</tr>';
-    }).join('');
-    var facts = '';
-    function fact(label, value) { return '<div><dt>' + esc(label) + '</dt><dd>' + value + '</dd></div>'; }
-    facts += fact('Controller', esc(controller ? controller.label : phy.controllerKey));
-    facts += fact('Port', esc(portLabel));
-    facts += fact('Kind', esc(phy.kind || 'host'));
-    facts += fact('PHY index', esc(measurementShortText(phy.index)));
-    facts += fact('PHY identifier', esc(measurementShortText(phy.phyIdentifier)));
-    facts += fact('Negotiated rate', esc(rateText));
-    facts += fact('Link state', '<span class="chip small ' + (phy.linkState === 'active' ? 'good' : 'neutral') + '">' + esc(phy.linkState) + '</span>');
-    facts += fact('SAS address', esc(measurementText(phy.sasAddress)));
-    facts += fact('Attached SAS address', esc(measurementText(phy.attachedSASAddress)));
-    facts += fact('Attached endpoint', esc(attachedEndpoint || 'not resolved'));
-    facts += fact('Last seen', esc(formatObservedAt(phy.observedAt) || 'not reported'));
-    return '<details class="phy-details" data-detail-key="' + esc('phy:' + phy.key) + '">' +
-      '<summary>' +
-      '<span class="phy-summary-line">' + summaries.join('') + '</span>' +
-      '<span class="phy-summary-line"><span class="meta">' + esc(phyChangeSummary(phy)) + '</span></span>' +
-      '<span class="phy-summary-line"><span class="meta">' + esc(phyTransitionSummary(phy, view)) + '</span></span>' +
-      '</summary>' +
-      '<div class="phy-details-body">' +
-      '<dl class="phy-facts">' + facts + '</dl>' +
-      topologyIdentityNote(phy.identity) +
-      '<div class="counter-table-wrap"><table class="counter-table">' +
-      '<thead><tr><th scope="col">Counter</th><th scope="col">Total (cumulative)</th><th scope="col">Change since previous pass</th></tr></thead>' +
-      '<tbody>' + rows + '</tbody></table></div>' +
-      '</div></details>';
+      var row = el('tr');
+      append(row, tableCell(entry.definition.label, '', 'Counter'));
+      append(row, tableCell(measurementText(entry.measurement), 'num', 'Total (cumulative)'));
+      var changeCell = tableCell('', 'num', 'Change since previous pass');
+      append(changeCell, el('span', 'delta-badge ' + info.tone, info.badge));
+      if (info.note) append(changeCell, el('span', 'delta-note', info.note));
+      append(row, changeCell);
+      rows.push(row);
+    });
+    var facts = el('dl', 'phy-facts');
+    append(facts, factRow('Controller', controller ? controller.label : phy.controllerKey));
+    append(facts, factRow('Port', portLabel));
+    append(facts, factRow('Kind', phy.kind || 'host'));
+    append(facts, factRow('PHY index', measurementShortText(phy.index)));
+    append(facts, factRow('PHY identifier', measurementShortText(phy.phyIdentifier)));
+    append(facts, factRow('Negotiated rate', rateText));
+    append(facts, factRow('Link state', el('span', 'chip small ' + (phy.linkState === 'active' ? 'good' : 'neutral'), phy.linkState)));
+    append(facts, factRow('SAS address', measurementText(phy.sasAddress)));
+    append(facts, factRow('Attached SAS address', measurementText(phy.attachedSASAddress)));
+    append(facts, factRow('Attached endpoint', attachedEndpoint || 'not resolved'));
+    append(facts, factRow('Last seen', formatObservedAt(phy.observedAt) || 'not reported'));
+    var details = el('details', 'phy-details');
+    details.setAttribute('data-detail-key', 'phy:' + phy.key);
+    var summary = el('summary');
+    var summaryLine = el('span', 'phy-summary-line');
+    append(summaryLine, summaries);
+    append(summary, summaryLine);
+    var changeLine = el('span', 'phy-summary-line');
+    append(changeLine, el('span', 'meta', phyChangeSummary(phy)));
+    append(summary, changeLine);
+    var transitionLine = el('span', 'phy-summary-line');
+    append(transitionLine, el('span', 'meta', phyTransitionSummary(phy, view)));
+    append(summary, transitionLine);
+    append(details, summary);
+    var body = el('div', 'phy-details-body');
+    append(body, facts);
+    append(body, topologyIdentityNote(phy.identity));
+    var tableWrap = el('div', 'counter-table-wrap');
+    var table = el('table', 'counter-table');
+    var head = el('thead');
+    var headRow = el('tr');
+    ['Counter', 'Total (cumulative)', 'Change since previous pass'].forEach(function (label) {
+      var headerCell = el('th', '', label);
+      headerCell.setAttribute('scope', 'col');
+      append(headRow, headerCell);
+    });
+    append(head, headRow);
+    append(table, head);
+    var tbody = el('tbody');
+    append(tbody, rows);
+    append(table, tbody);
+    append(tableWrap, table);
+    append(body, tableWrap);
+    append(details, body);
+    return details;
   }
 
   function deviceDetailsMarkup(device, port) {
@@ -1837,30 +1971,37 @@
     var model = measurementText(device.model);
     var title = (vendor.indexOf('unavailable') === 0 ? '' : vendor + ' ') + (model.indexOf('unavailable') === 0 ? 'device' : model);
     var name = device.linux_path || (device.identity && device.identity.stable_id) || device.key;
-    var summaries = '<span class="name">' + esc(name) + '</span>' +
-      '<span class="meta">' + esc(title) + '</span>' +
-      (device.protocol ? '<span class="chip small neutral">' + esc(device.protocol) + '</span>' : '') +
-      '<span class="meta">SAS ' + esc(measurementText(device.sas_address)) + '</span>' +
-      topologyIdentityChip(device.identity);
-    var facts = '';
-    function fact(label, value) { return '<div><dt>' + esc(label) + '</dt><dd>' + value + '</dd></div>'; }
-    facts += fact('Linux path', esc(device.linux_path || 'not reported'));
-    facts += fact('Vendor', esc(vendor));
-    facts += fact('Model', esc(model));
-    facts += fact('Serial', esc(measurementText(device.serial)));
-    facts += fact('WWN', esc(measurementText(device.wwn)));
-    facts += fact('SAS address', esc(measurementText(device.sas_address)));
-    facts += fact('SCSI address', esc(device.scsi_address || 'not reported'));
-    facts += fact('Protocol', esc(device.protocol || 'unknown'));
-    facts += fact('Capacity', esc(measurementText(device.capacity)));
-    facts += fact('Port link', esc(port ? port.name : 'not resolved'));
-    facts += fact('Attached endpoint', esc(port && port.endpointName ? port.endpointName : 'not reported'));
-    return '<details class="device-details" data-detail-key="' + esc('device:' + device.key + ':' + (port ? port.key : '')) + '">' +
-      '<summary><span class="phy-summary-line">' + summaries + '</span></summary>' +
-      '<div class="device-details-body">' +
-      '<dl class="device-facts">' + facts + '</dl>' +
-      topologyIdentityNote(device.identity) +
-      '</div></details>';
+    var summaries = [
+      el('span', 'name', name),
+      el('span', 'meta', title)
+    ];
+    if (device.protocol) summaries.push(el('span', 'chip small neutral', device.protocol));
+    summaries.push(el('span', 'meta', 'SAS ' + measurementText(device.sas_address)));
+    summaries.push(topologyIdentityChip(device.identity));
+    var facts = el('dl', 'device-facts');
+    append(facts, factRow('Linux path', device.linux_path || 'not reported'));
+    append(facts, factRow('Vendor', vendor));
+    append(facts, factRow('Model', model));
+    append(facts, factRow('Serial', measurementText(device.serial)));
+    append(facts, factRow('WWN', measurementText(device.wwn)));
+    append(facts, factRow('SAS address', measurementText(device.sas_address)));
+    append(facts, factRow('SCSI address', device.scsi_address || 'not reported'));
+    append(facts, factRow('Protocol', device.protocol || 'unknown'));
+    append(facts, factRow('Capacity', measurementText(device.capacity)));
+    append(facts, factRow('Port link', port ? port.name : 'not resolved'));
+    append(facts, factRow('Attached endpoint', port && port.endpointName ? port.endpointName : 'not reported'));
+    var details = el('details', 'device-details');
+    details.setAttribute('data-detail-key', 'device:' + device.key + ':' + (port ? port.key : ''));
+    var summary = el('summary');
+    var summaryLine = el('span', 'phy-summary-line');
+    append(summaryLine, summaries);
+    append(summary, summaryLine);
+    append(details, summary);
+    var body = el('div', 'device-details-body');
+    append(body, facts);
+    append(body, topologyIdentityNote(device.identity));
+    append(details, body);
+    return details;
   }
 
   function enclosureCard(enclosure) {
@@ -1873,61 +2014,88 @@
       : 'No change observed in this pass.';
     var parts = ['enclosure ' + enclosure.name, slotText, 'SAS address ' + measurementText(enclosure.sasAddress)];
     if (enclosure.changed) parts.push('changed ' + (enclosure.changedAt ? formatObservedAt(enclosure.changedAt) : 'time not reported'));
-    return '<details class="expander-details enclosure-details" data-detail-key="' + esc('enclosure:' + enclosure.key) + '">' +
-      '<summary>' +
-      '<span class="phy-summary-line">' +
-      '<span class="name">' + esc(enclosure.name) + '</span>' +
-      '<span class="chip small ' + tone + '">' + esc(enclosure.state) + '</span>' +
-      '<span class="meta">' + esc(slotText) + '</span>' +
-      (enclosure.changed ? '<span class="chip small warn">changed</span>' : '') +
-      topologyIdentityChip(enclosure.identity) +
-      '</span>' +
-      '<span class="phy-summary-line"><span class="meta">' + esc(parts.join(' \u00b7 ')) + '</span></span>' +
-      '</summary>' +
-      '<div class="expander-details-body">' +
-      '<p class="port-meta">' + esc('SAS address: ' + measurementText(enclosure.sasAddress) + '. ' + changeText) + '</p>' +
-      topologyIdentityNote(enclosure.identity) +
-      '</div></details>';
+    var details = el('details', 'expander-details enclosure-details');
+    details.setAttribute('data-detail-key', 'enclosure:' + enclosure.key);
+    var summary = el('summary');
+    var summaryLine = el('span', 'phy-summary-line');
+    append(summaryLine, el('span', 'name', enclosure.name));
+    append(summaryLine, el('span', 'chip small ' + tone, enclosure.state));
+    append(summaryLine, el('span', 'meta', slotText));
+    if (enclosure.changed) append(summaryLine, el('span', 'chip small warn', 'changed'));
+    append(summaryLine, topologyIdentityChip(enclosure.identity));
+    append(summary, summaryLine);
+    var detailLine = el('span', 'phy-summary-line');
+    append(detailLine, el('span', 'meta', parts.join(' \u00b7 ')));
+    append(summary, detailLine);
+    append(details, summary);
+    var body = el('div', 'expander-details-body');
+    append(body, el('p', 'port-meta', 'SAS address: ' + measurementText(enclosure.sasAddress) + '. ' + changeText));
+    append(body, topologyIdentityNote(enclosure.identity));
+    append(details, body);
+    return details;
   }
 
   function expanderCard(expander, view, includePorts) {
-    var chips = '<span class="chip small neutral">' + esc(expander.phyNames.length + ' PHY' + (expander.phyNames.length === 1 ? '' : 's')) + '</span>' +
-      '<span class="chip small neutral">' + esc(expander.portNames.length + ' port' + (expander.portNames.length === 1 ? '' : 's')) + '</span>' +
-      (expander.changed ? '<span class="chip small warn">changed</span>' : '');
+    var chips = [
+      el('span', 'chip small neutral', expander.phyNames.length + ' PHY' + (expander.phyNames.length === 1 ? '' : 's')),
+      el('span', 'chip small neutral', expander.portNames.length + ' port' + (expander.portNames.length === 1 ? '' : 's'))
+    ];
+    if (expander.changed) chips.push(el('span', 'chip small warn', 'changed'));
     var notes = [];
     if (!expander.hostPortResolved) {
-      notes.push('<p class="unresolved-note">Parent host port was not resolved from the discovered evidence; expander ports and PHYs stay visible below.</p>');
+      notes.push(el('p', 'unresolved-note', 'Parent host port was not resolved from the discovered evidence; expander ports and PHYs stay visible below.'));
     } else {
       var host = view.portsByKey[expander.hostPortKey];
       if (host) {
-        notes.push('<p class="port-meta">Reached from host port ' + esc(host.name) + ' by endpoint evidence.</p>');
+        notes.push(el('p', 'port-meta', 'Reached from host port ' + host.name + ' by endpoint evidence.'));
       } else {
-        notes.push('<p class="unresolved-note">Host port ' + esc(expander.hostPortKey) + ' is referenced by the expander but absent from port observations.</p>');
+        notes.push(el('p', 'unresolved-note', 'Host port ' + expander.hostPortKey + ' is referenced by the expander but absent from port observations.'));
       }
     }
     if (expander.missingPHYNames.length) {
-      notes.push('<p class="unresolved-note">PHY names in expander evidence but absent from PHY observations: ' + esc(expander.missingPHYNames.join(', ')) + '.</p>');
+      notes.push(el('p', 'unresolved-note', 'PHY names in expander evidence but absent from PHY observations: ' + expander.missingPHYNames.join(', ') + '.'));
     }
     if (expander.missingPortNames.length) {
-      notes.push('<p class="unresolved-note">Port names in expander evidence but absent from port observations: ' + esc(expander.missingPortNames.join(', ')) + '.</p>');
+      notes.push(el('p', 'unresolved-note', 'Port names in expander evidence but absent from port observations: ' + expander.missingPortNames.join(', ') + '.'));
     }
     if (!expander.childPorts.length && !expander.unlinkedPHYs.length) {
-      notes.push('<p class="unresolved-note neutral">No expander ports or PHYs were linked to this expander in this pass.</p>');
+      notes.push(el('p', 'unresolved-note neutral', 'No expander ports or PHYs were linked to this expander in this pass.'));
     }
     var body = [];
     if (includePorts && expander.childPorts.length) {
-      body.push('<ul class="topology-tree">' + expander.childPorts.map(function (port) { return '<li>' + portBlock(port, view) + '</li>'; }).join('') + '</ul>');
+      var portTree = el('ul', 'topology-tree');
+      expander.childPorts.forEach(function (port) {
+        var item = el('li');
+        append(item, portBlock(port, view));
+        append(portTree, item);
+      });
+      body.push(portTree);
     }
     if (includePorts && expander.unlinkedPHYs.length) {
-      body.push('<p class="unresolved-note neutral">Expander PHYs without a resolved port link remain visible here.</p>');
-      body.push('<ul class="phy-list">' + expander.unlinkedPHYs.map(function (phy) { return '<li>' + phyDetailsMarkup(phy, view, false) + '</li>'; }).join('') + '</ul>');
+      body.push(el('p', 'unresolved-note neutral', 'Expander PHYs without a resolved port link remain visible here.'));
+      var phyList = el('ul', 'phy-list');
+      expander.unlinkedPHYs.forEach(function (phy) {
+        var item = el('li');
+        append(item, phyDetailsMarkup(phy, view, false));
+        append(phyList, item);
+      });
+      body.push(phyList);
     }
     var metaParts = ['SAS address ' + rawFieldText(expander.sasAddressField)];
     if (expander.changed) metaParts.push('last change ' + (expander.changedAt ? formatObservedAt(expander.changedAt) : 'time not reported'));
-    return '<div class="port-block expander-block">' +
-      '<div class="port-head"><div class="port-title"><h4>' + esc(expander.name) + '</h4><p class="port-meta">' + esc(metaParts.join(' \u00b7 ')) + '</p></div>' +
-      '<div class="chip-row">' + chips + '</div></div>' +
-      notes.join('') + body.join('') + '</div>';
+    var block = el('div', 'port-block expander-block');
+    var head = el('div', 'port-head');
+    var titleWrap = el('div', 'port-title');
+    append(titleWrap, el('h4', '', expander.name));
+    append(titleWrap, el('p', 'port-meta', metaParts.join(' \u00b7 ')));
+    append(head, titleWrap);
+    var chipRow = el('div', 'chip-row');
+    append(chipRow, chips);
+    append(head, chipRow);
+    append(block, head);
+    append(block, notes);
+    append(block, body);
+    return block;
   }
 
   function rawDeviceCard(item) {
@@ -1937,113 +2105,198 @@
     var bits = ['SAS address ' + rawFieldText(item.sas_address), 'SCSI ' + scsi];
     if (item.scsi_address_ambiguous) bits.push('SCSI paths ambiguous (no path chosen)');
     if (item.changed) bits.push('changed ' + (item.changed_at ? formatObservedAt(item.changed_at) : 'time not reported'));
-    return '<div class="port-block"><div class="port-head"><h4>' + esc(item.name || 'SAS end device') + '</h4>' +
-      (item.changed ? '<span class="chip small warn">changed</span>' : '') + '</div>' +
-      '<p class="port-meta">' + esc(bits.join(' \u00b7 ')) + '</p>' +
-      '<p class="unresolved-note">This SAS end device was not resolved to an HBA-attached storage device or port link.</p></div>';
+    var block = el('div', 'port-block');
+    var head = el('div', 'port-head');
+    append(head, el('h4', '', item.name || 'SAS end device'));
+    if (item.changed) append(head, el('span', 'chip small warn', 'changed'));
+    append(block, head);
+    append(block, el('p', 'port-meta', bits.join(' \u00b7 ')));
+    append(block, el('p', 'unresolved-note', 'This SAS end device was not resolved to an HBA-attached storage device or port link.'));
+    return block;
   }
 
   function portBlock(port, view) {
-    var physHtml = port.phyKeys.map(function (key) {
+    var physItems = [];
+    port.phyKeys.forEach(function (key) {
       var phy = view.physByKey[key];
-      if (!phy) return '<li><p class="unresolved-note">PHY key ' + esc(key) + ' is linked from this port but absent from PHY observations.</p></li>';
-      return '<li>' + phyDetailsMarkup(phy, view, false) + '</li>';
-    }).join('');
-    var devices = port.deviceKeys.map(function (key) {
+      var item = el('li');
+      if (!phy) {
+        append(item, el('p', 'unresolved-note', 'PHY key ' + key + ' is linked from this port but absent from PHY observations.'));
+      } else {
+        append(item, phyDetailsMarkup(phy, view, false));
+      }
+      physItems.push(item);
+    });
+    var deviceItems = [];
+    port.deviceKeys.forEach(function (key) {
       var device = view.devicesByKey[key];
-      if (!device) return '<li><p class="unresolved-note">Device key ' + esc(key) + ' is linked from this port but absent from device observations.</p></li>';
-      return '<li>' + deviceDetailsMarkup(device, port) + '</li>';
-    }).join('');
+      var item = el('li');
+      if (!device) {
+        append(item, el('p', 'unresolved-note', 'Device key ' + key + ' is linked from this port but absent from device observations.'));
+      } else {
+        append(item, deviceDetailsMarkup(device, port));
+      }
+      deviceItems.push(item);
+    });
     var childExpanders = view.expanders.filter(function (expander) { return expander.hostPortResolved && expander.hostPortKey === port.key; });
     var notes = portUnresolvedNotes(port, view).map(function (note) {
-      return '<p class="unresolved-note' + (note.neutral ? ' neutral' : '') + '">' + esc(note.text) + '</p>';
-    }).join('');
+      return el('p', 'unresolved-note' + (note.neutral ? ' neutral' : ''), note.text);
+    });
     var changeNote = port.changed
-      ? '<p class="unresolved-note neutral">Last port transition: ' + esc(port.changedAt ? formatObservedAt(port.changedAt) : 'time not reported') + (port.previousState ? ' from ' + esc(port.previousState) : '') + '.</p>'
-      : '';
+      ? el('p', 'unresolved-note neutral', 'Last port transition: ' + (port.changedAt ? formatObservedAt(port.changedAt) : 'time not reported') + (port.previousState ? ' from ' + port.previousState : '') + '.')
+      : null;
     var bodyGroups = [];
-    if (physHtml) bodyGroups.push('<ul class="phy-list">' + physHtml + '</ul>');
-    if (devices) bodyGroups.push(topologyGroup('Attached devices', '<ul class="device-list">' + devices + '</ul>'));
-    if (childExpanders.length) {
-      bodyGroups.push(topologyGroup('Expanders', childExpanders.map(function (expander) { return expanderCard(expander, view, true); }).join('')));
+    if (physItems.length) {
+      var phyList = el('ul', 'phy-list');
+      append(phyList, physItems);
+      bodyGroups.push(phyList);
     }
-    return '<div class="port-block">' +
-      '<div class="port-head"><div class="port-title"><h4>' + esc(port.name) + '</h4><p class="port-meta">' + portMetaMarkup(port, view) + '</p></div>' +
-      '<div class="chip-row"><span class="chip small ' + portStateTone(port.state) + '">' + esc(port.state) + '</span>' +
-      (port.changed ? '<span class="chip small warn">changed</span>' : '') + topologyIdentityChip(port.identity) + '</div></div>' +
-      changeNote + notes + bodyGroups.join('') + '</div>';
+    if (deviceItems.length) {
+      var deviceList = el('ul', 'device-list');
+      append(deviceList, deviceItems);
+      bodyGroups.push(topologyGroup('Attached devices', deviceList));
+    }
+    if (childExpanders.length) {
+      bodyGroups.push(topologyGroup('Expanders', childExpanders.map(function (expander) { return expanderCard(expander, view, true); })));
+    }
+    var block = el('div', 'port-block');
+    var head = el('div', 'port-head');
+    var titleWrap = el('div', 'port-title');
+    append(titleWrap, el('h4', '', port.name));
+    var meta = el('p', 'port-meta');
+    append(meta, portMetaMarkup(port, view));
+    append(titleWrap, meta);
+    append(head, titleWrap);
+    var chipRow = el('div', 'chip-row');
+    append(chipRow, el('span', 'chip small ' + portStateTone(port.state), port.state));
+    if (port.changed) append(chipRow, el('span', 'chip small warn', 'changed'));
+    append(chipRow, topologyIdentityChip(port.identity));
+    append(head, chipRow);
+    append(block, head);
+    append(block, changeNote);
+    append(block, notes);
+    append(block, bodyGroups);
+    return block;
   }
 
   function topologyChangesBlock(view) {
     if (!view.rawAvailable) {
-      return topologyGroup('Recent topology transitions', '<p class="empty">Topology change evidence is not in this payload.</p>');
+      return topologyGroup('Recent topology transitions', el('p', 'empty', 'Topology change evidence is not in this payload.'));
     }
     if (!view.changes.length) {
-      return topologyGroup('Recent topology transitions', '<p class="empty">No topology transitions were recorded in this pass. The change tracker starts from a new baseline after a daemon restart.</p>');
+      return topologyGroup('Recent topology transitions', el('p', 'empty', 'No topology transitions were recorded in this pass. The change tracker starts from a new baseline after a daemon restart.'));
     }
-    var items = view.changes.slice(0, 8).map(function (change) {
+    var content = [];
+    var list = el('ul', 'topology-changes');
+    view.changes.slice(0, 8).forEach(function (change) {
       var parts = [change.kind || 'change'];
       if (change.changed_at) parts.push(formatObservedAt(change.changed_at));
       var detail = change.detail ? ' ' + change.detail : '';
       var previous = change.previous ? ' Previous: ' + change.previous : '';
-      return '<li><span class="meta">' + esc(parts.join(' \u00b7 ')) + '</span><br>' + esc((change.subject_key || 'subject not reported') + previous + '.' + detail) + '</li>';
-    }).join('');
-    return topologyGroup('Recent topology transitions', '<ul class="topology-changes">' + items + '</ul>' +
-      (view.changes.length > 8 ? '<p class="chart-foot">Showing 8 of ' + view.changes.length + ' transitions.</p>' : ''));
+      var item = el('li');
+      append(item, el('span', 'meta', parts.join(' \u00b7 ')));
+      append(item, el('br'));
+      append(item, (change.subject_key || 'subject not reported') + previous + '.' + detail);
+      append(list, item);
+    });
+    content.push(list);
+    if (view.changes.length > 8) content.push(el('p', 'chart-foot', 'Showing 8 of ' + view.changes.length + ' transitions.'));
+    return topologyGroup('Recent topology transitions', content);
   }
 
   function renderTopologyVisual(view) {
+    var content = [topologyChangesBlock(view)];
     if (!view.controllers.length) {
-      return topologyChangesBlock(view) + '<p class="empty">No controller or SAS topology records were reported in this pass.</p>';
+      content.push(el('p', 'empty', 'No controller or SAS topology records were reported in this pass.'));
+      return content;
     }
-    var html = view.controllers.map(function (controller) {
+    view.controllers.forEach(function (controller) {
       var hostPorts = controller.ports.filter(function (port) { return port.kind !== 'expander'; });
       var unlinkedExpanders = controller.expanders.filter(function (expander) { return !expander.hostPortResolved; });
       var sections = [];
       if (hostPorts.length) {
-        sections.push(topologyGroup('Host ports', '<ul class="topology-tree">' +
-          hostPorts.map(function (port) { return '<li>' + portBlock(port, view) + '</li>'; }).join('') + '</ul>'));
+        var hostList = el('ul', 'topology-tree');
+        hostPorts.forEach(function (port) {
+          var item = el('li');
+          append(item, portBlock(port, view));
+          append(hostList, item);
+        });
+        sections.push(topologyGroup('Host ports', hostList));
       } else if (controller.ports.length || controller.phys.length || controller.expanders.length || controller.enclosures.length || controller.unresolvedDevices.length) {
-        sections.push('<p class="empty">No host ports were reported for this controller.</p>');
+        sections.push(el('p', 'empty', 'No host ports were reported for this controller.'));
       }
       if (unlinkedExpanders.length) {
-        sections.push(topologyGroup('Expanders without a resolved host port', unlinkedExpanders.map(function (expander) { return expanderCard(expander, view, true); }).join('')));
+        sections.push(topologyGroup('Expanders without a resolved host port', unlinkedExpanders.map(function (expander) { return expanderCard(expander, view, true); })));
       }
       if (controller.unresolvedExpanderPorts.length) {
-        sections.push(topologyGroup('Unresolved expander ports', '<ul class="topology-tree">' +
-          controller.unresolvedExpanderPorts.map(function (port) { return '<li>' + portBlock(port, view) + '</li>'; }).join('') + '</ul>'));
+        var unresolvedList = el('ul', 'topology-tree');
+        controller.unresolvedExpanderPorts.forEach(function (port) {
+          var item = el('li');
+          append(item, portBlock(port, view));
+          append(unresolvedList, item);
+        });
+        sections.push(topologyGroup('Unresolved expander ports', unresolvedList));
       }
       if (controller.unattachedPHYs.length) {
-        sections.push(topologyGroup('Unattached PHYs',
-          '<p class="unresolved-note neutral">These PHYs have no resolved port link. They remain visible instead of being dropped.</p>' +
-          '<ul class="phy-list">' + controller.unattachedPHYs.map(function (phy) { return '<li>' + phyDetailsMarkup(phy, view, false) + '</li>'; }).join('') + '</ul>'));
+        var unattached = [el('p', 'unresolved-note neutral', 'These PHYs have no resolved port link. They remain visible instead of being dropped.')];
+        var unattachedList = el('ul', 'phy-list');
+        controller.unattachedPHYs.forEach(function (phy) {
+          var item = el('li');
+          append(item, phyDetailsMarkup(phy, view, false));
+          append(unattachedList, item);
+        });
+        unattached.push(unattachedList);
+        sections.push(topologyGroup('Unattached PHYs', unattached));
       }
       if (controller.enclosures.length) {
-        sections.push(topologyGroup('Enclosures', '<ul class="phy-list">' +
-          controller.enclosures.map(function (enclosure) { return '<li>' + enclosureCard(enclosure) + '</li>'; }).join('') + '</ul>'));
+        var enclosureList = el('ul', 'phy-list');
+        controller.enclosures.forEach(function (enclosure) {
+          var item = el('li');
+          append(item, enclosureCard(enclosure));
+          append(enclosureList, item);
+        });
+        sections.push(topologyGroup('Enclosures', enclosureList));
       }
       if (controller.unresolvedDevices.length) {
-        sections.push(topologyGroup('Unresolved SAS end devices', controller.unresolvedDevices.map(rawDeviceCard).join('')));
+        sections.push(topologyGroup('Unresolved SAS end devices', controller.unresolvedDevices.map(function (item) { return rawDeviceCard(item); })));
       }
       if (!hostPorts.length && !controller.ports.length && !controller.phys.length && !controller.expanders.length && !controller.enclosures.length && !controller.unresolvedDevices.length) {
-        sections.push('<p class="empty">No SAS topology records were reported for this controller in this pass.</p>');
+        sections.push(el('p', 'empty', 'No SAS topology records were reported for this controller in this pass.'));
       }
-      var head = topologyControllerHead(controller,
-        topologyCountChip('port' + (controller.ports.length === 1 ? '' : 's'), controller.ports.length) +
-        topologyCountChip('PHY' + (controller.phys.length === 1 ? '' : 's'), controller.phys.length));
-      return '<article class="topology-controller">' + head + sections.join('') + '</article>';
-    }).join('');
-    return topologyChangesBlock(view) + html;
+      var head = topologyControllerHead(controller, [
+        topologyCountChip('port' + (controller.ports.length === 1 ? '' : 's'), controller.ports.length),
+        topologyCountChip('PHY' + (controller.phys.length === 1 ? '' : 's'), controller.phys.length)
+      ]);
+      var article = el('article', 'topology-controller');
+      append(article, head);
+      append(article, sections);
+      content.push(article);
+    });
+    return content;
   }
 
   function renderTopologyCompact(view) {
+    var content = [topologyChangesBlock(view)];
     if (!view.controllers.length) {
-      return topologyChangesBlock(view) + '<p class="empty">No controller or SAS topology records were reported in this pass.</p>';
+      content.push(el('p', 'empty', 'No controller or SAS topology records were reported in this pass.'));
+      return content;
     }
-    var html = view.controllers.map(function (controller) {
+    view.controllers.forEach(function (controller) {
       var sections = [];
       if (controller.ports.length) {
-        var rows = controller.ports.map(function (port) {
+        var tableWrap = el('div', 'topology-table-wrap');
+        var table = el('table', 'counter-table topology-compact-table');
+        var head = el('thead');
+        var headRow = el('tr');
+        ['Port', 'Kind', 'State', 'Endpoint', 'PHYs', 'Devices', 'Evidence'].forEach(function (label) {
+          var headerCell = el('th', '', label);
+          headerCell.setAttribute('scope', 'col');
+          append(headRow, headerCell);
+        });
+        append(head, headRow);
+        append(table, head);
+        var tbody = el('tbody');
+        controller.ports.forEach(function (port) {
           var endpoint = portEndpointText(port, view);
           var deviceCells = port.deviceKeys.map(function (key) {
             var device = view.devicesByKey[key];
@@ -2055,21 +2308,32 @@
           var evidence = [];
           portUnresolvedNotes(port, view).forEach(function (note) { evidence.push(note.text); });
           if (port.changed) evidence.push('changed ' + (port.changedAt ? formatObservedAt(port.changedAt) : 'time not reported') + (port.previousState ? ' from ' + port.previousState : ''));
-          return '<tr>' +
-            '<td class="mono" data-label="Port">' + esc(port.name) + (port.parentPortKey && view.portsByKey[port.parentPortKey] ? '<br><span class="state-muted">via ' + esc(view.portsByKey[port.parentPortKey].name) + '</span>' : (port.parentPortName ? '<br><span class="state-muted">via ' + esc(port.parentPortName) + ' (not resolved)</span>' : '')) + '</td>' +
-            '<td data-label="Kind">' + esc(port.kind) + '</td>' +
-            '<td data-label="State"><span class="chip small ' + portStateTone(port.state) + '">' + esc(port.state) + '</span></td>' +
-            '<td data-label="Endpoint">' + esc(endpoint) + '</td>' +
-            '<td class="mono" data-label="PHYs">' + esc(measurementShortText(port.numPHYs)) + '</td>' +
-            '<td data-label="Devices">' + esc(deviceCells.length ? deviceCells.join('; ') : 'none linked') + '</td>' +
-            '<td class="detail" data-label="Evidence">' + esc(evidence.join(' \u00b7 ') || 'no unresolved links') + '</td>' +
-            '</tr>';
-        }).join('');
-        sections.push(topologyGroup('Ports and devices', '<div class="topology-table-wrap"><table class="counter-table topology-compact-table">' +
-          '<thead><tr><th scope="col">Port</th><th scope="col">Kind</th><th scope="col">State</th><th scope="col">Endpoint</th><th scope="col">PHYs</th><th scope="col">Devices</th><th scope="col">Evidence</th></tr></thead>' +
-          '<tbody>' + rows + '</tbody></table></div>'));
+          var row = el('tr');
+          var portCell = tableCell('', 'mono', 'Port');
+          append(portCell, port.name);
+          if (port.parentPortKey && view.portsByKey[port.parentPortKey]) {
+            append(portCell, el('br'));
+            append(portCell, el('span', 'state-muted', 'via ' + view.portsByKey[port.parentPortKey].name));
+          } else if (port.parentPortName) {
+            append(portCell, el('br'));
+            append(portCell, el('span', 'state-muted', 'via ' + port.parentPortName + ' (not resolved)'));
+          }
+          append(row, portCell);
+          append(row, tableCell(port.kind, '', 'Kind'));
+          var stateCell = tableCell('', '', 'State');
+          append(stateCell, el('span', 'chip small ' + portStateTone(port.state), port.state));
+          append(row, stateCell);
+          append(row, tableCell(endpoint, '', 'Endpoint'));
+          append(row, tableCell(measurementShortText(port.numPHYs), 'mono', 'PHYs'));
+          append(row, tableCell(deviceCells.length ? deviceCells.join('; ') : 'none linked', '', 'Devices'));
+          append(row, tableCell(evidence.join(' \u00b7 ') || 'no unresolved links', 'detail', 'Evidence'));
+          append(tbody, row);
+        });
+        append(table, tbody);
+        append(tableWrap, table);
+        sections.push(topologyGroup('Ports and devices', tableWrap));
       } else {
-        sections.push('<p class="empty">No SAS ports were reported for this controller.</p>');
+        sections.push(el('p', 'empty', 'No SAS ports were reported for this controller.'));
       }
       var compactDevices = [];
       var seenCompactDevices = {};
@@ -2082,8 +2346,13 @@
         });
       });
       if (compactDevices.length) {
-        sections.push(topologyGroup('Device details', '<ul class="device-list">' +
-          compactDevices.map(function (item) { return '<li>' + deviceDetailsMarkup(view.devicesByKey[item.key], item.port) + '</li>'; }).join('') + '</ul>'));
+        var deviceList = el('ul', 'device-list');
+        compactDevices.forEach(function (item) {
+          var deviceItem = el('li');
+          append(deviceItem, deviceDetailsMarkup(view.devicesByKey[item.key], item.port));
+          append(deviceList, deviceItem);
+        });
+        sections.push(topologyGroup('Device details', deviceList));
       }
       if (controller.phys.length) {
         var ordered = controller.phys.slice().sort(function (left, right) {
@@ -2094,51 +2363,70 @@
           }
           return String(left.name).localeCompare(String(right.name));
         });
-        sections.push(topologyGroup('PHY details', '<ul class="phy-list">' +
-          ordered.map(function (phy) { return '<li>' + phyDetailsMarkup(phy, view, true) + '</li>'; }).join('') + '</ul>'));
+        var phyList = el('ul', 'phy-list');
+        ordered.forEach(function (phy) {
+          var phyItem = el('li');
+          append(phyItem, phyDetailsMarkup(phy, view, true));
+          append(phyList, phyItem);
+        });
+        sections.push(topologyGroup('PHY details', phyList));
       } else {
-        sections.push('<p class="empty">No SAS PHYs were reported for this controller.</p>');
+        sections.push(el('p', 'empty', 'No SAS PHYs were reported for this controller.'));
       }
       if (controller.expanders.length) {
-        sections.push(topologyGroup('Expanders', controller.expanders.map(function (expander) {
+        var expanderBlocks = controller.expanders.map(function (expander) {
           var hostPort = expander.hostPortKey && view.portsByKey[expander.hostPortKey] ? view.portsByKey[expander.hostPortKey] : null;
-          var hostPortNote = '';
+          var hostPortNote = null;
           var statusBits = [
-              'SAS address ' + rawFieldText(expander.sasAddressField),
-              expander.phyNames.length + ' PHY name' + (expander.phyNames.length === 1 ? '' : 's') + ' in evidence',
-              expander.portNames.length + ' port name' + (expander.portNames.length === 1 ? '' : 's') + ' in evidence'
-            ];
-            if (expander.hostPortResolved && hostPort) {
-              statusBits.push('host port ' + hostPort.name);
-            } else if (expander.hostPortResolved) {
-              statusBits.push('host port ' + (expander.hostPortKey || 'not reported') + ' not found in port observations');
-              hostPortNote = '<p class="unresolved-note">Host port ' + esc(expander.hostPortKey || 'not reported') + ' is referenced by the expander but absent from port observations.</p>';
-            } else {
-              statusBits.push('parent host port not resolved');
-              hostPortNote = '<p class="unresolved-note">Parent host port was not resolved from the discovered evidence.</p>';
-            }
-            if (expander.changed) statusBits.push('changed ' + (expander.changedAt ? formatObservedAt(expander.changedAt) : 'time not reported'));
-            if (expander.missingPHYNames.length) statusBits.push('missing PHY observations: ' + expander.missingPHYNames.join(', '));
-            if (expander.missingPortNames.length) statusBits.push('missing port observations: ' + expander.missingPortNames.join(', '));
-            return '<div class="port-block expander-block"><div class="port-head"><h4>' + esc(expander.name) + '</h4>' +
-              (expander.changed ? '<span class="chip small warn">changed</span>' : '') + '</div>' +
-              '<p class="port-meta">' + esc(statusBits.join(' \u00b7 ')) + '</p>' +
-              hostPortNote + '</div>';
-        }).join('')));
+            'SAS address ' + rawFieldText(expander.sasAddressField),
+            expander.phyNames.length + ' PHY name' + (expander.phyNames.length === 1 ? '' : 's') + ' in evidence',
+            expander.portNames.length + ' port name' + (expander.portNames.length === 1 ? '' : 's') + ' in evidence'
+          ];
+          if (expander.hostPortResolved && hostPort) {
+            statusBits.push('host port ' + hostPort.name);
+          } else if (expander.hostPortResolved) {
+            statusBits.push('host port ' + (expander.hostPortKey || 'not reported') + ' not found in port observations');
+            hostPortNote = el('p', 'unresolved-note', 'Host port ' + (expander.hostPortKey || 'not reported') + ' is referenced by the expander but absent from port observations.');
+          } else {
+            statusBits.push('parent host port not resolved');
+            hostPortNote = el('p', 'unresolved-note', 'Parent host port was not resolved from the discovered evidence.');
+          }
+          if (expander.changed) statusBits.push('changed ' + (expander.changedAt ? formatObservedAt(expander.changedAt) : 'time not reported'));
+          if (expander.missingPHYNames.length) statusBits.push('missing PHY observations: ' + expander.missingPHYNames.join(', '));
+          if (expander.missingPortNames.length) statusBits.push('missing port observations: ' + expander.missingPortNames.join(', '));
+          var block = el('div', 'port-block expander-block');
+          var expanderHead = el('div', 'port-head');
+          append(expanderHead, el('h4', '', expander.name));
+          if (expander.changed) append(expanderHead, el('span', 'chip small warn', 'changed'));
+          append(block, expanderHead);
+          append(block, el('p', 'port-meta', statusBits.join(' \u00b7 ')));
+          append(block, hostPortNote);
+          return block;
+        });
+        sections.push(topologyGroup('Expanders', expanderBlocks));
       }
       if (controller.enclosures.length) {
-        sections.push(topologyGroup('Enclosures', '<ul class="phy-list">' +
-          controller.enclosures.map(function (enclosure) { return '<li>' + enclosureCard(enclosure) + '</li>'; }).join('') + '</ul>'));
+        var enclosureList = el('ul', 'phy-list');
+        controller.enclosures.forEach(function (enclosure) {
+          var enclosureItem = el('li');
+          append(enclosureItem, enclosureCard(enclosure));
+          append(enclosureList, enclosureItem);
+        });
+        sections.push(topologyGroup('Enclosures', enclosureList));
       }
       if (controller.unresolvedDevices.length) {
-        sections.push(topologyGroup('Unresolved SAS end devices', controller.unresolvedDevices.map(rawDeviceCard).join('')));
+        sections.push(topologyGroup('Unresolved SAS end devices', controller.unresolvedDevices.map(function (item) { return rawDeviceCard(item); })));
       }
-      var head = topologyControllerHead(controller,
-        topologyCountChip('port' + (controller.ports.length === 1 ? '' : 's'), controller.ports.length) +
-        topologyCountChip('PHY' + (controller.phys.length === 1 ? '' : 's'), controller.phys.length));
-      return '<article class="topology-controller">' + head + sections.join('') + '</article>';
-    }).join('');
-    return topologyChangesBlock(view) + html;
+      var head = topologyControllerHead(controller, [
+        topologyCountChip('port' + (controller.ports.length === 1 ? '' : 's'), controller.ports.length),
+        topologyCountChip('PHY' + (controller.phys.length === 1 ? '' : 's'), controller.phys.length)
+      ]);
+      var article = el('article', 'topology-controller');
+      append(article, head);
+      append(article, sections);
+      content.push(article);
+    });
+    return content;
   }
 
   function syncTopologyModeButtons(mode) {
@@ -2190,23 +2478,25 @@
     if (!container) return;
     var detailSnapshot = captureTopologyDetails(container);
     if (!state.payload) {
-      if (summary) summary.innerHTML = '';
+      if (summary) clearElement(summary);
       if (notice) { notice.hidden = true; notice.textContent = ''; }
       if (modeNote) modeNote.textContent = '';
-      container.innerHTML = '<p class="empty">Waiting for the first collection.</p>';
+      setContent(container, el('p', 'empty', 'Waiting for the first collection.'));
       syncTopologyModeButtons('map');
       return;
     }
     var view = buildTopologyView();
     var counts = topologyCounts(view);
     if (summary) {
-      replaceEscapedMarkup(summary, '<span class="chip small ' + (view.complete ? 'good' : 'warn') + '">' + (view.complete ? 'topology complete' : 'topology incomplete') + '</span>' +
-        topologyCountChip('controller' + (counts.controllers === 1 ? '' : 's'), counts.controllers) +
-        topologyCountChip('port' + (counts.ports === 1 ? '' : 's'), counts.ports) +
-        topologyCountChip('PHY' + (counts.phys === 1 ? '' : 's'), counts.phys) +
-        topologyCountChip('expander' + (counts.expanders === 1 ? '' : 's'), counts.expanders) +
-        topologyCountChip('enclosure' + (counts.enclosures === 1 ? '' : 's'), counts.enclosures) +
-        topologyCountChip('linked device' + (counts.devices === 1 ? '' : 's'), counts.devices));
+      setContent(summary, [
+        el('span', 'chip small ' + (view.complete ? 'good' : 'warn'), view.complete ? 'topology complete' : 'topology incomplete'),
+        topologyCountChip('controller' + (counts.controllers === 1 ? '' : 's'), counts.controllers),
+        topologyCountChip('port' + (counts.ports === 1 ? '' : 's'), counts.ports),
+        topologyCountChip('PHY' + (counts.phys === 1 ? '' : 's'), counts.phys),
+        topologyCountChip('expander' + (counts.expanders === 1 ? '' : 's'), counts.expanders),
+        topologyCountChip('enclosure' + (counts.enclosures === 1 ? '' : 's'), counts.enclosures),
+        topologyCountChip('linked device' + (counts.devices === 1 ? '' : 's'), counts.devices)
+      ]);
     }
     if (notice) {
       if (!view.complete) {
@@ -2243,10 +2533,13 @@
     }
     syncTopologyModeButtons(mode);
     if (!view.observationsPresent) {
-      replaceEscapedMarkup(container, topologyChangesBlock(view) + '<p class="empty">The collection returned no normalized SAS port or PHY observations. Raw topology evidence is not rendered as zero; check the collection sources above.</p>');
+      setContent(container, [
+        topologyChangesBlock(view),
+        el('p', 'empty', 'The collection returned no normalized SAS port or PHY observations. Raw topology evidence is not rendered as zero; check the collection sources above.')
+      ]);
       return;
     }
-    replaceEscapedMarkup(container, mode === 'compact' ? renderTopologyCompact(view) : renderTopologyVisual(view));
+    setContent(container, mode === 'compact' ? renderTopologyCompact(view) : renderTopologyVisual(view));
     restoreTopologyDetails(container, detailSnapshot);
   }
 
@@ -2256,25 +2549,25 @@
       return;
     }
     if (!state.payload) {
-      container.innerHTML = '<p class="empty">Waiting for the first collection.</p>';
+      setContent(container, el('p', 'empty', 'Waiting for the first collection.'));
       return;
     }
     var adapters = payloadAdapters();
     if (adapters === null) {
-      container.innerHTML = '<p class="empty">The collection returned no adapter evidence.</p>';
+      setContent(container, el('p', 'empty', 'The collection returned no adapter evidence.'));
       return;
     }
     if (adapters.length === 0) {
-      container.innerHTML = '<p class="empty">No monitored controller was found in this pass. Unsupported LSI controllers stay visible here; other vendors are not claimed.</p>';
+      setContent(container, el('p', 'empty', 'No monitored controller was found in this pass. Unsupported LSI controllers stay visible here; other vendors are not claimed.'));
       return;
     }
     var index = observationIndex();
     var sorted = adapters.slice().sort(function (left, right) {
       return String(left.pci_address || '').localeCompare(String(right.pci_address || ''));
     });
-    replaceEscapedMarkup(container, sorted.map(function (adapter) {
+    setContent(container, sorted.map(function (adapter) {
       return controllerCard(adapter, index);
-    }).join(''));
+    }));
   }
 
   function sampleTimestampMs(payload) {
@@ -2464,26 +2757,32 @@
 
     if (legend) {
       if (samples.length === 0) {
-        legend.innerHTML = '';
+        clearElement(legend);
       } else {
-        replaceEscapedMarkup(legend, legendItems.map(function (item) {
+        setContent(legend, legendItems.map(function (item) {
           var color = SERIES_COLORS[item.meta.colorIndex != null ? item.meta.colorIndex : 0];
           var dash = SERIES_DASHES[item.meta.dashIndex != null ? item.meta.dashIndex : 0];
-          return '<li><span class="swatch' + (dash ? ' dashed' : '') + '" style="color: ' + color + '"></span>' +
-            '<span>' + esc(seriesLabel(item)) + '</span> <span class="legend-value">' + esc(latestText(item)) + '</span></li>';
-        }).join(''));
+          var entry = el('li');
+          var swatch = el('span', 'swatch' + (dash ? ' dashed' : ''));
+          swatch.style.color = color;
+          append(entry, swatch);
+          append(entry, el('span', '', seriesLabel(item)));
+          append(entry, ' ');
+          append(entry, el('span', 'legend-value', latestText(item)));
+          return entry;
+        }));
       }
     }
 
     if (samples.length === 0) {
-      replaceEscapedMarkup(container, state.payload
-        ? '<p class="chart-empty">No session samples yet. Each successful collection with PCIe link observations adds one timestamped sample to this chart.</p>'
-        : '<p class="chart-empty">Waiting for the first collection.</p>');
+      setContent(container, el('p', 'chart-empty', state.payload
+        ? 'No session samples yet. Each successful collection with PCIe link observations adds one timestamped sample to this chart.'
+        : 'Waiting for the first collection.'));
       return;
     }
 
     if (!hasValue) {
-      replaceEscapedMarkup(container, '<p class="chart-empty">No adapter reported ' + esc(options.subject) + ' in this session yet.</p>');
+      setContent(container, el('p', 'chart-empty', 'No adapter reported ' + options.subject + ' in this session yet.'));
       return;
     }
 
@@ -2515,17 +2814,39 @@
     var ariaLabel = options.title + ' over ' + samples.length + ' session sample' + (samples.length === 1 ? '' : 's') +
       (summary ? '. ' + summary : '') + '.';
 
-    var svg = [];
-    svg.push('<svg class="chart-svg" viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="' + esc(ariaLabel) + '" preserveAspectRatio="xMidYMid meet">');
+    var svg = svgEl('svg', {
+      'class': 'chart-svg',
+      viewBox: '0 0 ' + width + ' ' + height,
+      role: 'img',
+      'aria-label': ariaLabel,
+      preserveAspectRatio: 'xMidYMid meet'
+    });
     var tickIndex = 0;
     while (tickIndex * step <= yTop + 1e-9) {
       var tickValue = tickIndex * step;
       var tickY = yFor(tickValue);
-      svg.push('<line class="grid-line" x1="' + pad.left + '" y1="' + tickY.toFixed(1) + '" x2="' + (width - pad.right) + '" y2="' + tickY.toFixed(1) + '"></line>');
-      svg.push('<text class="tick-text" x="' + (pad.left - 8) + '" y="' + (tickY + 3).toFixed(1) + '" text-anchor="end">' + esc(formatMetricValue(tickValue)) + '</text>');
+      append(svg, svgEl('line', {
+        'class': 'grid-line',
+        x1: pad.left,
+        y1: tickY.toFixed(1),
+        x2: width - pad.right,
+        y2: tickY.toFixed(1)
+      }));
+      append(svg, svgEl('text', {
+        'class': 'tick-text',
+        x: pad.left - 8,
+        y: (tickY + 3).toFixed(1),
+        'text-anchor': 'end'
+      }, formatMetricValue(tickValue)));
       tickIndex += 1;
     }
-    svg.push('<line class="axis-line" x1="' + pad.left + '" y1="' + (pad.top + plotHeight) + '" x2="' + (width - pad.right) + '" y2="' + (pad.top + plotHeight) + '"></line>');
+    append(svg, svgEl('line', {
+      'class': 'axis-line',
+      x1: pad.left,
+      y1: pad.top + plotHeight,
+      x2: width - pad.right,
+      y2: pad.top + plotHeight
+    }));
 
     var xTickCount = Math.min(samples.length, plotWidth < 360 ? 2 : (plotWidth < 500 ? 3 : 4));
     var xIndices = [];
@@ -2538,7 +2859,12 @@
     xIndices.forEach(function (sampleIndex, position) {
       var x = xFor(samples[sampleIndex].t);
       var anchor = xIndices.length === 1 ? 'middle' : (position === 0 ? 'start' : (position === xIndices.length - 1 ? 'end' : 'middle'));
-      svg.push('<text class="tick-text" x="' + x.toFixed(1) + '" y="' + (height - 10) + '" text-anchor="' + anchor + '">' + esc(formatChartTime(samples[sampleIndex].t)) + '</text>');
+      append(svg, svgEl('text', {
+        'class': 'tick-text',
+        x: x.toFixed(1),
+        y: height - 10,
+        'text-anchor': anchor
+      }, formatChartTime(samples[sampleIndex].t)));
     });
 
     series.forEach(function (item) {
@@ -2572,7 +2898,9 @@
       });
       flushSegment();
       segments.forEach(function (points) {
-        svg.push('<polyline class="series-line" points="' + points + '" stroke="' + color + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '></polyline>');
+        var attrs = { 'class': 'series-line', points: points, stroke: color };
+        if (dash) attrs['stroke-dasharray'] = dash;
+        append(svg, svgEl('polyline', attrs));
       });
       item.values.forEach(function (value, index) {
         if (value === null) {
@@ -2580,11 +2908,18 @@
         }
         var t = samples[index].t;
         var tip = label + ' \u00b7 ' + formatChartTime(t) + ' \u00b7 ' + formatMetricValue(value) + ' ' + options.unit;
-        svg.push('<circle class="series-dot" cx="' + xFor(t).toFixed(1) + '" cy="' + yFor(value).toFixed(1) + '" r="2.5" fill="' + color + '"><title>' + esc(tip) + '</title></circle>');
+        var dot = svgEl('circle', {
+          'class': 'series-dot',
+          cx: xFor(t).toFixed(1),
+          cy: yFor(value).toFixed(1),
+          r: '2.5',
+          fill: color
+        });
+        append(dot, svgEl('title', null, tip));
+        append(svg, dot);
       });
     });
-    svg.push('</svg>');
-    replaceEscapedMarkup(container, svg.join(''));
+    setContent(container, svg);
   }
 
   function renderCharts() {
@@ -2787,45 +3122,58 @@
 
   function renderTotals() {
     var summary = payloadSummary();
-    var markup = TOTALS.map(function (total) {
+    var tiles = TOTALS.map(function (total) {
       var value = summary ? formatCount(summary[total.key]) : null;
-      var rendered = value === null ? '<span class="tile-value missing">\u2014</span>' : '<span class="tile-value">' + esc(value) + '</span>';
-      return '<div class="tile"><span class="tile-label">' + esc(total.label) + '</span>' + rendered + '</div>';
-    }).join('');
+      var tile = el('div', 'tile');
+      append(tile, el('span', 'tile-label', total.label));
+      append(tile, el('span', value === null ? 'tile-value missing' : 'tile-value', value === null ? '\u2014' : value));
+      return tile;
+    });
     var container = $('totals');
     if (container) {
-      replaceEscapedMarkup(container, markup);
+      setContent(container, tiles);
     }
   }
 
   function renderDomains() {
     var health = payloadHealth();
-    var markup = DOMAINS.map(function (domain) {
+    var cards = DOMAINS.map(function (domain) {
       if (!state.payload) {
-        return '<article class="domain tone-neutral">' +
-          '<div class="domain-head"><h3>' + esc(domain.label) + '</h3><span class="chip neutral">waiting</span></div>' +
-          '<p>Waiting for the first collection.</p></article>';
+        var waiting = el('article', 'domain tone-neutral');
+        var waitingHead = el('div', 'domain-head');
+        append(waitingHead, el('h3', '', domain.label));
+        append(waitingHead, el('span', 'chip neutral', 'waiting'));
+        append(waiting, waitingHead);
+        append(waiting, el('p', '', 'Waiting for the first collection.'));
+        return waiting;
       }
       var record = health && health[domain.key];
       if (!record) {
-        return '<article class="domain tone-neutral">' +
-          '<div class="domain-head"><h3>' + esc(domain.label) + '</h3><span class="chip neutral">not reported</span></div>' +
-          '<p>This domain is not in the collection payload.</p></article>';
+        var missing = el('article', 'domain tone-neutral');
+        var missingHead = el('div', 'domain-head');
+        append(missingHead, el('h3', '', domain.label));
+        append(missingHead, el('span', 'chip neutral', 'not reported'));
+        append(missing, missingHead);
+        append(missing, el('p', '', 'This domain is not in the collection payload.'));
+        return missing;
       }
       var status = record.status || 'unknown';
       var availability = record.availability || 'unknown';
       var tone = toneForStatus(status);
       var observed = formatObservedAt(record.observed_at);
-      return '<article class="domain tone-' + tone + '">' +
-        '<div class="domain-head"><h3>' + esc(domain.label) + '</h3><span class="chip ' + tone + '">' + esc(status) + '</span></div>' +
-        '<p class="domain-availability">evidence: ' + esc(availability) + '</p>' +
-        '<p>' + esc(record.summary || 'No summary was reported for this domain.') + '</p>' +
-        (observed ? '<p class="domain-time">observed ' + esc(observed) + '</p>' : '') +
-        '</article>';
-    }).join('');
+      var article = el('article', 'domain tone-' + tone);
+      var head = el('div', 'domain-head');
+      append(head, el('h3', '', domain.label));
+      append(head, el('span', 'chip ' + tone, status));
+      append(article, head);
+      append(article, el('p', 'domain-availability', 'evidence: ' + availability));
+      append(article, el('p', '', record.summary || 'No summary was reported for this domain.'));
+      if (observed) append(article, el('p', 'domain-time', 'observed ' + observed));
+      return article;
+    });
     var container = $('domains');
     if (container) {
-      replaceEscapedMarkup(container, markup);
+      setContent(container, cards);
     }
   }
 
@@ -2861,12 +3209,12 @@
       return;
     }
     if (!state.payload) {
-      container.innerHTML = '<p class="empty">Waiting for the first collection.</p>';
+      setContent(container, el('p', 'empty', 'Waiting for the first collection.'));
       return;
     }
     var report = state.payload.telemetry && state.payload.telemetry.event_source;
     if (!report) {
-      container.innerHTML = '<p class="empty">The collection returned no event source report.</p>';
+      setContent(container, el('p', 'empty', 'The collection returned no event source report.'));
       return;
     }
     var stateName = report.state || 'unknown';
@@ -2891,12 +3239,14 @@
     if (report.polled_at) {
       meta.push('polled ' + formatObservedAt(report.polled_at));
     }
-    replaceEscapedMarkup(container, '<div class="event-source">' +
-      '<div class="event-source-head"><span class="label">Kernel events · ' + esc(report.source || 'source not reported') + '</span>' +
-      '<span class="chip ' + tone + '">' + esc(stateName) + '</span></div>' +
-      (report.detail ? '<p>' + esc(report.detail) + '</p>' : '') +
-      (meta.length ? '<p class="meta">' + esc(meta.join(' · ')) + '</p>' : '') +
-      '</div>');
+    var box = el('div', 'event-source');
+    var head = el('div', 'event-source-head');
+    append(head, el('span', 'label', 'Kernel events · ' + (report.source || 'source not reported')));
+    append(head, el('span', 'chip ' + tone, stateName));
+    append(box, head);
+    if (report.detail) append(box, el('p', '', report.detail));
+    if (meta.length) append(box, el('p', 'meta', meta.join(' · ')));
+    setContent(container, box);
   }
 
   function renderSources() {
@@ -2906,30 +3256,39 @@
     }
     var discovery = payloadDiscovery();
     if (!state.payload) {
-      container.innerHTML = '<p class="empty">Waiting for the first collection.</p>';
+      setContent(container, el('p', 'empty', 'Waiting for the first collection.'));
       return;
     }
     if (!discovery || !Array.isArray(discovery.sources) || discovery.sources.length === 0) {
-      container.innerHTML = '<p class="empty">The collection returned no source report.</p>';
+      setContent(container, el('p', 'empty', 'The collection returned no source report.'));
       return;
     }
-    var rows = discovery.sources.map(function (source) {
+    var table = el('table');
+    var head = el('thead');
+    var headRow = el('tr');
+    ['Source', 'State', 'Entries', 'Duration', 'Detail'].forEach(function (label) {
+      append(headRow, el('th', '', label));
+    });
+    append(head, headRow);
+    append(table, head);
+    var tbody = el('tbody');
+    discovery.sources.forEach(function (source) {
       var stateName = source.state || 'unknown';
-      return '<tr>' +
-        '<td class="mono">' + esc(source.name || 'unknown') + '</td>' +
-        '<td class="' + classForState(stateName) + '">' + esc(stateName) + '</td>' +
-        '<td class="mono">' + esc(typeof source.entries === 'number' ? source.entries : '\u2014') + '</td>' +
-        '<td class="mono">' + esc(typeof source.duration_ms === 'number' ? source.duration_ms + ' ms' : '\u2014') + '</td>' +
-        '<td class="detail">' + esc(source.detail || '') + '</td>' +
-        '</tr>';
-    }).join('');
+      var row = el('tr');
+      append(row, tableCell(source.name || 'unknown', 'mono'));
+      append(row, tableCell(stateName, classForState(stateName)));
+      append(row, tableCell(typeof source.entries === 'number' ? source.entries : '\u2014', 'mono'));
+      append(row, tableCell(typeof source.duration_ms === 'number' ? source.duration_ms + ' ms' : '\u2014', 'mono'));
+      append(row, tableCell(source.detail || '', 'detail'));
+      append(tbody, row);
+    });
+    append(table, tbody);
+    var wrap = el('div', 'table-wrap');
+    append(wrap, table);
     var notice = discovery.attachment_uncertain
-      ? '<p class="notice">At least one SCSI host could not prove its PCI attachment. Drive removal conclusions are suppressed for this pass.</p>'
-      : '';
-    replaceEscapedMarkup(container, notice +
-      '<div class="table-wrap"><table>' +
-      '<thead><tr><th>Source</th><th>State</th><th>Entries</th><th>Duration</th><th>Detail</th></tr></thead>' +
-      '<tbody>' + rows + '</tbody></table></div>');
+      ? el('p', 'notice', 'At least one SCSI host could not prove its PCI attachment. Drive removal conclusions are suppressed for this pass.')
+      : null;
+    setContent(container, [notice, wrap]);
   }
 
   function render() {
