@@ -203,6 +203,86 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.16.0] - 2026-12-18
+
+### Added
+- HBA-16 SAS topology view: controllers, host and expander ports, expanders, enclosures and
+  attached devices from discovered evidence in a nested view. Each port shows its state, endpoint
+  association and unresolved notes, and each PHY shows its rate, link state, SAS address,
+  attached address, per-counter cumulative total versus delta, and last transition. The last PHY
+  transition stays in page memory while the page is open. Unattached PHYs, unresolved links and
+  raw SAS end devices stay visible; removal and change evidence is listed from the topology
+  tracker.
+- Compact list view and safe fallback: the section switches to a compact port table plus device
+  and PHY details when topology evidence is incomplete or the viewport is narrow, with a Topology /
+  Compact list toggle. Expansion uses native details/summary elements for keyboard access.
+  Open detail cards and keyboard focus stay in place across refreshes, and narrow-screen PHY
+  counter rows stack so delta values stay visible without horizontal scrolling.
+
+### Changed
+- Plugin version is now `0.16.0`; the handshake version matches the manifest.
+
+## [0.15.0] - 2026-12-14
+
+### Added
+- HBA-15 live controller and PCIe view: one card per identified adapter with its PCI address,
+  family, registry support, driver, firmware, SAS address, PHY count and SCSI hosts. Each card
+  compares the negotiated PCIe link with adapter capability, shows the link state and any observed
+  change, and lists the correctable, fatal and non-fatal AER totals with their deltas and trends.
+  A field the kernel did not provide keeps its state and is never shown as zero.
+- Session-only charts on the dashboard: AER error totals by class and the negotiated PCIe link
+  width or speed, one line per adapter. A chart sample is kept only in page memory for each
+  successful collection this page received; nothing is stored or fetched. The charts start empty
+  on reload, and a counter the kernel did not report stays a gap instead of becoming zero.
+
+### Changed
+- Plugin version is now `0.15.0`; the handshake version matches the manifest.
+
+## [0.14.0] - 2026-12-11
+
+### Added
+- HBA-14 Ops Console dashboard: a static, self-contained `/storage` HBA tab that polls the
+  existing `m3tal.collect` response on `ui_refresh_seconds`. It shows the collector state, the
+  real last-collection time and age, a stale state, the observation summary, eight independent
+  health domains and per-source discovery states. A failed request keeps the last good data
+  visible, and missing or unsupported evidence is never rendered as zero. No charts, no new API
+  and no background sampling.
+- Additive `hba_last_collect_timestamp` metric with the completion time of the last collection
+  pass. `0` means no pass has completed since the daemon started.
+
+### Changed
+- The daemon records a real collection completion time and no longer runs a timer-only sampler.
+  New consumers use `hba_last_collect_timestamp`. The old `hba_last_sample_timestamp` name now
+  reports the same real completion time and stays as a deprecated alias, so the previous value
+  (a timer tick, not a collection) is no longer reported.
+- Plugin version is now `0.14.0`; the handshake version matches the manifest.
+
+## [0.13.0] - 2026-12-09
+
+### Added
+- HBA-09 kernel, SCSI, driver and controller event collection through a bounded, kernel-only
+  journal read with a fixed executable path, normalized types and severities, duplicate
+  suppression, evidence-based hardware association and a non-fatal source report.
+- HBA-10 SQLite history with versioned transactional migrations, indexes, configurable retention
+  and a bounded asynchronous writer. The store covers passes, controllers, PCIe links, SAS PHYs,
+  drives, events, findings, alerts and collection health, and survives restart and package upgrade.
+- HBA-11 shared counter trends for PCIe AER, SAS PHY and drive counters: baseline, delta, rate,
+  reset, wrap, unknown and unavailable states, actual elapsed time, sample count and window
+  coverage. Missing samples never become zero, and resets are retained in history.
+- HBA-12 seven versioned diagnostic rules with evidence, confidence, alternatives, recommended
+  checks and an observation window. A single counter cannot produce a high-confidence fault, and
+  weak or conflicting evidence stays inconclusive.
+- HBA-13 alerts with critical, high, warning, notice and info severities, deduplication, cooldown,
+  recovery, evidence and SQLite history. Alerts are returned in `m3tal.collect`; no Core push or
+  streaming capability is assumed, and a delivery failure does not stop monitoring.
+- Settings `alerts_enabled` and `alert_cooldown`, including validation, persistence and environment
+  overrides.
+
+### Changed
+- Plugin version is now `0.13.0`; the handshake version matches the manifest.
+- The collector adds diagnostic, alert and alert-rule tables, plus finding, alert and delivery
+  metrics. The normalized observation payload adds counter trends, diagnostics and alert reports.
+
 ## [0.8.0] - 2026-12-09
 
 ### 🚀 Changes & Improvements

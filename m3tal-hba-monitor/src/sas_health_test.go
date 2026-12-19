@@ -615,7 +615,7 @@ func TestSASHealthTableAndMetricsExposeCollectedEvidence(t *testing.T) {
 	}
 
 	settings := currentHbaSettingsForTest(t)
-	values := metricValues(hbaCollectMetricsWithHealth(settings, startSamplerForTest(t), found, health))
+	values := metricValues(hbaCollectMetricsWithHealth(settings, collectClockForTest(t), found, health))
 	requireMetric(t, values, "hba_sas_scsi_health_drives_total", 1)
 	requireMetric(t, values, "hba_sas_scsi_health_ok_total", 1)
 	requireMetric(t, values, "hba_sas_scsi_health_degraded_total", 0)
@@ -645,7 +645,7 @@ func TestCollectResponseCarriesSASHealth(t *testing.T) {
 	sasDevice := driveByKernel(t, found, "sdb")
 	health := map[string]SASSCSIHealth{sasHealthKey(sasDevice): sasHealthTestOK()}
 
-	response := collectResponseWithHealth(currentHbaSettingsForTest(t), startSamplerForTest(t), found, health)
+	response := collectResponseWithHealth(currentHbaSettingsForTest(t), collectClockForTest(t), found, health)
 	telemetry, ok := response["telemetry"].(map[string]interface{})
 	if !ok {
 		t.Fatalf("telemetry missing: %#v", response)

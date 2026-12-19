@@ -1,107 +1,3467 @@
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HBA Monitor - M3TAL</title>
-  <style>
-    :root {
-      --bg: #0d1117;
-      --card-bg: #161b22;
-      --border: #30363d;
-      --text: #c9d1d9;
-      --text-muted: #8b949e;
-      --cyan: #06b6d4;
-      --amber: #f59e0b;
-    }
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    body { background: var(--bg); color: var(--text); padding: 24px; }
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 24px;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
-    .title-group h1 { font-size: 1.4rem; font-weight: 700; color: #fff; }
-    .subtitle { font-size: 0.85rem; color: var(--text-muted); margin-top: 4px; }
-    .badge {
-      font-size: 0.72rem;
-      padding: 3px 8px;
-      border-radius: 999px;
-      background: rgba(245,158,11,0.12);
-      color: var(--amber);
-      border: 1px solid rgba(245,158,11,0.35);
-      margin-left: 8px;
-      vertical-align: middle;
-    }
-    .summary {
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HBA Monitor — Storage</title>
+<style>
+  :root {
+    --bg: #0b1016;
+    --bg-raised: #111820;
+    --bg-inset: #0d141b;
+    --border: #263241;
+    --border-strong: #344456;
+    --text: #d5dde6;
+    --text-muted: #8b9aab;
+    --text-faint: #7e8ea1;
+    --cyan: #22d3ee;
+    --cyan-dim: rgba(34, 211, 238, 0.12);
+    --emerald: #34d399;
+    --emerald-dim: rgba(52, 211, 153, 0.12);
+    --amber: #fbbf24;
+    --amber-dim: rgba(251, 191, 36, 0.12);
+    --rose: #fb7185;
+    --rose-dim: rgba(251, 113, 133, 0.12);
+    --radius: 12px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { color-scheme: dark; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(1100px 520px at 15% -12%, rgba(34, 211, 238, 0.09), transparent 62%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    line-height: 1.5;
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 0.86em;
+    color: var(--cyan);
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  .skip {
+    position: absolute;
+    left: -9999px;
+    top: 8px;
+    z-index: 20;
+    background: var(--cyan);
+    color: #06222a;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-weight: 700;
+  }
+  .skip:focus { left: 16px; }
+
+  .masthead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    padding: 22px 28px 20px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(11, 16, 22, 0.82);
+  }
+  .identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .mark {
+    display: grid;
+    place-items: center;
+    width: 50px;
+    height: 50px;
+    flex: none;
+    border-radius: 12px;
+    border: 1px solid rgba(34, 211, 238, 0.45);
+    background: linear-gradient(145deg, rgba(34, 211, 238, 0.2), rgba(34, 211, 238, 0.03));
+    color: var(--cyan);
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+  }
+  h1 { font-size: 1.35rem; line-height: 1.2; color: #f8fafc; letter-spacing: -0.01em; }
+  .identity p { margin-top: 3px; color: var(--text-muted); font-size: 0.82rem; }
+  .masthead-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-inset);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .chip::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .chip.good { color: var(--emerald); border-color: rgba(52, 211, 153, 0.4); background: var(--emerald-dim); }
+  .chip.warn { color: var(--amber); border-color: rgba(251, 191, 36, 0.4); background: var(--amber-dim); }
+  .chip.bad { color: var(--rose); border-color: rgba(251, 113, 133, 0.4); background: var(--rose-dim); }
+  .chip.pending { color: var(--cyan); border-color: rgba(34, 211, 238, 0.4); background: var(--cyan-dim); }
+  .chip.neutral { color: var(--text-muted); }
+
+  .button {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: #18212c;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 7px 16px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .button:hover { background: #202c39; border-color: #43566b; }
+  .button:disabled { cursor: progress; color: var(--text-faint); }
+  .button:focus-visible, .skip:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+  .banner {
+    margin: 18px 28px 0;
+    padding: 12px 16px;
+    border: 1px solid rgba(251, 191, 36, 0.4);
+    border-radius: 10px;
+    background: var(--amber-dim);
+    color: #fde68a;
+    font-size: 0.84rem;
+    overflow-wrap: anywhere;
+  }
+
+  main { padding: 24px 28px 34px; max-width: 1320px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; }
+  main > * { min-width: 0; }
+  .card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0) 38%), var(--bg-raised);
+    padding: 20px;
+  }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  h2 { font-size: 0.95rem; color: #f1f5f9; letter-spacing: 0.01em; }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .hint { color: var(--text-muted); font-size: 0.78rem; }
+  .sub { display: block; margin-top: 2px; color: var(--text-faint); font-size: 0.74rem; font-weight: 400; }
+
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px 22px; }
+  .fact { min-width: 0; }
+  .fact dt { color: var(--text-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .fact dd { margin-top: 4px; color: var(--text); font-size: 0.9rem; overflow-wrap: anywhere; }
+  .message {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    overflow-wrap: anywhere;
+  }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 10px; }
+  .tile {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-inset);
+    padding: 13px 14px;
+  }
+  .tile-label { display: block; color: var(--text-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
+  .tile-value { display: block; margin-top: 5px; color: #f8fafc; font-family: var(--mono); font-size: 1.5rem; line-height: 1.1; }
+  .tile-value.missing { color: var(--text-faint); }
+
+  .domains { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+  .domain {
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--border-strong);
+    border-radius: 10px;
+    background: var(--bg-inset);
+    padding: 15px 16px;
+    min-width: 0;
+  }
+  .domain.tone-good { border-top-color: var(--emerald); }
+  .domain.tone-warn { border-top-color: var(--amber); }
+  .domain.tone-bad { border-top-color: var(--rose); }
+  .domain.tone-neutral { border-top-color: #4b5c70; }
+  .domain-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .domain h3 { font-size: 0.88rem; color: #f1f5f9; }
+  .domain p { margin-top: 7px; font-size: 0.79rem; color: var(--text-muted); overflow-wrap: anywhere; }
+  .domain .domain-availability { color: var(--text-faint); font-family: var(--mono); font-size: 0.72rem; }
+  .domain .domain-time { color: var(--text-faint); font-size: 0.7rem; }
+
+  .empty { color: var(--text-muted); font-size: 0.82rem; padding: 6px 0; }
+  .notice {
+    margin-bottom: 12px;
+    padding: 9px 12px;
+    border: 1px solid rgba(251, 191, 36, 0.4);
+    border-radius: 8px;
+    background: var(--amber-dim);
+    color: #fde68a;
+    font-size: 0.8rem;
+  }
+  .totals-note { margin: 12px 0 0; }
+  .subhead {
+    margin: 18px 0 8px;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .event-source {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-inset);
+    padding: 12px 14px;
+  }
+  .event-source-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .event-source-head .label { color: var(--text); font-size: 0.82rem; font-weight: 600; }
+  .event-source p { margin-top: 6px; color: var(--text-muted); font-size: 0.78rem; overflow-wrap: anywhere; }
+  .event-source .meta { color: var(--text-faint); font-family: var(--mono); font-size: 0.72rem; }
+  .controllers { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  .controller-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-inset);
+    padding: 16px;
+    min-width: 0;
+    display: grid;
+    gap: 13px;
+    align-content: start;
+  }
+  .controller-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .controller-title { min-width: 0; }
+  .controller-title h3 { font-size: 0.92rem; color: #f1f5f9; overflow-wrap: anywhere; }
+  .controller-title p { margin-top: 2px; color: var(--text-faint); font-family: var(--mono); font-size: 0.72rem; overflow-wrap: anywhere; }
+  .chip-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .chip.small { font-size: 0.68rem; padding: 3px 8px; }
+  .controller-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 9px 16px; }
+  .controller-facts dt { color: var(--text-muted); font-size: 0.66rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
+  .controller-facts dd { margin-top: 3px; color: var(--text); font-size: 0.8rem; overflow-wrap: anywhere; }
+  .mono { font-family: var(--mono); }
+  .link-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .link-box { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--bg-raised); min-width: 0; }
+  .link-box.negotiated { border-color: rgba(34, 211, 238, 0.4); background: linear-gradient(145deg, rgba(34, 211, 238, 0.09), rgba(34, 211, 238, 0) 70%), var(--bg-raised); }
+  .link-box .label { color: var(--text-muted); font-size: 0.66rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
+  .link-box .value { margin-top: 4px; font-family: var(--mono); font-size: 1.05rem; color: #f8fafc; overflow-wrap: anywhere; }
+  .link-box .detail { margin-top: 3px; color: var(--text-faint); font-size: 0.72rem; overflow-wrap: anywhere; }
+  .link-note { margin-top: 6px; font-size: 0.76rem; color: var(--text-muted); overflow-wrap: anywhere; }
+  .link-note.warn { color: var(--amber); }
+  .aer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 8px; }
+  .aer-cell { border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; background: var(--bg-raised); min-width: 0; }
+  .aer-cell .label { display: block; color: var(--text-muted); font-size: 0.66rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
+  .aer-cell .total { margin-top: 3px; font-family: var(--mono); font-size: 1rem; color: #f8fafc; overflow-wrap: anywhere; }
+  .aer-cell .delta { margin-top: 2px; color: var(--text-muted); font-size: 0.72rem; overflow-wrap: anywhere; }
+  .aer-cell .trend-note { margin-top: 4px; color: var(--text-faint); font-size: 0.68rem; overflow-wrap: anywhere; }
+  .mini-list { list-style: none; display: grid; gap: 6px; margin-top: 2px; }
+  .mini-list li { font-size: 0.74rem; color: var(--text-muted); border-left: 2px solid var(--border-strong); padding-left: 8px; overflow-wrap: anywhere; }
+  .mini-list .meta { color: var(--text-faint); font-family: var(--mono); font-size: 0.68rem; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  .chart-card { display: grid; gap: 12px; min-width: 0; }
+  .chart-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .chart-head h3 { font-size: 0.88rem; color: #f1f5f9; }
+  .chart-head p { margin-top: 2px; color: var(--text-muted); font-size: 0.76rem; }
+  .segmented { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; background: var(--bg-inset); }
+  .segment {
+    appearance: none;
+    border: 0;
+    border-right: 1px solid var(--border-strong);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 5px 9px;
+    cursor: pointer;
+  }
+  .segment:last-child { border-right: 0; }
+  .segment:hover { color: var(--text); background: #18212c; }
+  .segment[aria-pressed="true"] { color: #06222a; background: var(--cyan); }
+  .segment:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+  .chart-wrap { min-width: 0; overflow: hidden; }
+  .chart-svg { display: block; width: 100%; height: auto; }
+  .chart-svg .grid-line { stroke: #1e2936; stroke-width: 1; }
+  .chart-svg .axis-line { stroke: #344456; stroke-width: 1; }
+  .chart-svg .tick-text { fill: var(--text-faint); font-family: var(--mono); font-size: 10px; }
+  .chart-svg .series-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .chart-svg .series-dot { stroke: var(--bg-inset); stroke-width: 1; }
+  .chart-dot-hit { fill: transparent; }
+  .chart-empty { padding: 30px 12px; text-align: center; color: var(--text-muted); font-size: 0.8rem; border: 1px dashed var(--border); border-radius: 8px; }
+  .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .legend li { display: inline-flex; align-items: center; gap: 7px; color: var(--text-muted); font-size: 0.74rem; min-width: 0; overflow-wrap: anywhere; }
+  .legend .swatch { display: inline-block; width: 22px; height: 0; border-top: 2px solid currentColor; flex: none; }
+  .legend .swatch.dashed { border-top-style: dashed; }
+  .legend .legend-value { color: var(--text); font-family: var(--mono); font-size: 0.72rem; }
+  .chart-foot { color: var(--text-faint); font-size: 0.72rem; }
+  .topology-card { display: grid; gap: 12px; min-width: 0; }
+  .topology-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .topology-summary { display: flex; flex-wrap: wrap; gap: 6px; }
+  .topology-body { display: grid; gap: 14px; min-width: 0; }
+  .topology-controller { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-inset); padding: 14px; display: grid; gap: 12px; min-width: 0; }
+  .topology-controller .controller-head h3 { font-size: 0.9rem; }
+  .topology-group { display: grid; gap: 8px; min-width: 0; }
+  .topology-group-title { color: var(--text-muted); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .topology-tree { list-style: none; display: grid; gap: 10px; margin: 0; padding: 0; min-width: 0; }
+  .topology-tree .topology-tree { margin-top: 9px; padding-left: 14px; border-left: 2px solid var(--border-strong); }
+  .port-block { border: 1px solid var(--border); border-radius: 9px; background: var(--bg-raised); padding: 11px 12px; min-width: 0; display: grid; gap: 8px; }
+  .port-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .port-title { min-width: 0; }
+  .port-title h4, .port-head h4 { font-size: 0.82rem; color: #f1f5f9; overflow-wrap: anywhere; }
+  .port-meta { color: var(--text-muted); font-size: 0.74rem; overflow-wrap: anywhere; }
+  .port-meta .sep { color: var(--text-faint); }
+  .unresolved-note { margin-top: 2px; padding: 6px 8px; border: 1px solid rgba(251, 191, 36, 0.35); border-radius: 6px; background: var(--amber-dim); color: #fde68a; font-size: 0.74rem; overflow-wrap: anywhere; }
+  .unresolved-note.neutral { border-color: var(--border-strong); background: var(--bg-inset); color: var(--text-muted); }
+  .phy-details, .device-details, .enclosure-details {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-inset);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .phy-details > summary, .device-details > summary, .enclosure-details > summary {
+    cursor: pointer;
+    padding: 9px 11px;
+    list-style-position: inside;
+    color: var(--text);
+    font-size: 0.78rem;
+    min-width: 0;
+  }
+  .phy-details > summary:focus-visible, .device-details > summary:focus-visible, .enclosure-details > summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .phy-details[open] > summary, .device-details[open] > summary, .enclosure-details[open] > summary { border-bottom: 1px solid var(--border); }
+  .phy-summary-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; min-width: 0; }
+  .phy-summary-line .name { font-family: var(--mono); color: #f1f5f9; overflow-wrap: anywhere; }
+  .phy-summary-line .meta { color: var(--text-muted); font-size: 0.74rem; overflow-wrap: anywhere; }
+  .phy-details-body, .device-details-body, .expander-details-body { padding: 10px 11px; display: grid; gap: 9px; min-width: 0; }
+  .phy-facts, .device-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 14px; }
+  .phy-facts dt, .device-facts dt { color: var(--text-muted); font-size: 0.64rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
+  .phy-facts dd, .device-facts dd { margin-top: 2px; color: var(--text); font-size: 0.76rem; overflow-wrap: anywhere; }
+  .counter-table-wrap, .topology-table-wrap { overflow-x: auto; max-width: 100%; }
+  .counter-table { width: 100%; border-collapse: collapse; font-size: 0.74rem; }
+  .counter-table th, .counter-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  .counter-table th { color: var(--text-muted); font-size: 0.64rem; letter-spacing: 0.05em; text-transform: uppercase; }
+  .counter-table td.num { font-family: var(--mono); white-space: nowrap; }
+  .counter-table .delta-note { color: var(--text-faint); font-size: 0.68rem; display: block; margin-top: 2px; white-space: normal; }
+  .delta-badge { display: inline-block; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border-strong); font-family: var(--mono); font-size: 0.68rem; color: var(--text); }
+  .delta-badge.up { color: var(--amber); border-color: rgba(251, 191, 36, 0.45); }
+  .delta-badge.zero { color: var(--text-muted); }
+  .delta-badge.baseline { color: var(--text-faint); }
+  .phy-list, .device-list { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; min-width: 0; }
+  .topology-changes { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; }
+  .topology-changes li { font-size: 0.74rem; color: var(--text-muted); border-left: 2px solid var(--border-strong); padding-left: 8px; overflow-wrap: anywhere; }
+  .topology-changes .meta { color: var(--text-faint); font-family: var(--mono); font-size: 0.68rem; }
+  .topology-compact-table { min-width: 760px; }
+  .topology-compact-table td, .topology-compact-table th { white-space: normal; overflow-wrap: anywhere; }
+  .topology-compact-table th:nth-child(1), .topology-compact-table td:nth-child(1),
+  .topology-compact-table th:nth-child(2), .topology-compact-table td:nth-child(2),
+  .topology-compact-table th:nth-child(3), .topology-compact-table td:nth-child(3),
+  .topology-compact-table th:nth-child(5), .topology-compact-table td:nth-child(5) { white-space: nowrap; }
+  @media (max-width: 760px) {
+    .topology-table-wrap { overflow-x: visible; }
+    .topology-compact-table { min-width: 0; border-collapse: separate; border-spacing: 0; }
+    .topology-compact-table thead { display: none; }
+    .topology-compact-table tbody, .topology-compact-table tr, .topology-compact-table td { display: block; width: 100%; }
+    .topology-compact-table tr { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-inset); padding: 8px 10px; margin-bottom: 8px; }
+    .topology-compact-table td {
+      border: 0;
+      padding: 4px 0;
+      white-space: normal !important;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 14px;
-      margin-bottom: 22px;
+      grid-template-columns: 84px minmax(0, 1fr);
+      gap: 8px;
+      align-items: start;
+      overflow-wrap: anywhere;
     }
-    .stat { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
-    .stat .label { font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    .stat .value { font-size: 1.5rem; font-weight: 700; color: #fff; margin-top: 6px; }
-    .panel {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      margin-bottom: 18px;
-      overflow: hidden;
-    }
-    .panel-title { padding: 14px 18px; font-weight: 600; border-bottom: 1px solid var(--border); color: var(--cyan); }
-    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-    th, td { text-align: left; padding: 10px 18px; border-bottom: 1px solid var(--border); }
-    th {
+    .topology-compact-table td::before {
+      content: attr(data-label);
       color: var(--text-muted);
-      font-weight: 600;
-      font-size: 0.76rem;
+      font-size: 0.64rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      padding-top: 2px;
     }
-    tr:last-child td { border-bottom: none; }
-    .empty { color: var(--text-muted); padding: 18px; font-size: 0.86rem; }
-  </style>
+    .topology-compact-table td > .chip { justify-self: start; }
+    .phy-details .counter-table-wrap { overflow-x: visible; }
+    .phy-details .counter-table { border-collapse: separate; border-spacing: 0; }
+    .phy-details .counter-table thead { display: none; }
+    .phy-details .counter-table tbody, .phy-details .counter-table tr, .phy-details .counter-table td { display: block; width: 100%; }
+    .phy-details .counter-table tr { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-raised); padding: 7px 9px; margin-bottom: 7px; }
+    .phy-details .counter-table td { border: 0; padding: 3px 0; white-space: normal; }
+    .phy-details .counter-table td.num { white-space: normal; }
+    .phy-details .counter-table td::before {
+      content: attr(data-label);
+      display: block;
+      color: var(--text-muted);
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+  }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th {
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: none; }
+  td.mono { font-family: var(--mono); font-size: 0.75rem; white-space: nowrap; }
+  td.detail { color: var(--text-muted); overflow-wrap: anywhere; }
+  .state-good { color: var(--emerald); }
+  .state-warn { color: var(--amber); }
+  .state-bad { color: var(--rose); }
+  .state-muted { color: var(--text-muted); }
+
+  .foot { padding: 0 28px 30px; max-width: 1320px; margin: 0 auto; color: var(--text-faint); font-size: 0.75rem; }
+  .foot code { color: var(--text-muted); }
+
+  @media (max-width: 640px) {
+    .masthead, main { padding-left: 16px; padding-right: 16px; }
+    .banner { margin-left: 16px; margin-right: 16px; }
+    .facts { grid-template-columns: 1fr 1fr; }
+    .tiles { grid-template-columns: 1fr 1fr; }
+    .controllers, .charts { grid-template-columns: 1fr; }
+    .link-pair { grid-template-columns: 1fr; }
+    .foot { padding-left: 16px; padding-right: 16px; }
+  }
+</style>
 </head>
 <body>
-  <div class="header">
-    <div class="title-group">
-      <h1>Storage Controllers <span class="badge">SCAFFOLD</span></h1>
-      <div class="subtitle">Controller, PHY, and attached-drive health. Topology discovery arrives with HBA-02.</div>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="masthead">
+  <div class="identity">
+    <div class="mark" aria-hidden="true">HBA</div>
+    <div>
+      <h1>HBA Monitor</h1>
+      <p>Storage controllers, PCIe links, SAS fabric and attached drives</p>
     </div>
   </div>
-
-  <div class="summary">
-    <div class="stat"><div class="label">Controllers</div><div class="value">0</div></div>
-    <div class="stat"><div class="label">PHYs Up</div><div class="value">0</div></div>
-    <div class="stat"><div class="label">Drives</div><div class="value">0</div></div>
-    <div class="stat"><div class="label">Events (24h)</div><div class="value">0</div></div>
+  <div class="masthead-actions">
+    <span id="freshness" class="chip pending">Waiting for the first collection</span>
+    <button id="refresh" class="button" type="button">Refresh</button>
   </div>
+</header>
 
-  <div class="panel">
-    <div class="panel-title">HBA Controllers</div>
-    <div class="empty">
-      No controllers discovered yet. Sampling, retention, and SMART/event settings are managed in
-      Storage settings.
+<div id="banner" class="banner" role="alert" hidden></div>
+
+<main id="main">
+  <section class="card" aria-labelledby="collection-heading">
+    <div class="card-head">
+      <h2 id="collection-heading">Collection</h2>
+      <span id="collector-chip" class="chip neutral">not collected yet</span>
     </div>
-  </div>
+    <dl class="facts">
+      <div class="fact">
+        <dt>Last collection</dt>
+        <dd><span id="last-collect">No completed collection since the daemon started</span><span id="last-collect-age" class="sub"></span></dd>
+      </div>
+      <div class="fact">
+        <dt>Discovery pass</dt>
+        <dd><span id="pass-state">&mdash;</span><span id="pass-note" class="sub"></span></dd>
+      </div>
+      <div class="fact">
+        <dt>Sample interval</dt>
+        <dd><span id="sample-interval">&mdash;</span><span class="sub">Core collects on demand</span></dd>
+      </div>
+      <div class="fact">
+        <dt>Auto refresh</dt>
+        <dd><span id="refresh-interval">&mdash;</span><span class="sub">Marked stale after <span id="stale-after">&mdash;</span></span></dd>
+      </div>
+      <div class="fact">
+        <dt>History store</dt>
+        <dd><span id="history">&mdash;</span></dd>
+      </div>
+    </dl>
+    <p id="collector-message" class="message">Waiting for the first collection. The dashboard calls <code>m3tal.collect</code> as soon as it opens.</p>
+  </section>
 
-  <div class="panel">
-    <div class="panel-title">SAS/SATA Links</div>
-    <div class="empty">Link state, negotiated rate, and error counters will appear here.</div>
-  </div>
+  <section aria-labelledby="totals-heading">
+    <div class="section-head">
+      <h2 id="totals-heading">Observed records</h2>
+      <p class="hint">Counts come from one normalized observation set. A missing payload shows a dash, never zero.</p>
+    </div>
+    <div id="totals" class="tiles"></div>
+    <p id="totals-note" class="notice totals-note" hidden></p>
+  </section>
 
-  <div class="panel">
-    <div class="panel-title">Attached Drives</div>
-    <div class="empty">SAS/SCSI drive health reported through the controller will appear here.</div>
-  </div>
+  <section aria-labelledby="domains-heading">
+    <div class="section-head">
+      <h2 id="domains-heading">Health domains</h2>
+      <p class="hint">Each domain is graded from its own evidence. There is no combined health score.</p>
+    </div>
+    <div id="domains" class="domains"></div>
+  </section>
+
+  <section aria-labelledby="controllers-heading">
+    <div class="section-head">
+      <h2 id="controllers-heading">Controllers and PCIe links</h2>
+      <p class="hint">Maximum capability and negotiated link are separate evidence. Unavailable fields keep their state.</p>
+    </div>
+    <div id="controllers" class="controllers"><p class="empty">Waiting for the first collection.</p></div>
+  </section>
+
+  <section aria-labelledby="charts-heading">
+    <div class="section-head">
+      <h2 id="charts-heading">Session charts</h2>
+      <p class="hint">Samples come only from collections this page received. Reloading clears them; a missing value is a gap, not zero.</p>
+    </div>
+    <div class="charts">
+      <article class="card chart-card">
+        <div class="chart-head">
+          <div>
+            <h3>AER error totals</h3>
+            <p id="aer-chart-note">Cumulative error counters per adapter.</p>
+          </div>
+          <div class="segmented" role="group" aria-label="AER class">
+            <button class="segment" type="button" data-aer-class="correctable" aria-pressed="true">Correctable</button>
+            <button class="segment" type="button" data-aer-class="fatal" aria-pressed="false">Fatal</button>
+            <button class="segment" type="button" data-aer-class="nonfatal" aria-pressed="false">Non-fatal</button>
+            <button class="segment" type="button" data-aer-class="uncorrectable" aria-pressed="false">Uncorrectable</button>
+          </div>
+        </div>
+        <div id="aer-chart" class="chart-wrap"></div>
+        <ul id="aer-legend" class="legend" aria-label="AER chart legend"></ul>
+        <p class="chart-foot">Trends on the cards tell sticky (no new errors) apart from rising counters. Lines break at missing values or collection gaps.</p>
+      </article>
+      <article class="card chart-card">
+        <div class="chart-head">
+          <div>
+            <h3>Negotiated PCIe link</h3>
+            <p id="link-chart-note">Negotiated link per adapter.</p>
+          </div>
+          <div class="segmented" role="group" aria-label="Link measure">
+            <button class="segment" type="button" data-link-measure="width" aria-pressed="true">Width</button>
+            <button class="segment" type="button" data-link-measure="speed" aria-pressed="false">Speed</button>
+          </div>
+        </div>
+        <div id="link-chart" class="chart-wrap"></div>
+        <ul id="link-legend" class="legend" aria-label="PCIe link chart legend"></ul>
+        <p class="chart-foot">Width is in lanes; speed is in GT/s. A link that was not reported stays a gap. Lines break at missing values or collection gaps.</p>
+      </article>
+    </div>
+  </section>
+
+  <section aria-labelledby="topology-heading">
+    <div class="section-head">
+      <h2 id="topology-heading">SAS topology</h2>
+      <p class="hint">Relationships come from discovered port, PHY, expander, enclosure and device evidence. Unresolved links and unattached PHYs stay visible.</p>
+    </div>
+    <div class="card topology-card">
+      <div class="topology-head">
+        <div id="topology-summary" class="topology-summary">Waiting for the first collection.</div>
+        <div id="topology-mode" class="segmented" role="group" aria-label="Topology view">
+          <button class="segment" type="button" data-topology-view="map" aria-pressed="false">Topology</button>
+          <button class="segment" type="button" data-topology-view="compact" aria-pressed="false">Compact list</button>
+        </div>
+      </div>
+      <p id="topology-mode-note" class="hint"></p>
+      <div id="topology-notice" class="notice" role="status" hidden></div>
+      <div id="topology" class="topology-body"><p class="empty">Waiting for the first collection.</p></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="sources-heading">
+    <div class="card-head">
+      <h2 id="sources-heading">Collection sources</h2>
+      <span class="hint">One bounded sysfs pass and one kernel journal read</span>
+    </div>
+    <div id="event-source"><p class="empty">Waiting for the first collection.</p></div>
+    <h3 class="subhead">Sysfs discovery</h3>
+    <div id="sources"><p class="empty">Waiting for the first collection.</p></div>
+  </section>
+</main>
+
+<footer class="foot">
+  Read-only view. Data comes from <code>GET /api/v2/plugins/hba-monitor/collect</code>.
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var PLUGIN = 'hba-monitor';
+  var FALLBACK_REFRESH_SECONDS = 30;
+  var MIN_REFRESH_SECONDS = 5;
+  var MAX_REFRESH_SECONDS = 3600;
+  var MIN_STALE_SECONDS = 20;
+
+  var DOMAINS = [
+    { key: 'collector', label: 'Collector' },
+    { key: 'controller', label: 'Controller' },
+    { key: 'pcie', label: 'PCIe link' },
+    { key: 'sas_phy', label: 'SAS PHY' },
+    { key: 'device', label: 'Device' },
+    { key: 'sas_scsi', label: 'SAS/SCSI' },
+    { key: 'ata_smart', label: 'ATA SMART' },
+    { key: 'nvme', label: 'NVMe' }
+  ];
+
+  var TOTALS = [
+    { key: 'controllers', label: 'Controllers' },
+    { key: 'pcie_links', label: 'PCIe links' },
+    { key: 'sas_ports', label: 'SAS ports' },
+    { key: 'sas_phys', label: 'SAS PHYs' },
+    { key: 'enclosures', label: 'Enclosures' },
+    { key: 'storage_devices', label: 'HBA drives' },
+    { key: 'events', label: 'Events' },
+    { key: 'findings', label: 'Findings' },
+    { key: 'alerts', label: 'Alerts' }
+  ];
+
+  var SAMPLE_CAP = 240;
+  var SERIES_COLORS = ['#22d3ee', '#fbbf24', '#34d399', '#fb7185', '#a78bfa', '#60a5fa', '#f472b6', '#2dd4bf'];
+  var SERIES_DASHES = ['', '6 4', '2 4', '10 4 2 4'];
+  var AER_CLASSES = [
+    { key: 'correctable', label: 'Correctable' },
+    { key: 'fatal', label: 'Fatal' },
+    { key: 'nonfatal', label: 'Non-fatal' },
+    { key: 'uncorrectable', label: 'Uncorrectable' }
+  ];
+  var LINK_MEASURES = [
+    { key: 'width', label: 'Width', unit: 'lanes' },
+    { key: 'speed', label: 'Speed', unit: 'GT/s' }
+  ];
+  var PHY_COUNTERS = [
+    { key: 'invalid_dwords', label: 'Invalid DWORDs' },
+    { key: 'disparity_errors', label: 'Disparity errors' },
+    { key: 'loss_of_sync', label: 'Loss of sync' },
+    { key: 'reset_problems', label: 'Reset problems' },
+    { key: 'link_failures', label: 'Link failures' }
+  ];
+
+  var state = {
+    payload: null,
+    lastCollectMs: 0,
+    serverOffsetMs: 0,
+    refreshSeconds: FALLBACK_REFRESH_SECONDS,
+    staleAfterSeconds: FALLBACK_REFRESH_SECONDS * 2,
+    sampleIntervalSeconds: FALLBACK_REFRESH_SECONDS,
+    sampleGapMs: 3 * FALLBACK_REFRESH_SECONDS * 1000,
+    error: '',
+    loading: false,
+    lastFetchAt: 0,
+    pollTimer: null,
+    samples: [],
+    seriesMeta: {},
+    seriesOrder: 0,
+    aerClass: 'correctable',
+    linkMeasure: 'width',
+    topologyView: 'auto',
+    phyTransitions: {}
+  };
+
+  var TOPOLOGY_SOURCE_NAMES = ['pci', 'scsi_host', 'sas_phy', 'sas_port', 'sas_device', 'sas_expander', 'enclosure'];
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function el(tag, className, text) {
+    var element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined && text !== null) element.textContent = String(text);
+    return element;
+  }
+
+  function append(parent, child) {
+    if (child === null || child === undefined || child === false) return parent;
+    if (Array.isArray(child)) {
+      child.forEach(function (item) { append(parent, item); });
+      return parent;
+    }
+    if (typeof child === 'string' || typeof child === 'number') {
+      parent.appendChild(document.createTextNode(String(child)));
+      return parent;
+    }
+    parent.appendChild(child);
+    return parent;
+  }
+
+  function clearElement(container) {
+    if (container) container.replaceChildren();
+  }
+
+  function setContent(container, content) {
+    if (!container) return;
+    container.replaceChildren();
+    append(container, content);
+  }
+
+  function factRow(label, value) {
+    var row = el('div');
+    append(row, el('dt', '', label));
+    var valueCell = el('dd');
+    append(valueCell, value);
+    append(row, valueCell);
+    return row;
+  }
+
+  function tableCell(text, className, label) {
+    var cell = el('td', className, text);
+    if (label) cell.setAttribute('data-label', label);
+    return cell;
+  }
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function svgEl(tag, attrs, text) {
+    var element = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (name) {
+        element.setAttribute(name, String(attrs[name]));
+      });
+    }
+    if (text !== undefined && text !== null) element.textContent = String(text);
+    return element;
+  }
+
+  function apiToken() {
+    var fromQuery = new URLSearchParams(window.location.search).get('token');
+    if (fromQuery) {
+      try { localStorage.setItem('m3tal_token', fromQuery); } catch (error) { /* storage can be blocked */ }
+      return fromQuery;
+    }
+    try { return localStorage.getItem('m3tal_token') || 'change_me_api_token'; } catch (error) { return 'change_me_api_token'; }
+  }
+
+  function apiHeaders() {
+    var token = apiToken();
+    return {
+      'Content-Type': 'application/json',
+      'X-API-Token': token,
+      'Authorization': 'Bearer ' + token
+    };
+  }
+
+  function numberOrNull(value) {
+    var number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function formatCount(value) {
+    return typeof value === 'number' && Number.isFinite(value) ? String(value) : null;
+  }
+
+  function formatClock(milliseconds) {
+    var date = new Date(milliseconds);
+    if (isNaN(date.getTime())) {
+      return 'unknown time';
+    }
+    return date.toLocaleString();
+  }
+
+  function formatObservedAt(text) {
+    if (!text) {
+      return '';
+    }
+    var date = new Date(text);
+    return isNaN(date.getTime()) ? String(text) : date.toLocaleString();
+  }
+
+  function formatAge(seconds) {
+    var total = Math.max(0, Math.round(seconds));
+    if (total < 2) {
+      return 'just now';
+    }
+    if (total < 60) {
+      return total + ' s ago';
+    }
+    var minutes = Math.floor(total / 60);
+    if (minutes < 60) {
+      return minutes + ' min' + (total % 60 ? ' ' + (total % 60) + ' s' : '') + ' ago';
+    }
+    var hours = Math.floor(minutes / 60);
+    if (hours < 48) {
+      return hours + ' h' + (minutes % 60 ? ' ' + (minutes % 60) + ' min' : '') + ' ago';
+    }
+    var days = Math.floor(hours / 24);
+    return days + ' d' + (hours % 24 ? ' ' + (hours % 24) + ' h' : '') + ' ago';
+  }
+
+  function formatSeconds(seconds) {
+    var total = Math.max(0, Math.round(seconds));
+    if (total < 60) {
+      return total + ' s';
+    }
+    var minutes = Math.floor(total / 60);
+    if (minutes < 60) {
+      return minutes + ' min' + (total % 60 ? ' ' + (total % 60) + ' s' : '');
+    }
+    var hours = Math.floor(minutes / 60);
+    return hours + ' h' + (minutes % 60 ? ' ' + (minutes % 60) + ' min' : '');
+  }
+
+  function clampRefresh(seconds) {
+    if (!Number.isFinite(seconds)) {
+      return FALLBACK_REFRESH_SECONDS;
+    }
+    return Math.min(MAX_REFRESH_SECONDS, Math.max(MIN_REFRESH_SECONDS, Math.round(seconds)));
+  }
+
+  function findMetric(metrics, name) {
+    if (!Array.isArray(metrics)) {
+      return null;
+    }
+    for (var index = 0; index < metrics.length; index += 1) {
+      if (metrics[index] && metrics[index].name === name) {
+        return metrics[index];
+      }
+    }
+    return null;
+  }
+
+  function toneForStatus(status) {
+    switch (status) {
+      case 'ok': return 'good';
+      case 'degraded': return 'warn';
+      case 'unavailable': return 'bad';
+      default: return 'neutral';
+    }
+  }
+
+  function classForState(name) {
+    switch (name) {
+      case 'ok': return 'state-good';
+      case 'missing': return 'state-muted';
+      case 'unsupported': return 'state-muted';
+      case 'truncated':
+      case 'permission_denied':
+      case 'malformed': return 'state-warn';
+      case 'error': return 'state-bad';
+      default: return 'state-muted';
+    }
+  }
+
+  function ageSeconds() {
+    if (!state.lastCollectMs) {
+      return null;
+    }
+    return Math.max(0, (Date.now() + state.serverOffsetMs - state.lastCollectMs) / 1000);
+  }
+
+  function payloadHealth() {
+    var telemetry = state.payload && state.payload.telemetry;
+    var observations = telemetry && telemetry.observations;
+    return observations && observations.health ? observations.health : null;
+  }
+
+  function payloadDiscovery() {
+    var telemetry = state.payload && state.payload.telemetry;
+    return telemetry && telemetry.discovery ? telemetry.discovery : null;
+  }
+
+  function payloadSummary() {
+    var telemetry = state.payload && state.payload.telemetry;
+    var observations = telemetry && telemetry.observations;
+    return observations && observations.summary ? observations.summary : null;
+  }
+
+  function optionByKey(options, key) {
+    for (var index = 0; index < options.length; index += 1) {
+      if (options[index].key === key) {
+        return options[index];
+      }
+    }
+    return options[0];
+  }
+
+  function fieldStateName(field) {
+    return field && field.state ? field.state : 'missing';
+  }
+
+  function fieldOk(field) {
+    return !!(field && field.state === 'ok' && field.value !== undefined && field.value !== null && String(field.value) !== '');
+  }
+
+  function fieldMarkup(field) {
+    if (fieldOk(field)) {
+      return String(field.value);
+    }
+    return el('span', classForState(fieldStateName(field)), 'unavailable (' + fieldStateName(field) + ')');
+  }
+
+  function measurementNumber(measurement) {
+    if (!measurement || measurement.availability !== 'ok') {
+      return null;
+    }
+    if (measurement.value === undefined || measurement.value === null) {
+      return null;
+    }
+    var number = Number(measurement.value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function formatRate(value) {
+    if (!Number.isFinite(value)) {
+      return '0';
+    }
+    if (Math.abs(value) >= 1) {
+      return value.toFixed(2).replace(/\.?0+$/, '');
+    }
+    return value.toFixed(3).replace(/\.?0+$/, '');
+  }
+
+  function formatMetricValue(value) {
+    if (!Number.isFinite(value)) {
+      return '\u2014';
+    }
+    if (Math.abs(value - Math.round(value)) < 1e-9) {
+      return String(Math.round(value));
+    }
+    return String(Number(value.toFixed(2)));
+  }
+
+  function formatChartTime(milliseconds) {
+    var date = new Date(milliseconds);
+    if (isNaN(date.getTime())) {
+      return '';
+    }
+    return date.toLocaleTimeString();
+  }
+
+  function parseSpeedGT(raw) {
+    if (raw === null || raw === undefined) {
+      return null;
+    }
+    var match = /^\s*([0-9]+(?:\.[0-9]+)?)\s*GT\/s/.exec(String(raw));
+    return match ? Number(match[1]) : null;
+  }
+
+  function generationLabel(speedGT) {
+    switch (Math.round(speedGT * 10)) {
+      case 25: return 'Gen1';
+      case 50: return 'Gen2';
+      case 80: return 'Gen3';
+      case 160: return 'Gen4';
+      case 320: return 'Gen5';
+      case 640: return 'Gen6';
+      default: return '';
+    }
+  }
+
+  function adapterLinkSpec(speedField, widthField, downCheck) {
+    var speed = fieldOk(speedField) ? String(speedField.value) : null;
+    var width = fieldOk(widthField) ? String(widthField.value).trim() : null;
+    var speedGT = speed === null ? null : parseSpeedGT(speed);
+    var lanes = width !== null && /^[0-9]+$/.test(width) ? parseInt(width, 10) : null;
+    var parts = [];
+    if (speed === null) {
+      parts.push('speed: unavailable (' + fieldStateName(speedField) + ')');
+    } else if (speedGT === null) {
+      parts.push('speed: ' + speed + ' (malformed)');
+    } else {
+      parts.push(speed);
+    }
+    if (width === null) {
+      parts.push('width: unavailable (' + fieldStateName(widthField) + ')');
+    } else if (lanes === null) {
+      parts.push('width: ' + width + ' (malformed)');
+    } else {
+      parts.push(lanes + ' lane' + (lanes === 1 ? '' : 's'));
+    }
+    var detail = parts.join(' \u00b7 ');
+    if (downCheck && lanes === 0) {
+      return { value: 'down', detail: detail, ok: true };
+    }
+    if (speedGT === null || lanes === null) {
+      return { value: 'unavailable', detail: detail, ok: false };
+    }
+    var generation = generationLabel(speedGT);
+    return { value: (generation ? generation + ' ' : '') + 'x' + lanes, detail: detail, ok: true };
+  }
+
+  function linkTone(linkState) {
+    switch (linkState) {
+      case 'ok': return 'good';
+      case 'limited': return 'warn';
+      case 'down': return 'bad';
+      default: return 'neutral';
+    }
+  }
+
+  function linkValueClass(linkState) {
+    var tone = linkTone(linkState);
+    if (tone === 'neutral') {
+      return 'state-muted';
+    }
+    return 'state-' + tone;
+  }
+
+  function trendTone(trend) {
+    switch (trend) {
+      case 'clean': return 'good';
+      case 'rising': return 'bad';
+      case 'sticky': return 'warn';
+      case 'reset': return 'warn';
+      default: return 'neutral';
+    }
+  }
+
+  function trendText(trend) {
+    switch (trend) {
+      case 'clean': return 'clean';
+      case 'sticky': return 'sticky \u00b7 no new errors';
+      case 'rising': return 'rising';
+      case 'reset': return 'reset';
+      case 'baseline': return 'baseline';
+      case 'unavailable': return 'unavailable';
+      default: return trend || 'unavailable';
+    }
+  }
+
+  function payloadObservations() {
+    var telemetry = state.payload && state.payload.telemetry;
+    return telemetry && telemetry.observations ? telemetry.observations : null;
+  }
+
+  function transientPCIValue(controller) {
+    var transient = controller && controller.identity && Array.isArray(controller.identity.transient) ? controller.identity.transient : [];
+    for (var index = 0; index < transient.length; index += 1) {
+      if (transient[index] && transient[index].kind === 'pci_address' && transient[index].value) {
+        return transient[index].value;
+      }
+    }
+    return '';
+  }
+
+  function adapterLabel(adapter) {
+    var family = adapter.family && adapter.family !== 'unknown' ? adapter.family : 'unknown family';
+    var model = adapter.model && adapter.model !== 'unknown' ? ' ' + adapter.model : '';
+    return family + model + ' \u00b7 ' + (adapter.pci_address || 'PCI address not reported');
+  }
+
+  function observationIndex() {
+    var observations = payloadObservations();
+    var controllers = observations && Array.isArray(observations.controllers) ? observations.controllers : [];
+    var links = observations && Array.isArray(observations.pcie_links) ? observations.pcie_links : [];
+    var controllerByPCI = {};
+    var controllerByKey = {};
+    var linkByKey = {};
+    controllers.forEach(function (controller) {
+      if (!controller) {
+        return;
+      }
+      if (controller.key) {
+        controllerByKey[controller.key] = controller;
+      }
+      var pci = transientPCIValue(controller);
+      if (pci) {
+        controllerByPCI[pci] = controller;
+      }
+    });
+    links.forEach(function (link) {
+      if (link && link.controller_key) {
+        linkByKey[link.controller_key] = link;
+      }
+    });
+    return {
+      observations: observations,
+      controllers: controllers,
+      links: links,
+      controllerByPCI: controllerByPCI,
+      controllerByKey: controllerByKey,
+      linkByKey: linkByKey
+    };
+  }
+
+  function adapterControllerKey(adapter, index) {
+    var controller = index.controllerByPCI[adapter.pci_address];
+    if (controller && controller.key) {
+      return controller.key;
+    }
+    return 'pci:' + (adapter.pci_address || 'unknown');
+  }
+
+  function aerCell(definition, aerState, trend) {
+    var record = aerState || {};
+    var total = fieldOk(record.total)
+      ? String(record.total.value)
+      : el('span', classForState(fieldStateName(record.total)), 'unavailable (' + fieldStateName(record.total) + ')');
+    var deltaState = record.delta_state || 'unavailable';
+    var trendState = record.trend || 'unavailable';
+    var deltaText;
+    if (deltaState === 'ok' && typeof record.delta === 'number') {
+      deltaText = (record.delta > 0 ? '+' + record.delta : String(record.delta)) + ' since previous pass';
+    } else if (deltaState === 'baseline') {
+      deltaText = 'baseline \u00b7 no previous pass';
+    } else if (deltaState === 'reset') {
+      deltaText = 'reset \u00b7 counter decreased';
+    } else {
+      deltaText = 'delta unavailable';
+    }
+    var notes = [];
+    if (trend && typeof trend.samples === 'number' && trend.samples > 0) {
+      notes.push(trend.samples + ' sample' + (trend.samples === 1 ? '' : 's'));
+    }
+    if (trend && typeof trend.coverage_seconds === 'number' && trend.coverage_seconds > 0) {
+      notes.push(formatSeconds(trend.coverage_seconds) + ' window');
+    }
+    if (trend && typeof trend.rate_per_second === 'number' && Number.isFinite(trend.rate_per_second)) {
+      notes.push(formatRate(trend.rate_per_second) + '/s');
+    }
+    if (trend && trend.gap) {
+      notes.push('gap in samples');
+    }
+    if (record.previous_at) {
+      notes.push('previous ' + formatObservedAt(record.previous_at));
+    }
+    var cell = el('div', 'aer-cell');
+    append(cell, el('span', 'label', definition.label));
+    var totalBox = el('div', 'total');
+    append(totalBox, total);
+    append(cell, totalBox);
+    append(cell, el('div', 'delta', deltaText));
+    var trendBox = el('div');
+    append(trendBox, el('span', 'chip small ' + trendTone(trendState), trendText(trendState)));
+    append(cell, trendBox);
+    if (notes.length) append(cell, el('div', 'trend-note', notes.join(' \u00b7 ')));
+    return cell;
+  }
+
+  function controllerCard(adapter, index) {
+    var pcie = adapter.pcie || {};
+    var link = pcie.link || {};
+    var aer = pcie.aer || {};
+    var key = adapterControllerKey(adapter, index);
+    var controller = index.controllerByKey[key] || index.controllerByPCI[adapter.pci_address] || null;
+    var linkObservation = index.linkByKey[key] || null;
+    var linkState = link.state || 'unknown';
+    var capability = adapterLinkSpec(link.max_speed, link.max_width, false);
+    var negotiated = adapterLinkSpec(link.current_speed, link.current_width, true);
+    var family = adapter.family && adapter.family !== 'unknown' ? adapter.family : 'unknown family';
+    var model = adapter.model && adapter.model !== 'unknown' ? ' ' + adapter.model : '';
+    var title = family + model;
+    var chips = [
+      el('span', 'chip ' + (adapter.supported ? 'good' : 'neutral'), adapter.supported ? 'registry supported' : 'unsupported adapter'),
+      el('span', 'chip ' + linkTone(linkState), 'link ' + linkState)
+    ];
+
+    var pciIDs = el('span', 'mono');
+    append(pciIDs, (adapter.vendor_id || 'not reported') + ':' + (adapter.device_id || 'not reported'));
+    if (adapter.subsystem_vendor || adapter.subsystem_device) {
+      append(pciIDs, ' ');
+      append(pciIDs, el('span', 'state-muted', '(subsystem ' + (adapter.subsystem_vendor || '?') + ':' + (adapter.subsystem_device || '?') + ')'));
+    }
+    var hosts = Array.isArray(adapter.hosts) && adapter.hosts.length ? adapter.hosts.join(', ') : 'none';
+    var facts = el('dl', 'controller-facts');
+    append(facts, factRow('PCI address', el('span', 'mono', adapter.pci_address || 'not reported')));
+    append(facts, factRow('PCI IDs', pciIDs));
+    append(facts, factRow('Driver', fieldMarkup(adapter.driver)));
+    append(facts, factRow('Firmware', fieldMarkup(adapter.firmware)));
+    append(facts, factRow('SAS address', fieldMarkup(adapter.sas_address)));
+    append(facts, factRow('Host PHYs', fieldMarkup(adapter.phys)));
+    append(facts, factRow('Product', fieldMarkup(adapter.product)));
+    append(facts, factRow('SCSI hosts', hosts));
+
+    var linkMarkup = el('div', 'link-pair');
+    var capabilityBox = el('div', 'link-box capability');
+    append(capabilityBox, el('span', 'label', 'Maximum capability'));
+    append(capabilityBox, el('div', 'value', capability.value));
+    append(capabilityBox, el('div', 'detail', capability.detail));
+    append(linkMarkup, capabilityBox);
+    var negotiatedBox = el('div', 'link-box negotiated');
+    append(negotiatedBox, el('span', 'label', 'Negotiated link'));
+    append(negotiatedBox, el('div', 'value ' + linkValueClass(linkState), negotiated.value));
+    append(negotiatedBox, el('div', 'detail', negotiated.detail));
+    append(linkMarkup, negotiatedBox);
+    var linkNotes = [];
+    if (link.changed) {
+      linkNotes.push(el('p', 'link-note warn', 'Link changed' + (link.changed_at ? ' at ' + formatObservedAt(link.changed_at) : '') +
+        ': ' + (link.previous || 'previous value not reported') + ' \u2192 ' + negotiated.value + '.'));
+    } else if (link.baseline) {
+      linkNotes.push(el('p', 'link-note', 'First observation for this link (baseline); no change to compare yet.'));
+    } else if (linkState === 'unknown') {
+      linkNotes.push(el('p', 'link-note', 'Link comparison is unavailable for this pass; no change conclusion can be drawn.'));
+    } else {
+      linkNotes.push(el('p', 'link-note', 'No link change observed in the last pass.'));
+    }
+    if (link.detail) {
+      linkNotes.push(el('p', 'link-note', link.detail));
+    }
+
+    var aerGrid = el('div', 'aer-grid');
+    AER_CLASSES.forEach(function (definition) {
+      var trend = linkObservation && linkObservation.counter_trends ? linkObservation.counter_trends[definition.key] : null;
+      append(aerGrid, aerCell(definition, aer[definition.key], trend));
+    });
+
+    var identityNote;
+    if (!index.observations) {
+      identityNote = el('p', 'link-note', 'Controller identity and history key were not reported in this payload.');
+    } else if (controller && controller.identity) {
+      var identity = controller.identity;
+      var status = identity.status || 'unknown';
+      var tone = identity.correlatable ? '' : ' warn';
+      var keyNote = identity.correlatable && identity.stable_id
+        ? 'Chart lines and history use this key, so a replacement controller with a different SAS address starts a new line.'
+        : 'This identity is not stable; history cannot separate a replaced controller at this PCI address.';
+      identityNote = el('p', 'link-note' + tone);
+      append(identityNote, 'Identity: ');
+      append(identityNote, identity.stable_id ? el('code', '', identity.stable_id) : 'no stable ID');
+      append(identityNote, ' (' + status + ')' + (identity.detail ? ' \u2014 ' + identity.detail : '') + '. ' + keyNote);
+    } else {
+      identityNote = el('p', 'link-note', 'The normalized observations did not include this controller; identity is not confirmed for this pass.');
+    }
+
+    var eventsNodes = [];
+    var eventSource = state.payload.telemetry && state.payload.telemetry.event_source;
+    if (!index.observations || !Array.isArray(index.observations.events)) {
+      eventsNodes.push(el('p', 'empty', 'Associated events are not in this payload.'));
+    } else {
+      var events = index.observations.events.filter(function (event) {
+        return event && event.controller_key === key;
+      }).sort(function (left, right) {
+        return String(right.observed_at || '').localeCompare(String(left.observed_at || ''));
+      });
+      if (events.length === 0) {
+        eventsNodes.push(el('p', 'empty', 'No events associated with this controller in this pass.'));
+        if (eventSource && eventSource.state && eventSource.state !== 'ok') {
+          eventsNodes.push(el('p', 'link-note warn', 'Kernel event source is ' + eventSource.state + '; no events is not evidence that this controller was quiet.'));
+        }
+      } else {
+        var eventsList = el('ul', 'mini-list');
+        events.slice(0, 3).forEach(function (event) {
+          var meta = [event.severity || 'unknown', event.type || 'event', formatObservedAt(event.observed_at)].filter(Boolean).join(' \u00b7 ');
+          var item = el('li');
+          append(item, el('span', 'meta', meta));
+          append(item, el('br'));
+          append(item, event.message || 'No message.');
+          append(eventsList, item);
+        });
+        eventsNodes.push(eventsList);
+        if (events.length > 3) eventsNodes.push(el('p', 'chart-foot', 'Showing 3 of ' + events.length + ' events.'));
+      }
+    }
+
+    var findingsNodes = [];
+    if (!index.observations || !Array.isArray(index.observations.findings)) {
+      findingsNodes.push(el('p', 'empty', 'Associated findings are not in this payload.'));
+    } else {
+      var findings = index.observations.findings.filter(function (finding) {
+        return finding && finding.subject_key === key;
+      }).sort(function (left, right) {
+        return String(right.observed_at || '').localeCompare(String(left.observed_at || ''));
+      });
+      if (findings.length === 0) {
+        findingsNodes.push(el('p', 'empty', 'No findings for this controller in this pass.'));
+      } else {
+        var findingsList = el('ul', 'mini-list');
+        findings.slice(0, 3).forEach(function (finding) {
+          var meta = [finding.severity || 'unknown', finding.code || 'finding', formatObservedAt(finding.observed_at)].filter(Boolean).join(' \u00b7 ');
+          var item = el('li');
+          append(item, el('span', 'meta', meta));
+          append(item, el('br'));
+          append(item, finding.message || 'No message.');
+          append(findingsList, item);
+        });
+        findingsNodes.push(findingsList);
+        if (findings.length > 3) findingsNodes.push(el('p', 'chart-foot', 'Showing 3 of ' + findings.length + ' findings.'));
+      }
+    }
+
+    var card = el('article', 'controller-card');
+    card.setAttribute('aria-label', title + ' at ' + (adapter.pci_address || 'unknown PCI address'));
+    var head = el('div', 'controller-head');
+    var titleWrap = el('div', 'controller-title');
+    append(titleWrap, el('h3', '', title));
+    append(titleWrap, el('p', '', adapter.pci_address || 'PCI address not reported'));
+    append(head, titleWrap);
+    var chipRow = el('div', 'chip-row');
+    append(chipRow, chips);
+    append(head, chipRow);
+    append(card, head);
+    append(card, facts);
+    append(card, identityNote);
+
+    var linkSection = el('div');
+    append(linkSection, el('h3', 'subhead', 'PCIe link'));
+    append(linkSection, linkMarkup);
+    append(linkSection, linkNotes);
+    append(card, linkSection);
+
+    var aerSection = el('div');
+    append(aerSection, el('h3', 'subhead', 'AER counters'));
+    append(aerSection, aerGrid);
+    append(card, aerSection);
+
+    var eventsSection = el('div');
+    append(eventsSection, el('h3', 'subhead', 'Associated events'));
+    append(eventsSection, eventsNodes);
+    append(card, eventsSection);
+
+    var findingsSection = el('div');
+    append(findingsSection, el('h3', 'subhead', 'Associated findings'));
+    append(findingsSection, findingsNodes);
+    append(card, findingsSection);
+    return card;
+  }
+
+  function transientValue(identity, kind) {
+    var transient = identity && Array.isArray(identity.transient) ? identity.transient : [];
+    for (var index = 0; index < transient.length; index += 1) {
+      if (transient[index] && transient[index].kind === kind && transient[index].value) {
+        return String(transient[index].value);
+      }
+    }
+    return '';
+  }
+
+  function sysfsBasename(identity, prefix) {
+    var path = transientValue(identity, 'sysfs_path');
+    if (!path || path.indexOf(prefix) !== 0) return '';
+    return path.split('/').pop() || '';
+  }
+
+  function measurementIssue(measurement) {
+    var availability = (measurement && measurement.availability) || 'unknown';
+    return availability === 'unavailable' ? 'unavailable' : 'unavailable (' + availability + ')';
+  }
+
+  function measurementText(measurement) {
+    if (measurement && measurement.availability === 'ok') {
+      if (measurement.value !== undefined && measurement.value !== null) {
+        return formatMetricValue(Number(measurement.value)) + (measurement.unit ? ' ' + measurement.unit : '');
+      }
+      if (measurement.text) return String(measurement.text);
+      return 'ok';
+    }
+    return measurementIssue(measurement);
+  }
+
+  function measurementShortText(measurement) {
+    if (measurement && measurement.availability === 'ok') {
+      if (measurement.value !== undefined && measurement.value !== null) {
+        return formatMetricValue(Number(measurement.value));
+      }
+      if (measurement.text) return String(measurement.text);
+      return 'ok';
+    }
+    return measurementIssue(measurement);
+  }
+
+  function rawFieldText(field) {
+    return fieldOk(field) ? String(field.value) : 'unavailable (' + fieldStateName(field) + ')';
+  }
+
+  function topologyIdentityChip(identity) {
+    if (!identity) return el('span', 'chip small neutral', 'identity not reported');
+    var status = identity.status || 'unknown';
+    var tone = identity.correlatable ? 'good' : (status === 'ambiguous' || status === 'conflicted' ? 'warn' : 'neutral');
+    return el('span', 'chip small ' + tone, 'identity ' + status);
+  }
+
+  function topologyIdentityNote(identity) {
+    if (!identity) return el('p', 'unresolved-note neutral', 'No identity record was reported for this entry.');
+    var note = el('p', 'unresolved-note ' + (identity.correlatable ? 'neutral' : 'warn'));
+    append(note, 'Identity: ');
+    append(note, identity.stable_id ? el('code', '', identity.stable_id) : 'no stable ID');
+    append(note, ' (' + (identity.status || 'unknown') + ')' + (identity.detail ? ' \u2014 ' + identity.detail : ''));
+    return note;
+  }
+
+  function topologyCountChip(label, count) {
+    return el('span', 'chip small neutral', count + ' ' + label);
+  }
+
+  function portStateTone(stateName) {
+    switch (stateName) {
+      case 'active': return 'good';
+      case 'partial': return 'warn';
+      default: return 'neutral';
+    }
+  }
+
+  function controllerLabelFromRecord(controller, pci) {
+    var family = controller.family && controller.family !== 'unknown' ? controller.family : 'Unknown controller';
+    var model = controller.model && controller.model !== 'unknown' ? ' ' + controller.model : '';
+    return family + model + (pci ? ' \u00b7 ' + pci : '');
+  }
+
+  function phyCounterEntries(phy) {
+    return PHY_COUNTERS.map(function (counter) {
+      return {
+        definition: counter,
+        measurement: phy.counters ? phy.counters[counter.key] : null,
+        trend: phy.counterTrends ? phy.counterTrends[counter.key] : null
+      };
+    });
+  }
+
+  function phyCounterTrendInfo(trend) {
+    if (!trend) {
+      return { state: 'unavailable', tone: 'baseline', badge: 'unavailable', note: 'No counter trend was reported for this pass.' };
+    }
+    var stateName = trend.state || 'unavailable';
+    var deltaValue = typeof trend.delta === 'number' && isFinite(trend.delta) ? formatMetricValue(trend.delta) : '';
+    var resetNote = trend.gap && stateName !== 'reset'
+      ? ' Counter reset or counter baseline broke between passes; the cumulative total is not compared across the reset.'
+      : '';
+    switch (stateName) {
+      case 'ok':
+        if (deltaValue) {
+          var rate = typeof trend.rate_per_second === 'number' && isFinite(trend.rate_per_second) ? formatRate(trend.rate_per_second) + ' ' + (trend.unit || 'events') + '/s' : '\u2014';
+          var window = typeof trend.coverage_seconds === 'number' && isFinite(trend.coverage_seconds) ? formatSeconds(trend.coverage_seconds) : '\u2014';
+          return { state: stateName, tone: trend.delta > 0 ? 'up' : 'zero', badge: trend.delta > 0 ? '+' + deltaValue : deltaValue, note: 'Delta over ' + window + ' \u00b7 ' + rate + resetNote };
+        }
+        return { state: stateName, tone: 'zero', badge: 'compared', note: 'Delta unavailable for this pass' + resetNote };
+      case 'baseline':
+        return { state: stateName, tone: 'baseline', badge: 'baseline', note: 'First observation; no delta yet' + resetNote };
+      case 'reset':
+        return { state: stateName, tone: 'baseline', badge: 'reset', note: 'Counter reset since the previous pass; baseline restarted; the cumulative total is not compared across the reset.' };
+      case 'wrap':
+        if (deltaValue) {
+          return { state: stateName, tone: trend.delta > 0 ? 'up' : 'zero', badge: (trend.delta > 0 ? '+' + deltaValue : deltaValue) + ' (wrap)', note: 'Counter wrapped; delta is computed across the wrap' + resetNote };
+        }
+        return { state: stateName, tone: 'baseline', badge: 'wrap', note: 'Counter wrapped; delta unavailable' + resetNote };
+      default:
+        return { state: stateName, tone: 'baseline', badge: stateName, note: 'Delta unavailable for this pass' + resetNote };
+    }
+  }
+
+  function phyChangeSummary(phy) {
+    var positive = [];
+    var hasKnownZero = false;
+    var hasBaseline = false;
+    var hasReset = false;
+    phyCounterEntries(phy).forEach(function (entry) {
+      var trend = entry.trend;
+      var info = phyCounterTrendInfo(trend);
+      if ((trend && (trend.state === 'ok' || trend.state === 'wrap')) && typeof trend.delta === 'number') {
+        if (trend.delta > 0) {
+          positive.push(entry.definition.label + ' ' + info.badge + (trend.state === 'wrap' ? ' (wrap)' : ''));
+        } else {
+          hasKnownZero = true;
+        }
+      } else if (trend && trend.state === 'reset') {
+        hasReset = true;
+      } else if (trend && trend.state === 'baseline') {
+        hasBaseline = true;
+      }
+    });
+    if (positive.length) return 'Change since previous pass: ' + positive.join(', ');
+    if (hasReset) return 'Change since previous pass: counter reset';
+    if (hasKnownZero) return 'Change since previous pass: no new error counts';
+    if (hasBaseline) return 'Change since previous pass: baseline (first observation)';
+    return 'Change since previous pass: unavailable';
+  }
+
+  function phyCurrentLabel(phy, view) {
+    var portName = phy.portKey && view.portsByKey[phy.portKey] ? view.portsByKey[phy.portKey].name : 'unassigned';
+    var attached = measurementText(phy.attachedSASAddress);
+    if (attached.indexOf('unavailable') === 0) attached = 'none';
+    return 'port=' + portName + ' rate=' + measurementText(phy.negotiatedRate) + ' attached=' + attached;
+  }
+
+  function phyTransitionSummary(phy, view) {
+    var last = state.phyTransitions ? state.phyTransitions[phy.key] : null;
+    if (!last) {
+      return 'Last transition: none reported while this page was open';
+    }
+    var when = last.changedAt ? formatObservedAt(last.changedAt) : 'time not reported';
+    var summary = 'Last transition: ' + when + ' from ' + (last.previousLinkState || 'previous state not reported');
+    if (phy.changed) {
+      summary += '; now ' + phyCurrentLabel(phy, view);
+    }
+    return summary;
+  }
+
+  function rememberPhyTransitions(observations, topologyComplete) {
+    if (!observations || !Array.isArray(observations.sas_phys)) return;
+    var current = {};
+    observations.sas_phys.forEach(function (phy) {
+      if (!phy || !phy.key) return;
+      current[phy.key] = true;
+      if (phy.changed) {
+        state.phyTransitions[phy.key] = {
+          changedAt: phy.changed_at || '',
+          previousLinkState: phy.previous_link_state || ''
+        };
+      }
+    });
+    if (!topologyComplete) return;
+    Object.keys(state.phyTransitions).forEach(function (key) {
+      if (!current[key]) delete state.phyTransitions[key];
+    });
+  }
+
+  function buildTopologyView() {
+    var observations = payloadObservations();
+    var discovery = payloadDiscovery();
+    var rawTopology = discovery && discovery.topology && typeof discovery.topology === 'object' ? discovery.topology : null;
+    var raw = {
+      phys: rawTopology && Array.isArray(rawTopology.phys) ? rawTopology.phys : [],
+      ports: rawTopology && Array.isArray(rawTopology.ports) ? rawTopology.ports : [],
+      devices: rawTopology && Array.isArray(rawTopology.sas_devices) ? rawTopology.sas_devices : [],
+      expanders: rawTopology && Array.isArray(rawTopology.expanders) ? rawTopology.expanders : [],
+      enclosures: rawTopology && Array.isArray(rawTopology.enclosures) ? rawTopology.enclosures : [],
+      changes: rawTopology && Array.isArray(rawTopology.changes) ? rawTopology.changes : [],
+      complete: rawTopology ? rawTopology.complete !== false : false
+    };
+    var topoObservations = observations && Array.isArray(observations.sas_ports) && Array.isArray(observations.sas_phys);
+    var controllerRecords = observations && Array.isArray(observations.controllers) ? observations.controllers : [];
+    var adapterRecords = discovery && Array.isArray(discovery.adapters) ? discovery.adapters : [];
+    var portRecords = observations && Array.isArray(observations.sas_ports) ? observations.sas_ports : [];
+    var phyRecords = observations && Array.isArray(observations.sas_phys) ? observations.sas_phys : [];
+    var enclosureRecords = observations && Array.isArray(observations.enclosures) ? observations.enclosures : [];
+    var deviceRecords = observations && Array.isArray(observations.storage_devices) ? observations.storage_devices : [];
+
+    var controllerByKey = {};
+    var controllerOrder = [];
+    var controllerKeyByPCI = {};
+    function ensureController(key, label, pci) {
+      var resolvedKey = key || 'hba:controller:local:unknown';
+      var entry = controllerByKey[resolvedKey];
+      if (!entry) {
+        entry = {
+          key: resolvedKey, label: label || resolvedKey, pci: pci || '',
+          identity: null, ports: [], phys: [], expanders: [], enclosures: [],
+          unattachedPHYs: [], unresolvedExpanderPorts: [], unresolvedDevices: []
+        };
+        controllerByKey[resolvedKey] = entry;
+        controllerOrder.push(resolvedKey);
+      } else {
+        if (label && (!entry.label || entry.label === entry.key)) entry.label = label;
+        if (!entry.pci && pci) entry.pci = pci;
+      }
+      if (pci) controllerKeyByPCI[pci] = resolvedKey;
+      return entry;
+    }
+    controllerRecords.forEach(function (controller) {
+      if (!controller) return;
+      var pci = transientValue(controller.identity, 'pci_address');
+      var entry = ensureController(controller.key, controllerLabelFromRecord(controller, pci), pci);
+      entry.identity = controller.identity || null;
+      entry.label = controllerLabelFromRecord(controller, pci);
+    });
+    adapterRecords.forEach(function (adapter) {
+      if (!adapter) return;
+      var pci = adapter.pci_address || '';
+      var key = controllerKeyByPCI[pci] || ('pci:' + (pci || 'unknown'));
+      var entry = controllerByKey[key];
+      if (!entry) entry = ensureController(key, adapterLabel(adapter), pci);
+      if (adapterLabel(adapter)) entry.label = adapterLabel(adapter);
+      if (pci) controllerKeyByPCI[pci] = key;
+    });
+    function controllerKeyForPCI(pci) {
+      if (!pci) return 'hba:controller:local:unknown';
+      return controllerKeyByPCI[pci] || ('hba:controller:local:pci:' + pci);
+    }
+
+    var rawPHYByName = {};
+    raw.phys.forEach(function (item) { if (item && item.name) rawPHYByName[item.name] = item; });
+    var rawPortByName = {};
+    raw.ports.forEach(function (item) { if (item && item.name) rawPortByName[item.name] = item; });
+
+    var ports = [];
+    var portsByKey = {};
+    portRecords.forEach(function (port) {
+      if (!port) return;
+      var name = sysfsBasename(port.identity, '/sys/class/sas_port/') || String(port.key || '').split('.').pop();
+      var rawPort = rawPortByName[name] || null;
+      var pci = transientValue(port.identity, 'pci_address') || (rawPort && rawPort.pci_address) || '';
+      var controller = ensureController(port.controller_key || controllerKeyForPCI(pci), '', pci);
+      var entry = {
+        key: port.key || ('port:' + name),
+        name: name || port.key || 'port',
+        controllerKey: controller.key,
+        kind: port.kind || (rawPort && rawPort.kind) || 'host',
+        raw: rawPort,
+        endpointName: rawPort && rawPort.endpoint_name ? String(rawPort.endpoint_name) : '',
+        endpointAmbiguous: !!(port.endpoint_ambiguous || (rawPort && rawPort.endpoint_ambiguous)),
+        parentPortKey: port.parent_port_key || '',
+        parentPortName: rawPort && rawPort.parent_port_name ? String(rawPort.parent_port_name) : '',
+        phyKeys: Array.isArray(port.phy_keys) ? port.phy_keys.slice() : [],
+        deviceKeys: Array.isArray(port.device_keys) ? port.device_keys.slice() : [],
+        sasAddress: port.sas_address,
+        numPHYs: port.num_phys,
+        state: port.state || 'unknown',
+        changed: !!port.changed,
+        previousState: port.previous_state || '',
+        changedAt: port.changed_at || '',
+        identity: port.identity || null,
+        expander: null
+      };
+      controller.ports.push(entry);
+      ports.push(entry);
+      portsByKey[entry.key] = entry;
+    });
+
+    var phys = [];
+    var physByKey = {};
+    var physByName = {};
+    phyRecords.forEach(function (phy) {
+      if (!phy) return;
+      var name = sysfsBasename(phy.identity, '/sys/class/sas_phy/') || String(phy.key || '').split('.').pop();
+      var rawPHY = rawPHYByName[name] || null;
+      var pci = transientValue(phy.identity, 'pci_address') || (rawPHY && rawPHY.pci_address) || '';
+      var controller = ensureController(phy.controller_key || controllerKeyForPCI(pci), '', pci);
+      var entry = {
+        key: phy.key || ('phy:' + name), name: name || phy.key || 'phy',
+        controllerKey: controller.key,
+        kind: phy.kind || (rawPHY && rawPHY.kind) || 'host',
+        raw: rawPHY,
+        portKey: phy.port_key || '',
+        index: phy.index,
+        phyIdentifier: phy.phy_identifier,
+        sasAddress: phy.sas_address,
+        attachedSASAddress: phy.attached_sas_address,
+        negotiatedRate: phy.negotiated_rate,
+        linkState: phy.link_state || 'unknown',
+        counters: {
+          invalid_dwords: phy.invalid_dwords,
+          disparity_errors: phy.disparity_errors,
+          loss_of_sync: phy.loss_of_sync,
+          reset_problems: phy.reset_problems,
+          link_failures: phy.link_failures
+        },
+        counterTrends: phy.counter_trends && typeof phy.counter_trends === 'object' ? phy.counter_trends : {},
+        changed: !!phy.changed,
+        previousLinkState: phy.previous_link_state || '',
+        changedAt: phy.changed_at || '',
+        observedAt: phy.observed_at || '',
+        identity: phy.identity || null
+      };
+      controller.phys.push(entry);
+      phys.push(entry);
+      physByKey[entry.key] = entry;
+      physByName[entry.name] = entry;
+    });
+
+    var enclosures = [];
+    enclosureRecords.forEach(function (enclosure) {
+      if (!enclosure) return;
+      var name = sysfsBasename(enclosure.identity, '/sys/class/enclosure/') || String(enclosure.key || '').split('.').pop();
+      var pci = transientValue(enclosure.identity, 'pci_address') || '';
+      var controller = ensureController(enclosure.controller_key || controllerKeyForPCI(pci), '', pci);
+      var entry = {
+        key: enclosure.key || ('enclosure:' + name), name: name || enclosure.key || 'enclosure',
+        controllerKey: controller.key, slots: enclosure.slots, sasAddress: enclosure.sas_address,
+        state: enclosure.state || 'unknown', changed: !!enclosure.changed, changedAt: enclosure.changed_at || '',
+        identity: enclosure.identity || null
+      };
+      controller.enclosures.push(entry);
+      enclosures.push(entry);
+    });
+
+    var devicesByKey = {};
+    deviceRecords.forEach(function (device) { if (device && device.key) devicesByKey[device.key] = device; });
+
+    var expanders = [];
+    var expandersByName = {};
+    raw.expanders.forEach(function (item) {
+      if (!item || !item.name) return;
+      var pci = item.pci_address || '';
+      var controller = ensureController(controllerKeyForPCI(pci), '', pci);
+      var entry = {
+        key: 'raw-expander:' + item.name, name: item.name, controllerKey: controller.key,
+        sasAddressField: item.sas_address || null,
+        phyNames: Array.isArray(item.phy_names) ? item.phy_names.slice() : [],
+        portNames: Array.isArray(item.port_names) ? item.port_names.slice() : [],
+        changed: !!item.changed, changedAt: item.changed_at || '',
+        hostPortKey: '', hostPortResolved: false, childPorts: [], unlinkedPHYs: [],
+        missingPHYNames: [], missingPortNames: []
+      };
+      controller.expanders.push(entry);
+      expanders.push(entry);
+      expandersByName[entry.name] = entry;
+    });
+
+    expanders.forEach(function (expander) {
+      expander.missingPHYNames = expander.phyNames.filter(function (name) { return !physByName[name]; });
+      expander.missingPortNames = expander.portNames.filter(function (name) {
+        return !ports.some(function (port) { return port.name === name && port.controllerKey === expander.controllerKey; });
+      });
+    });
+
+    ports.forEach(function (port) {
+      if (port.kind !== 'expander') return;
+      var owner = null;
+      if (port.raw && port.raw.endpoint_name && expandersByName[port.raw.endpoint_name]) {
+        owner = expandersByName[port.raw.endpoint_name];
+      }
+      if (!owner) {
+        for (var index = 0; index < expanders.length; index += 1) {
+          var candidate = expanders[index];
+          if (candidate.controllerKey === port.controllerKey && candidate.portNames.indexOf(port.name) !== -1) {
+            owner = candidate;
+            break;
+          }
+        }
+      }
+      if (!owner && port.parentPortKey && portsByKey[port.parentPortKey]) {
+        var parent = portsByKey[port.parentPortKey];
+        if (parent.endpointName && expandersByName[parent.endpointName]) owner = expandersByName[parent.endpointName];
+      }
+      if (owner) {
+        port.expander = owner;
+        owner.childPorts.push(port);
+      }
+    });
+
+    expanders.forEach(function (expander) {
+      var host = null;
+      ports.forEach(function (port) {
+        if (host || port.kind === 'expander') return;
+        if (port.endpointName && port.endpointName === expander.name) host = port;
+      });
+      if (!host) {
+        for (var index = 0; index < expander.childPorts.length; index += 1) {
+          var parentKey = expander.childPorts[index].parentPortKey;
+          if (parentKey && portsByKey[parentKey] && portsByKey[parentKey].kind !== 'expander') {
+            host = portsByKey[parentKey];
+            break;
+          }
+        }
+      }
+      if (host) {
+        expander.hostPortKey = host.key;
+        expander.hostPortResolved = true;
+      }
+    });
+
+    phys.forEach(function (phy) {
+      if (phy.portKey && portsByKey[phy.portKey]) return;
+      for (var index = 0; index < expanders.length; index += 1) {
+        var expander = expanders[index];
+        if (expander.controllerKey === phy.controllerKey && expander.phyNames.indexOf(phy.name) !== -1) {
+          expander.unlinkedPHYs.push(phy);
+          return;
+        }
+      }
+      controllerByKey[phy.controllerKey].unattachedPHYs.push(phy);
+    });
+
+    ports.forEach(function (port) {
+      if (port.kind === 'expander' && !port.expander) {
+        controllerByKey[port.controllerKey].unresolvedExpanderPorts.push(port);
+      }
+    });
+
+    var linkedEndpoints = {};
+    ports.forEach(function (port) {
+      if (port.endpointName && port.deviceKeys.length > 0) linkedEndpoints[port.endpointName] = true;
+    });
+    raw.devices.forEach(function (item) {
+      if (!item || !item.name || linkedEndpoints[item.name]) return;
+      var pci = item.pci_address || '';
+      var controller = ensureController(controllerKeyForPCI(pci), '', pci);
+      controller.unresolvedDevices.push(item);
+    });
+
+    var changes = raw.changes.slice().sort(function (left, right) {
+      return String(right && right.changed_at || '').localeCompare(String(left && left.changed_at || ''));
+    });
+
+    return {
+      complete: raw.complete,
+      rawAvailable: !!rawTopology,
+      observationsPresent: !!topoObservations,
+      controllers: controllerOrder.map(function (key) { return controllerByKey[key]; }),
+      controllerByKey: controllerByKey,
+      ports: ports,
+      portsByKey: portsByKey,
+      phys: phys,
+      physByKey: physByKey,
+      expanders: expanders,
+      expandersByName: expandersByName,
+      enclosures: enclosures,
+      devicesByKey: devicesByKey,
+      changes: changes
+    };
+  }
+
+  function topologyCounts(view) {
+    var linkedDevices = {};
+    view.ports.forEach(function (port) {
+      port.deviceKeys.forEach(function (key) { if (view.devicesByKey[key]) linkedDevices[key] = true; });
+    });
+    return {
+      controllers: view.controllers.length,
+      ports: view.ports.length,
+      phys: view.phys.length,
+      expanders: view.expanders.length,
+      enclosures: view.enclosures.length,
+      devices: Object.keys(linkedDevices).length
+    };
+  }
+
+  function topologyGroup(title, content) {
+    var group = el('div', 'topology-group');
+    append(group, el('span', 'topology-group-title', title));
+    append(group, content);
+    return group;
+  }
+
+  function topologyControllerHead(controller, extraChips) {
+    var head = el('div', 'controller-head');
+    var titleWrap = el('div', 'controller-title');
+    append(titleWrap, el('h3', '', controller.label));
+    append(titleWrap, el('p', '', controller.pci || 'PCI address not reported'));
+    append(head, titleWrap);
+    var chipRow = el('div', 'chip-row');
+    append(chipRow, topologyIdentityChip(controller.identity));
+    append(chipRow, extraChips);
+    append(head, chipRow);
+    return head;
+  }
+
+  function portEndpointText(port, view) {
+    var expander = port.endpointName ? view.expandersByName[port.endpointName] : null;
+    if (expander) return 'Links to expander ' + expander.name;
+    if (port.endpointAmbiguous) return 'Endpoint ambiguous (no path chosen)';
+    var sasAvailable = port.sasAddress && port.sasAddress.availability === 'ok';
+    var sasText = measurementText(port.sasAddress);
+    if (port.endpointName) {
+      return sasAvailable ? port.endpointName + ' \u00b7 ' + sasText : port.endpointName + ' \u00b7 SAS address ' + sasText;
+    }
+    return sasAvailable ? sasText : 'SAS address ' + sasText;
+  }
+
+  function portMetaMarkup(port, view) {
+    var parts = [];
+    parts.push(port.kind === 'expander' ? 'expander port' : 'host port');
+    if (port.parentPortKey && view.portsByKey[port.parentPortKey]) parts.push('via ' + view.portsByKey[port.parentPortKey].name);
+    else if (port.parentPortName) parts.push('via ' + port.parentPortName + ' (not resolved)');
+    parts.push('PHYs ' + measurementShortText(port.numPHYs));
+    parts.push(portEndpointText(port, view));
+    var content = document.createDocumentFragment();
+    parts.forEach(function (part, index) {
+      if (index > 0) {
+        append(content, ' ');
+        append(content, el('span', 'sep', '\u00b7'));
+        append(content, ' ');
+      }
+      append(content, part);
+    });
+    return content;
+  }
+
+  function portUnresolvedNotes(port, view) {
+    var notes = [];
+    if (port.endpointAmbiguous) {
+      notes.push({ text: 'Endpoint is ambiguous: more than one endpoint was found, so no path was chosen.' });
+    } else if (port.state === 'partial') {
+      notes.push({ text: 'Port state is partial: only part of the port evidence was resolved.' });
+    }
+    if (port.parentPortKey && !view.portsByKey[port.parentPortKey]) {
+      notes.push({ text: 'Parent port ' + port.parentPortKey + ' is not in the port observations.' });
+    } else if (!port.parentPortKey && port.parentPortName) {
+      notes.push({ text: 'Parent port ' + port.parentPortName + ' is not in the port observations.' });
+    }
+    if (port.kind === 'expander' && !port.parentPortKey && !port.parentPortName && !port.expander) {
+      notes.push({ text: 'Expander port has no resolved parent host port or expander link.' });
+    }
+    if (port.phyKeys.length === 0) {
+      notes.push({ text: port.state === 'empty' ? 'Port has no PHYs linked in this pass.' : 'Port lists no PHYs in this pass.', neutral: port.state === 'empty' });
+    }
+    port.phyKeys.forEach(function (key) {
+      if (!view.physByKey[key]) notes.push({ text: 'PHY key ' + key + ' is referenced by this port but absent from PHY observations.' });
+    });
+    port.deviceKeys.forEach(function (key) {
+      if (!view.devicesByKey[key]) notes.push({ text: 'Device key ' + key + ' is linked from this port but absent from device observations.' });
+    });
+    if (port.endpointName && !port.expander && !view.expandersByName[port.endpointName] && port.deviceKeys.length === 0 && !port.endpointAmbiguous) {
+      notes.push({ text: 'Endpoint ' + port.endpointName + ' was not resolved to an HBA-attached storage device.' });
+    }
+    if (!port.endpointName && !port.expander && port.state !== 'empty') {
+      notes.push({ text: 'No attached endpoint was reported for this port.', neutral: true });
+    }
+    return notes;
+  }
+
+  function phyDetailsMarkup(phy, view, showContext) {
+    var controller = view.controllerByKey[phy.controllerKey];
+    var port = phy.portKey && view.portsByKey[phy.portKey] ? view.portsByKey[phy.portKey] : null;
+    var raw = phy.raw || {};
+    var portLabel = port ? port.name + (port.kind === 'expander' ? ' (expander)' : '') : (phy.portKey ? 'port key ' + phy.portKey + ' not found' : 'unattached (no port resolved)');
+    var attachedEndpoint = raw.endpoint_name ? raw.endpoint_name : (port ? (port.endpointName || '') : '');
+    var rateText = measurementText(phy.negotiatedRate);
+    var summaries = [];
+    summaries.push(el('span', 'name', phy.name));
+    summaries.push(el('span', 'chip small ' + (phy.linkState === 'active' ? 'good' : 'neutral'), phy.linkState));
+    summaries.push(el('span', 'meta', rateText));
+    summaries.push(el('span', 'meta', 'SAS ' + measurementText(phy.sasAddress)));
+    if (!phy.portKey) summaries.push(el('span', 'chip small neutral', 'unattached'));
+    else if (!port) summaries.push(el('span', 'chip small warn', 'port link unresolved'));
+    if (phy.changed) summaries.push(el('span', 'chip small warn', 'changed'));
+    if (phy.identity && !phy.identity.correlatable) summaries.push(topologyIdentityChip(phy.identity));
+    if (showContext) {
+      summaries.push(el('span', 'meta', (controller ? controller.label : phy.controllerKey) + ' \u00b7 ' + (port ? port.name : (phy.portKey ? 'port not resolved' : 'unattached'))));
+    }
+    var rows = [];
+    phyCounterEntries(phy).forEach(function (entry) {
+      var info = phyCounterTrendInfo(entry.trend);
+      var row = el('tr');
+      append(row, tableCell(entry.definition.label, '', 'Counter'));
+      append(row, tableCell(measurementText(entry.measurement), 'num', 'Total (cumulative)'));
+      var changeCell = tableCell('', 'num', 'Change since previous pass');
+      append(changeCell, el('span', 'delta-badge ' + info.tone, info.badge));
+      if (info.note) append(changeCell, el('span', 'delta-note', info.note));
+      append(row, changeCell);
+      rows.push(row);
+    });
+    var facts = el('dl', 'phy-facts');
+    append(facts, factRow('Controller', controller ? controller.label : phy.controllerKey));
+    append(facts, factRow('Port', portLabel));
+    append(facts, factRow('Kind', phy.kind || 'host'));
+    append(facts, factRow('PHY index', measurementShortText(phy.index)));
+    append(facts, factRow('PHY identifier', measurementShortText(phy.phyIdentifier)));
+    append(facts, factRow('Negotiated rate', rateText));
+    append(facts, factRow('Link state', el('span', 'chip small ' + (phy.linkState === 'active' ? 'good' : 'neutral'), phy.linkState)));
+    append(facts, factRow('SAS address', measurementText(phy.sasAddress)));
+    append(facts, factRow('Attached SAS address', measurementText(phy.attachedSASAddress)));
+    append(facts, factRow('Attached endpoint', attachedEndpoint || 'not resolved'));
+    append(facts, factRow('Last seen', formatObservedAt(phy.observedAt) || 'not reported'));
+    var details = el('details', 'phy-details');
+    details.setAttribute('data-detail-key', 'phy:' + phy.key);
+    var summary = el('summary');
+    var summaryLine = el('span', 'phy-summary-line');
+    append(summaryLine, summaries);
+    append(summary, summaryLine);
+    var changeLine = el('span', 'phy-summary-line');
+    append(changeLine, el('span', 'meta', phyChangeSummary(phy)));
+    append(summary, changeLine);
+    var transitionLine = el('span', 'phy-summary-line');
+    append(transitionLine, el('span', 'meta', phyTransitionSummary(phy, view)));
+    append(summary, transitionLine);
+    append(details, summary);
+    var body = el('div', 'phy-details-body');
+    append(body, facts);
+    append(body, topologyIdentityNote(phy.identity));
+    var tableWrap = el('div', 'counter-table-wrap');
+    var table = el('table', 'counter-table');
+    var head = el('thead');
+    var headRow = el('tr');
+    ['Counter', 'Total (cumulative)', 'Change since previous pass'].forEach(function (label) {
+      var headerCell = el('th', '', label);
+      headerCell.setAttribute('scope', 'col');
+      append(headRow, headerCell);
+    });
+    append(head, headRow);
+    append(table, head);
+    var tbody = el('tbody');
+    append(tbody, rows);
+    append(table, tbody);
+    append(tableWrap, table);
+    append(body, tableWrap);
+    append(details, body);
+    return details;
+  }
+
+  function deviceDetailsMarkup(device, port) {
+    var vendor = measurementText(device.vendor);
+    var model = measurementText(device.model);
+    var title = (vendor.indexOf('unavailable') === 0 ? '' : vendor + ' ') + (model.indexOf('unavailable') === 0 ? 'device' : model);
+    var name = device.linux_path || (device.identity && device.identity.stable_id) || device.key;
+    var summaries = [
+      el('span', 'name', name),
+      el('span', 'meta', title)
+    ];
+    if (device.protocol) summaries.push(el('span', 'chip small neutral', device.protocol));
+    summaries.push(el('span', 'meta', 'SAS ' + measurementText(device.sas_address)));
+    summaries.push(topologyIdentityChip(device.identity));
+    var facts = el('dl', 'device-facts');
+    append(facts, factRow('Linux path', device.linux_path || 'not reported'));
+    append(facts, factRow('Vendor', vendor));
+    append(facts, factRow('Model', model));
+    append(facts, factRow('Serial', measurementText(device.serial)));
+    append(facts, factRow('WWN', measurementText(device.wwn)));
+    append(facts, factRow('SAS address', measurementText(device.sas_address)));
+    append(facts, factRow('SCSI address', device.scsi_address || 'not reported'));
+    append(facts, factRow('Protocol', device.protocol || 'unknown'));
+    append(facts, factRow('Capacity', measurementText(device.capacity)));
+    append(facts, factRow('Port link', port ? port.name : 'not resolved'));
+    append(facts, factRow('Attached endpoint', port && port.endpointName ? port.endpointName : 'not reported'));
+    var details = el('details', 'device-details');
+    details.setAttribute('data-detail-key', 'device:' + device.key + ':' + (port ? port.key : ''));
+    var summary = el('summary');
+    var summaryLine = el('span', 'phy-summary-line');
+    append(summaryLine, summaries);
+    append(summary, summaryLine);
+    append(details, summary);
+    var body = el('div', 'device-details-body');
+    append(body, facts);
+    append(body, topologyIdentityNote(device.identity));
+    append(details, body);
+    return details;
+  }
+
+  function enclosureCard(enclosure) {
+    var slotText = enclosure.slots && enclosure.slots.availability === 'ok' && enclosure.slots.value !== null && enclosure.slots.value !== undefined
+      ? formatMetricValue(Number(enclosure.slots.value)) + ' slot' + (Number(enclosure.slots.value) === 1 ? '' : 's')
+      : 'slots unavailable';
+    var tone = enclosure.state === 'partial' ? 'warn' : (enclosure.state === 'present' ? 'good' : 'neutral');
+    var changeText = enclosure.changed
+      ? 'Last change: ' + (enclosure.changedAt ? formatObservedAt(enclosure.changedAt) : 'time not reported') + '.'
+      : 'No change observed in this pass.';
+    var parts = ['enclosure ' + enclosure.name, slotText, 'SAS address ' + measurementText(enclosure.sasAddress)];
+    if (enclosure.changed) parts.push('changed ' + (enclosure.changedAt ? formatObservedAt(enclosure.changedAt) : 'time not reported'));
+    var details = el('details', 'expander-details enclosure-details');
+    details.setAttribute('data-detail-key', 'enclosure:' + enclosure.key);
+    var summary = el('summary');
+    var summaryLine = el('span', 'phy-summary-line');
+    append(summaryLine, el('span', 'name', enclosure.name));
+    append(summaryLine, el('span', 'chip small ' + tone, enclosure.state));
+    append(summaryLine, el('span', 'meta', slotText));
+    if (enclosure.changed) append(summaryLine, el('span', 'chip small warn', 'changed'));
+    append(summaryLine, topologyIdentityChip(enclosure.identity));
+    append(summary, summaryLine);
+    var detailLine = el('span', 'phy-summary-line');
+    append(detailLine, el('span', 'meta', parts.join(' \u00b7 ')));
+    append(summary, detailLine);
+    append(details, summary);
+    var body = el('div', 'expander-details-body');
+    append(body, el('p', 'port-meta', 'SAS address: ' + measurementText(enclosure.sasAddress) + '. ' + changeText));
+    append(body, topologyIdentityNote(enclosure.identity));
+    append(details, body);
+    return details;
+  }
+
+  function expanderCard(expander, view, includePorts) {
+    var chips = [
+      el('span', 'chip small neutral', expander.phyNames.length + ' PHY' + (expander.phyNames.length === 1 ? '' : 's')),
+      el('span', 'chip small neutral', expander.portNames.length + ' port' + (expander.portNames.length === 1 ? '' : 's'))
+    ];
+    if (expander.changed) chips.push(el('span', 'chip small warn', 'changed'));
+    var notes = [];
+    if (!expander.hostPortResolved) {
+      notes.push(el('p', 'unresolved-note', 'Parent host port was not resolved from the discovered evidence; expander ports and PHYs stay visible below.'));
+    } else {
+      var host = view.portsByKey[expander.hostPortKey];
+      if (host) {
+        notes.push(el('p', 'port-meta', 'Reached from host port ' + host.name + ' by endpoint evidence.'));
+      } else {
+        notes.push(el('p', 'unresolved-note', 'Host port ' + expander.hostPortKey + ' is referenced by the expander but absent from port observations.'));
+      }
+    }
+    if (expander.missingPHYNames.length) {
+      notes.push(el('p', 'unresolved-note', 'PHY names in expander evidence but absent from PHY observations: ' + expander.missingPHYNames.join(', ') + '.'));
+    }
+    if (expander.missingPortNames.length) {
+      notes.push(el('p', 'unresolved-note', 'Port names in expander evidence but absent from port observations: ' + expander.missingPortNames.join(', ') + '.'));
+    }
+    if (!expander.childPorts.length && !expander.unlinkedPHYs.length) {
+      notes.push(el('p', 'unresolved-note neutral', 'No expander ports or PHYs were linked to this expander in this pass.'));
+    }
+    var body = [];
+    if (includePorts && expander.childPorts.length) {
+      var portTree = el('ul', 'topology-tree');
+      expander.childPorts.forEach(function (port) {
+        var item = el('li');
+        append(item, portBlock(port, view));
+        append(portTree, item);
+      });
+      body.push(portTree);
+    }
+    if (includePorts && expander.unlinkedPHYs.length) {
+      body.push(el('p', 'unresolved-note neutral', 'Expander PHYs without a resolved port link remain visible here.'));
+      var phyList = el('ul', 'phy-list');
+      expander.unlinkedPHYs.forEach(function (phy) {
+        var item = el('li');
+        append(item, phyDetailsMarkup(phy, view, false));
+        append(phyList, item);
+      });
+      body.push(phyList);
+    }
+    var metaParts = ['SAS address ' + rawFieldText(expander.sasAddressField)];
+    if (expander.changed) metaParts.push('last change ' + (expander.changedAt ? formatObservedAt(expander.changedAt) : 'time not reported'));
+    var block = el('div', 'port-block expander-block');
+    var head = el('div', 'port-head');
+    var titleWrap = el('div', 'port-title');
+    append(titleWrap, el('h4', '', expander.name));
+    append(titleWrap, el('p', 'port-meta', metaParts.join(' \u00b7 ')));
+    append(head, titleWrap);
+    var chipRow = el('div', 'chip-row');
+    append(chipRow, chips);
+    append(head, chipRow);
+    append(block, head);
+    append(block, notes);
+    append(block, body);
+    return block;
+  }
+
+  function rawDeviceCard(item) {
+    var scsi = Array.isArray(item.scsi_addresses) && item.scsi_addresses.length
+      ? item.scsi_addresses.join(', ')
+      : (item.scsi_address || 'not reported');
+    var bits = ['SAS address ' + rawFieldText(item.sas_address), 'SCSI ' + scsi];
+    if (item.scsi_address_ambiguous) bits.push('SCSI paths ambiguous (no path chosen)');
+    if (item.changed) bits.push('changed ' + (item.changed_at ? formatObservedAt(item.changed_at) : 'time not reported'));
+    var block = el('div', 'port-block');
+    var head = el('div', 'port-head');
+    append(head, el('h4', '', item.name || 'SAS end device'));
+    if (item.changed) append(head, el('span', 'chip small warn', 'changed'));
+    append(block, head);
+    append(block, el('p', 'port-meta', bits.join(' \u00b7 ')));
+    append(block, el('p', 'unresolved-note', 'This SAS end device was not resolved to an HBA-attached storage device or port link.'));
+    return block;
+  }
+
+  function portBlock(port, view) {
+    var physItems = [];
+    port.phyKeys.forEach(function (key) {
+      var phy = view.physByKey[key];
+      var item = el('li');
+      if (!phy) {
+        append(item, el('p', 'unresolved-note', 'PHY key ' + key + ' is linked from this port but absent from PHY observations.'));
+      } else {
+        append(item, phyDetailsMarkup(phy, view, false));
+      }
+      physItems.push(item);
+    });
+    var deviceItems = [];
+    port.deviceKeys.forEach(function (key) {
+      var device = view.devicesByKey[key];
+      var item = el('li');
+      if (!device) {
+        append(item, el('p', 'unresolved-note', 'Device key ' + key + ' is linked from this port but absent from device observations.'));
+      } else {
+        append(item, deviceDetailsMarkup(device, port));
+      }
+      deviceItems.push(item);
+    });
+    var childExpanders = view.expanders.filter(function (expander) { return expander.hostPortResolved && expander.hostPortKey === port.key; });
+    var notes = portUnresolvedNotes(port, view).map(function (note) {
+      return el('p', 'unresolved-note' + (note.neutral ? ' neutral' : ''), note.text);
+    });
+    var changeNote = port.changed
+      ? el('p', 'unresolved-note neutral', 'Last port transition: ' + (port.changedAt ? formatObservedAt(port.changedAt) : 'time not reported') + (port.previousState ? ' from ' + port.previousState : '') + '.')
+      : null;
+    var bodyGroups = [];
+    if (physItems.length) {
+      var phyList = el('ul', 'phy-list');
+      append(phyList, physItems);
+      bodyGroups.push(phyList);
+    }
+    if (deviceItems.length) {
+      var deviceList = el('ul', 'device-list');
+      append(deviceList, deviceItems);
+      bodyGroups.push(topologyGroup('Attached devices', deviceList));
+    }
+    if (childExpanders.length) {
+      bodyGroups.push(topologyGroup('Expanders', childExpanders.map(function (expander) { return expanderCard(expander, view, true); })));
+    }
+    var block = el('div', 'port-block');
+    var head = el('div', 'port-head');
+    var titleWrap = el('div', 'port-title');
+    append(titleWrap, el('h4', '', port.name));
+    var meta = el('p', 'port-meta');
+    append(meta, portMetaMarkup(port, view));
+    append(titleWrap, meta);
+    append(head, titleWrap);
+    var chipRow = el('div', 'chip-row');
+    append(chipRow, el('span', 'chip small ' + portStateTone(port.state), port.state));
+    if (port.changed) append(chipRow, el('span', 'chip small warn', 'changed'));
+    append(chipRow, topologyIdentityChip(port.identity));
+    append(head, chipRow);
+    append(block, head);
+    append(block, changeNote);
+    append(block, notes);
+    append(block, bodyGroups);
+    return block;
+  }
+
+  function topologyChangesBlock(view) {
+    if (!view.rawAvailable) {
+      return topologyGroup('Recent topology transitions', el('p', 'empty', 'Topology change evidence is not in this payload.'));
+    }
+    if (!view.changes.length) {
+      return topologyGroup('Recent topology transitions', el('p', 'empty', 'No topology transitions were recorded in this pass. The change tracker starts from a new baseline after a daemon restart.'));
+    }
+    var content = [];
+    var list = el('ul', 'topology-changes');
+    view.changes.slice(0, 8).forEach(function (change) {
+      var parts = [change.kind || 'change'];
+      if (change.changed_at) parts.push(formatObservedAt(change.changed_at));
+      var detail = change.detail ? ' ' + change.detail : '';
+      var previous = change.previous ? ' Previous: ' + change.previous : '';
+      var item = el('li');
+      append(item, el('span', 'meta', parts.join(' \u00b7 ')));
+      append(item, el('br'));
+      append(item, (change.subject_key || 'subject not reported') + previous + '.' + detail);
+      append(list, item);
+    });
+    content.push(list);
+    if (view.changes.length > 8) content.push(el('p', 'chart-foot', 'Showing 8 of ' + view.changes.length + ' transitions.'));
+    return topologyGroup('Recent topology transitions', content);
+  }
+
+  function renderTopologyVisual(view) {
+    var content = [topologyChangesBlock(view)];
+    if (!view.controllers.length) {
+      content.push(el('p', 'empty', 'No controller or SAS topology records were reported in this pass.'));
+      return content;
+    }
+    view.controllers.forEach(function (controller) {
+      var hostPorts = controller.ports.filter(function (port) { return port.kind !== 'expander'; });
+      var unlinkedExpanders = controller.expanders.filter(function (expander) { return !expander.hostPortResolved; });
+      var sections = [];
+      if (hostPorts.length) {
+        var hostList = el('ul', 'topology-tree');
+        hostPorts.forEach(function (port) {
+          var item = el('li');
+          append(item, portBlock(port, view));
+          append(hostList, item);
+        });
+        sections.push(topologyGroup('Host ports', hostList));
+      } else if (controller.ports.length || controller.phys.length || controller.expanders.length || controller.enclosures.length || controller.unresolvedDevices.length) {
+        sections.push(el('p', 'empty', 'No host ports were reported for this controller.'));
+      }
+      if (unlinkedExpanders.length) {
+        sections.push(topologyGroup('Expanders without a resolved host port', unlinkedExpanders.map(function (expander) { return expanderCard(expander, view, true); })));
+      }
+      if (controller.unresolvedExpanderPorts.length) {
+        var unresolvedList = el('ul', 'topology-tree');
+        controller.unresolvedExpanderPorts.forEach(function (port) {
+          var item = el('li');
+          append(item, portBlock(port, view));
+          append(unresolvedList, item);
+        });
+        sections.push(topologyGroup('Unresolved expander ports', unresolvedList));
+      }
+      if (controller.unattachedPHYs.length) {
+        var unattached = [el('p', 'unresolved-note neutral', 'These PHYs have no resolved port link. They remain visible instead of being dropped.')];
+        var unattachedList = el('ul', 'phy-list');
+        controller.unattachedPHYs.forEach(function (phy) {
+          var item = el('li');
+          append(item, phyDetailsMarkup(phy, view, false));
+          append(unattachedList, item);
+        });
+        unattached.push(unattachedList);
+        sections.push(topologyGroup('Unattached PHYs', unattached));
+      }
+      if (controller.enclosures.length) {
+        var enclosureList = el('ul', 'phy-list');
+        controller.enclosures.forEach(function (enclosure) {
+          var item = el('li');
+          append(item, enclosureCard(enclosure));
+          append(enclosureList, item);
+        });
+        sections.push(topologyGroup('Enclosures', enclosureList));
+      }
+      if (controller.unresolvedDevices.length) {
+        sections.push(topologyGroup('Unresolved SAS end devices', controller.unresolvedDevices.map(function (item) { return rawDeviceCard(item); })));
+      }
+      if (!hostPorts.length && !controller.ports.length && !controller.phys.length && !controller.expanders.length && !controller.enclosures.length && !controller.unresolvedDevices.length) {
+        sections.push(el('p', 'empty', 'No SAS topology records were reported for this controller in this pass.'));
+      }
+      var head = topologyControllerHead(controller, [
+        topologyCountChip('port' + (controller.ports.length === 1 ? '' : 's'), controller.ports.length),
+        topologyCountChip('PHY' + (controller.phys.length === 1 ? '' : 's'), controller.phys.length)
+      ]);
+      var article = el('article', 'topology-controller');
+      append(article, head);
+      append(article, sections);
+      content.push(article);
+    });
+    return content;
+  }
+
+  function renderTopologyCompact(view) {
+    var content = [topologyChangesBlock(view)];
+    if (!view.controllers.length) {
+      content.push(el('p', 'empty', 'No controller or SAS topology records were reported in this pass.'));
+      return content;
+    }
+    view.controllers.forEach(function (controller) {
+      var sections = [];
+      if (controller.ports.length) {
+        var tableWrap = el('div', 'topology-table-wrap');
+        var table = el('table', 'counter-table topology-compact-table');
+        var head = el('thead');
+        var headRow = el('tr');
+        ['Port', 'Kind', 'State', 'Endpoint', 'PHYs', 'Devices', 'Evidence'].forEach(function (label) {
+          var headerCell = el('th', '', label);
+          headerCell.setAttribute('scope', 'col');
+          append(headRow, headerCell);
+        });
+        append(head, headRow);
+        append(table, head);
+        var tbody = el('tbody');
+        controller.ports.forEach(function (port) {
+          var endpoint = portEndpointText(port, view);
+          var deviceCells = port.deviceKeys.map(function (key) {
+            var device = view.devicesByKey[key];
+            if (!device) return 'unresolved device key ' + key;
+            var label = device.linux_path || (device.identity && device.identity.stable_id) || key;
+            var model = measurementShortText(device.model);
+            return label + (model.indexOf('unavailable') === 0 ? '' : ' (' + model + ')');
+          });
+          var evidence = [];
+          portUnresolvedNotes(port, view).forEach(function (note) { evidence.push(note.text); });
+          if (port.changed) evidence.push('changed ' + (port.changedAt ? formatObservedAt(port.changedAt) : 'time not reported') + (port.previousState ? ' from ' + port.previousState : ''));
+          var row = el('tr');
+          var portCell = tableCell('', 'mono', 'Port');
+          append(portCell, port.name);
+          if (port.parentPortKey && view.portsByKey[port.parentPortKey]) {
+            append(portCell, el('br'));
+            append(portCell, el('span', 'state-muted', 'via ' + view.portsByKey[port.parentPortKey].name));
+          } else if (port.parentPortName) {
+            append(portCell, el('br'));
+            append(portCell, el('span', 'state-muted', 'via ' + port.parentPortName + ' (not resolved)'));
+          }
+          append(row, portCell);
+          append(row, tableCell(port.kind, '', 'Kind'));
+          var stateCell = tableCell('', '', 'State');
+          append(stateCell, el('span', 'chip small ' + portStateTone(port.state), port.state));
+          append(row, stateCell);
+          append(row, tableCell(endpoint, '', 'Endpoint'));
+          append(row, tableCell(measurementShortText(port.numPHYs), 'mono', 'PHYs'));
+          append(row, tableCell(deviceCells.length ? deviceCells.join('; ') : 'none linked', '', 'Devices'));
+          append(row, tableCell(evidence.join(' \u00b7 ') || 'no unresolved links', 'detail', 'Evidence'));
+          append(tbody, row);
+        });
+        append(table, tbody);
+        append(tableWrap, table);
+        sections.push(topologyGroup('Ports and devices', tableWrap));
+      } else {
+        sections.push(el('p', 'empty', 'No SAS ports were reported for this controller.'));
+      }
+      var compactDevices = [];
+      var seenCompactDevices = {};
+      controller.ports.forEach(function (port) {
+        port.deviceKeys.forEach(function (key) {
+          if (view.devicesByKey[key] && !seenCompactDevices[key]) {
+            seenCompactDevices[key] = true;
+            compactDevices.push({ key: key, port: port });
+          }
+        });
+      });
+      if (compactDevices.length) {
+        var deviceList = el('ul', 'device-list');
+        compactDevices.forEach(function (item) {
+          var deviceItem = el('li');
+          append(deviceItem, deviceDetailsMarkup(view.devicesByKey[item.key], item.port));
+          append(deviceList, deviceItem);
+        });
+        sections.push(topologyGroup('Device details', deviceList));
+      }
+      if (controller.phys.length) {
+        var ordered = controller.phys.slice().sort(function (left, right) {
+          if (left.portKey !== right.portKey) {
+            var leftPort = left.portKey && view.portsByKey[left.portKey] ? view.portsByKey[left.portKey].name : '~unattached';
+            var rightPort = right.portKey && view.portsByKey[right.portKey] ? view.portsByKey[right.portKey].name : '~unattached';
+            return String(leftPort).localeCompare(String(rightPort));
+          }
+          return String(left.name).localeCompare(String(right.name));
+        });
+        var phyList = el('ul', 'phy-list');
+        ordered.forEach(function (phy) {
+          var phyItem = el('li');
+          append(phyItem, phyDetailsMarkup(phy, view, true));
+          append(phyList, phyItem);
+        });
+        sections.push(topologyGroup('PHY details', phyList));
+      } else {
+        sections.push(el('p', 'empty', 'No SAS PHYs were reported for this controller.'));
+      }
+      if (controller.expanders.length) {
+        var expanderBlocks = controller.expanders.map(function (expander) {
+          var hostPort = expander.hostPortKey && view.portsByKey[expander.hostPortKey] ? view.portsByKey[expander.hostPortKey] : null;
+          var hostPortNote = null;
+          var statusBits = [
+            'SAS address ' + rawFieldText(expander.sasAddressField),
+            expander.phyNames.length + ' PHY name' + (expander.phyNames.length === 1 ? '' : 's') + ' in evidence',
+            expander.portNames.length + ' port name' + (expander.portNames.length === 1 ? '' : 's') + ' in evidence'
+          ];
+          if (expander.hostPortResolved && hostPort) {
+            statusBits.push('host port ' + hostPort.name);
+          } else if (expander.hostPortResolved) {
+            statusBits.push('host port ' + (expander.hostPortKey || 'not reported') + ' not found in port observations');
+            hostPortNote = el('p', 'unresolved-note', 'Host port ' + (expander.hostPortKey || 'not reported') + ' is referenced by the expander but absent from port observations.');
+          } else {
+            statusBits.push('parent host port not resolved');
+            hostPortNote = el('p', 'unresolved-note', 'Parent host port was not resolved from the discovered evidence.');
+          }
+          if (expander.changed) statusBits.push('changed ' + (expander.changedAt ? formatObservedAt(expander.changedAt) : 'time not reported'));
+          if (expander.missingPHYNames.length) statusBits.push('missing PHY observations: ' + expander.missingPHYNames.join(', '));
+          if (expander.missingPortNames.length) statusBits.push('missing port observations: ' + expander.missingPortNames.join(', '));
+          var block = el('div', 'port-block expander-block');
+          var expanderHead = el('div', 'port-head');
+          append(expanderHead, el('h4', '', expander.name));
+          if (expander.changed) append(expanderHead, el('span', 'chip small warn', 'changed'));
+          append(block, expanderHead);
+          append(block, el('p', 'port-meta', statusBits.join(' \u00b7 ')));
+          append(block, hostPortNote);
+          return block;
+        });
+        sections.push(topologyGroup('Expanders', expanderBlocks));
+      }
+      if (controller.enclosures.length) {
+        var enclosureList = el('ul', 'phy-list');
+        controller.enclosures.forEach(function (enclosure) {
+          var enclosureItem = el('li');
+          append(enclosureItem, enclosureCard(enclosure));
+          append(enclosureList, enclosureItem);
+        });
+        sections.push(topologyGroup('Enclosures', enclosureList));
+      }
+      if (controller.unresolvedDevices.length) {
+        sections.push(topologyGroup('Unresolved SAS end devices', controller.unresolvedDevices.map(function (item) { return rawDeviceCard(item); })));
+      }
+      var head = topologyControllerHead(controller, [
+        topologyCountChip('port' + (controller.ports.length === 1 ? '' : 's'), controller.ports.length),
+        topologyCountChip('PHY' + (controller.phys.length === 1 ? '' : 's'), controller.phys.length)
+      ]);
+      var article = el('article', 'topology-controller');
+      append(article, head);
+      append(article, sections);
+      content.push(article);
+    });
+    return content;
+  }
+
+  function syncTopologyModeButtons(mode) {
+    var buttons = document.querySelectorAll('[data-topology-view]');
+    for (var index = 0; index < buttons.length; index += 1) {
+      var value = buttons[index].getAttribute('data-topology-view');
+      buttons[index].setAttribute('aria-pressed', value === mode ? 'true' : 'false');
+    }
+  }
+
+  function captureTopologyDetails(container) {
+    var snapshot = { open: {}, focusedKey: '' };
+    var nodes = container.querySelectorAll('details[data-detail-key]');
+    for (var index = 0; index < nodes.length; index += 1) {
+      var key = nodes[index].getAttribute('data-detail-key');
+      if (key && nodes[index].open) snapshot.open[key] = true;
+    }
+    var active = document.activeElement;
+    if (active && container.contains(active) && active.closest) {
+      var detail = active.closest('details[data-detail-key]');
+      if (detail) snapshot.focusedKey = detail.getAttribute('data-detail-key') || '';
+    }
+    return snapshot;
+  }
+
+  function restoreTopologyDetails(container, snapshot) {
+    if (!snapshot) return;
+    var nodes = container.querySelectorAll('details[data-detail-key]');
+    var focusTarget = null;
+    for (var index = 0; index < nodes.length; index += 1) {
+      var key = nodes[index].getAttribute('data-detail-key');
+      if (key && snapshot.open[key]) nodes[index].open = true;
+      if (key && key === snapshot.focusedKey) focusTarget = nodes[index].querySelector('summary');
+    }
+    if (focusTarget && typeof focusTarget.focus === 'function') {
+      try {
+        focusTarget.focus({ preventScroll: true });
+      } catch (error) {
+        focusTarget.focus();
+      }
+    }
+  }
+
+  function renderTopology() {
+    var container = $('topology');
+    var summary = $('topology-summary');
+    var notice = $('topology-notice');
+    var modeNote = $('topology-mode-note');
+    if (!container) return;
+    var detailSnapshot = captureTopologyDetails(container);
+    if (!state.payload) {
+      if (summary) clearElement(summary);
+      if (notice) { notice.hidden = true; notice.textContent = ''; }
+      if (modeNote) modeNote.textContent = '';
+      setContent(container, el('p', 'empty', 'Waiting for the first collection.'));
+      syncTopologyModeButtons('map');
+      return;
+    }
+    var view = buildTopologyView();
+    var counts = topologyCounts(view);
+    if (summary) {
+      setContent(summary, [
+        el('span', 'chip small ' + (view.complete ? 'good' : 'warn'), view.complete ? 'topology complete' : 'topology incomplete'),
+        topologyCountChip('controller' + (counts.controllers === 1 ? '' : 's'), counts.controllers),
+        topologyCountChip('port' + (counts.ports === 1 ? '' : 's'), counts.ports),
+        topologyCountChip('PHY' + (counts.phys === 1 ? '' : 's'), counts.phys),
+        topologyCountChip('expander' + (counts.expanders === 1 ? '' : 's'), counts.expanders),
+        topologyCountChip('enclosure' + (counts.enclosures === 1 ? '' : 's'), counts.enclosures),
+        topologyCountChip('linked device' + (counts.devices === 1 ? '' : 's'), counts.devices)
+      ]);
+    }
+    if (notice) {
+      if (!view.complete) {
+        var incompleteSources = [];
+        var discovery = payloadDiscovery();
+        var sources = discovery && Array.isArray(discovery.sources) ? discovery.sources : [];
+        sources.forEach(function (source) {
+          if (!source || TOPOLOGY_SOURCE_NAMES.indexOf(source.name) === -1) return;
+          if (source.state && source.state !== 'ok' && source.state !== 'missing') {
+            incompleteSources.push(source.name + '=' + source.state);
+          }
+        });
+        notice.hidden = false;
+        notice.textContent = 'Topology evidence is incomplete' + (incompleteSources.length ? ' (' + incompleteSources.join(', ') + ')' : '') + '. Missing entries and removals cannot be concluded from this pass; the compact list is the safe fallback.';
+      } else {
+        notice.hidden = true;
+        notice.textContent = '';
+      }
+    }
+    var narrow = window.innerWidth <= 760;
+    var mode = state.topologyView === 'map' || state.topologyView === 'compact'
+      ? state.topologyView
+      : ((!view.complete || narrow) ? 'compact' : 'map');
+    if (modeNote) {
+      if (state.topologyView === 'map' || state.topologyView === 'compact') {
+        modeNote.textContent = 'View: ' + (mode === 'map' ? 'topology map' : 'compact list') + ' (selected).';
+      } else if (!view.complete) {
+        modeNote.textContent = 'Compact list fallback is active because topology evidence is incomplete.';
+      } else if (narrow) {
+        modeNote.textContent = 'Compact list fallback is active for this narrow screen.';
+      } else {
+        modeNote.textContent = 'Topology map uses discovered port, PHY, expander, enclosure and device links.';
+      }
+    }
+    syncTopologyModeButtons(mode);
+    if (!view.observationsPresent) {
+      setContent(container, [
+        topologyChangesBlock(view),
+        el('p', 'empty', 'The collection returned no normalized SAS port or PHY observations. Raw topology evidence is not rendered as zero; check the collection sources above.')
+      ]);
+      return;
+    }
+    setContent(container, mode === 'compact' ? renderTopologyCompact(view) : renderTopologyVisual(view));
+    restoreTopologyDetails(container, detailSnapshot);
+  }
+
+  function renderControllers() {
+    var container = $('controllers');
+    if (!container) {
+      return;
+    }
+    if (!state.payload) {
+      setContent(container, el('p', 'empty', 'Waiting for the first collection.'));
+      return;
+    }
+    var adapters = payloadAdapters();
+    if (adapters === null) {
+      setContent(container, el('p', 'empty', 'The collection returned no adapter evidence.'));
+      return;
+    }
+    if (adapters.length === 0) {
+      setContent(container, el('p', 'empty', 'No monitored controller was found in this pass. Unsupported LSI controllers stay visible here; other vendors are not claimed.'));
+      return;
+    }
+    var index = observationIndex();
+    var sorted = adapters.slice().sort(function (left, right) {
+      return String(left.pci_address || '').localeCompare(String(right.pci_address || ''));
+    });
+    setContent(container, sorted.map(function (adapter) {
+      return controllerCard(adapter, index);
+    }));
+  }
+
+  function sampleTimestampMs(payload) {
+    var telemetry = payload && payload.telemetry;
+    var observations = telemetry && telemetry.observations;
+    var discovery = telemetry && telemetry.discovery;
+    var candidates = [observations && observations.observed_at, discovery && discovery.timestamp];
+    for (var index = 0; index < candidates.length; index += 1) {
+      if (!candidates[index]) {
+        continue;
+      }
+      var parsed = Date.parse(candidates[index]);
+      if (Number.isFinite(parsed)) {
+        return parsed;
+      }
+    }
+    var responseAt = numberOrNull(payload && payload.timestamp);
+    if (responseAt !== null && responseAt > 0) {
+      return responseAt * 1000;
+    }
+    return Date.now();
+  }
+
+  function adapterInfoMap(payload) {
+    var telemetry = payload && payload.telemetry;
+    var discovery = telemetry && telemetry.discovery;
+    var observations = telemetry && telemetry.observations;
+    var adapters = discovery && Array.isArray(discovery.adapters) ? discovery.adapters : [];
+    var controllers = observations && Array.isArray(observations.controllers) ? observations.controllers : [];
+    var keyByPCI = {};
+    controllers.forEach(function (controller) {
+      var pci = transientPCIValue(controller);
+      if (pci && controller.key) {
+        keyByPCI[pci] = controller.key;
+      }
+    });
+    var info = {};
+    adapters.forEach(function (adapter) {
+      if (!adapter) {
+        return;
+      }
+      var key = keyByPCI[adapter.pci_address] || ('pci:' + (adapter.pci_address || 'unknown'));
+      info[key] = { label: adapterLabel(adapter), pci: adapter.pci_address || '' };
+    });
+    controllers.forEach(function (controller) {
+      if (!controller || !controller.key || info[controller.key]) {
+        return;
+      }
+      var pci = transientPCIValue(controller);
+      var family = controller.family && controller.family !== 'unknown' ? controller.family : 'controller';
+      var model = controller.model && controller.model !== 'unknown' ? ' ' + controller.model : '';
+      info[controller.key] = { label: family + model + (pci ? ' \u00b7 ' + pci : ''), pci: pci };
+    });
+    return info;
+  }
+
+  function ensureSeriesMeta(key, label) {
+    if (!state.seriesMeta[key]) {
+      state.seriesMeta[key] = {
+        label: label || key,
+        order: state.seriesOrder,
+        colorIndex: state.seriesOrder % SERIES_COLORS.length,
+        dashIndex: state.seriesOrder % SERIES_DASHES.length
+      };
+      state.seriesOrder += 1;
+    } else if (label) {
+      state.seriesMeta[key].label = label;
+    }
+  }
+
+  function recordSample(payload) {
+    var telemetry = payload && payload.telemetry;
+    var observations = telemetry && telemetry.observations;
+    if (!observations) {
+      return;
+    }
+    var links = Array.isArray(observations.pcie_links) ? observations.pcie_links : [];
+    var info = adapterInfoMap(payload);
+    var series = {};
+    links.forEach(function (link) {
+      if (!link || !link.controller_key) {
+        return;
+      }
+      var key = link.controller_key;
+      ensureSeriesMeta(key, info[key] ? info[key].label : key);
+      var aer = link.aer || {};
+      var entry = { aer: {}, link: {} };
+      AER_CLASSES.forEach(function (definition) {
+        entry.aer[definition.key] = measurementNumber(aer[definition.key] && aer[definition.key].total);
+      });
+      entry.link.width = measurementNumber(link.negotiated && link.negotiated.width);
+      entry.link.speed = measurementNumber(link.negotiated && link.negotiated.speed);
+      series[key] = entry;
+    });
+    state.samples.push({ t: sampleTimestampMs(payload), series: series });
+    if (state.samples.length > SAMPLE_CAP) {
+      state.samples.splice(0, state.samples.length - SAMPLE_CAP);
+    }
+  }
+
+  function chartMetricValue(sample, key, metric, choice) {
+    var entry = sample && sample.series ? sample.series[key] : null;
+    if (!entry) {
+      return null;
+    }
+    var value = metric === 'aer' ? (entry.aer ? entry.aer[choice] : null) : (entry.link ? entry.link[choice] : null);
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  }
+
+  function niceStep(maxValue) {
+    if (!(maxValue > 0)) {
+      return 1;
+    }
+    return Math.max(1, Math.ceil(maxValue / 4));
+  }
+
+  function currentSeriesKeys() {
+    var index = observationIndex();
+    var keys = {};
+    index.links.forEach(function (link) {
+      if (link && link.controller_key) {
+        keys[link.controller_key] = true;
+      }
+    });
+    return keys;
+  }
+
+  function allSeriesKeys() {
+    return Object.keys(state.seriesMeta).sort(function (left, right) {
+      return state.seriesMeta[left].order - state.seriesMeta[right].order;
+    });
+  }
+
+  function renderChart(options) {
+    var container = $(options.containerId);
+    var legend = $(options.legendId);
+    if (!container) {
+      return;
+    }
+    var samples = state.samples;
+    var current = currentSeriesKeys();
+    var keys = allSeriesKeys();
+    var series = [];
+    var maxValue = 0;
+    var hasValue = false;
+    keys.forEach(function (key) {
+      var meta = state.seriesMeta[key];
+      var values = samples.map(function (sample) {
+        return chartMetricValue(sample, key, options.metric, options.choice);
+      });
+      var numericCount = 0;
+      values.forEach(function (value) {
+        if (value !== null) {
+          numericCount += 1;
+          hasValue = true;
+          if (value > maxValue) {
+            maxValue = value;
+          }
+        }
+      });
+      series.push({ key: key, meta: meta, values: values, numericCount: numericCount, current: !!current[key] });
+    });
+
+    function seriesLabel(item) {
+      return item.meta.label + (item.current ? '' : ' (not in current pass)');
+    }
+
+    function latestText(item) {
+      if (samples.length === 0) {
+        return 'no samples yet';
+      }
+      var last = samples[samples.length - 1];
+      var entry = last.series ? last.series[item.key] : null;
+      if (!entry) {
+        return item.numericCount > 0 ? 'not in latest pass' : 'not reported';
+      }
+      var value = chartMetricValue(last, item.key, options.metric, options.choice);
+      if (value === null) {
+        return item.numericCount > 0 ? 'gap in latest pass' : 'not reported';
+      }
+      return formatMetricValue(value) + ' ' + options.unit;
+    }
+
+    var legendItems = series.filter(function (item) {
+      return item.numericCount > 0 || item.current;
+    });
+
+    if (legend) {
+      if (samples.length === 0) {
+        clearElement(legend);
+      } else {
+        setContent(legend, legendItems.map(function (item) {
+          var color = SERIES_COLORS[item.meta.colorIndex != null ? item.meta.colorIndex : 0];
+          var dash = SERIES_DASHES[item.meta.dashIndex != null ? item.meta.dashIndex : 0];
+          var entry = el('li');
+          var swatch = el('span', 'swatch' + (dash ? ' dashed' : ''));
+          swatch.style.color = color;
+          append(entry, swatch);
+          append(entry, el('span', '', seriesLabel(item)));
+          append(entry, ' ');
+          append(entry, el('span', 'legend-value', latestText(item)));
+          return entry;
+        }));
+      }
+    }
+
+    if (samples.length === 0) {
+      setContent(container, el('p', 'chart-empty', state.payload
+        ? 'No session samples yet. Each successful collection with PCIe link observations adds one timestamped sample to this chart.'
+        : 'Waiting for the first collection.'));
+      return;
+    }
+
+    if (!hasValue) {
+      setContent(container, el('p', 'chart-empty', 'No adapter reported ' + options.subject + ' in this session yet.'));
+      return;
+    }
+
+    var width = Math.max(280, Math.min(720, Math.round(container.clientWidth || 720)));
+    var height = 220;
+    var pad = { left: 44, right: 14, top: 14, bottom: 30 };
+    var plotWidth = width - pad.left - pad.right;
+    var plotHeight = height - pad.top - pad.bottom;
+    var step = niceStep(maxValue);
+    var yTop = Math.max(step, Math.ceil(maxValue / step) * step);
+    var firstT = samples[0].t;
+    var lastT = samples[samples.length - 1].t;
+
+    function xFor(t) {
+      if (lastT <= firstT) {
+        return pad.left + plotWidth / 2;
+      }
+      var ratio = (t - firstT) / (lastT - firstT);
+      return pad.left + Math.max(0, Math.min(1, ratio)) * plotWidth;
+    }
+
+    function yFor(value) {
+      return pad.top + plotHeight - (value / yTop) * plotHeight;
+    }
+
+    var summary = legendItems.map(function (item) {
+      return seriesLabel(item) + ': ' + latestText(item);
+    }).join('; ');
+    var ariaLabel = options.title + ' over ' + samples.length + ' session sample' + (samples.length === 1 ? '' : 's') +
+      (summary ? '. ' + summary : '') + '.';
+
+    var svg = svgEl('svg', {
+      'class': 'chart-svg',
+      viewBox: '0 0 ' + width + ' ' + height,
+      role: 'img',
+      'aria-label': ariaLabel,
+      preserveAspectRatio: 'xMidYMid meet'
+    });
+    var tickIndex = 0;
+    while (tickIndex * step <= yTop + 1e-9) {
+      var tickValue = tickIndex * step;
+      var tickY = yFor(tickValue);
+      append(svg, svgEl('line', {
+        'class': 'grid-line',
+        x1: pad.left,
+        y1: tickY.toFixed(1),
+        x2: width - pad.right,
+        y2: tickY.toFixed(1)
+      }));
+      append(svg, svgEl('text', {
+        'class': 'tick-text',
+        x: pad.left - 8,
+        y: (tickY + 3).toFixed(1),
+        'text-anchor': 'end'
+      }, formatMetricValue(tickValue)));
+      tickIndex += 1;
+    }
+    append(svg, svgEl('line', {
+      'class': 'axis-line',
+      x1: pad.left,
+      y1: pad.top + plotHeight,
+      x2: width - pad.right,
+      y2: pad.top + plotHeight
+    }));
+
+    var xTickCount = Math.min(samples.length, plotWidth < 360 ? 2 : (plotWidth < 500 ? 3 : 4));
+    var xIndices = [];
+    for (var tickPosition = 0; tickPosition < xTickCount; tickPosition += 1) {
+      var sampleIndex = xTickCount === 1 ? 0 : Math.round(tickPosition * (samples.length - 1) / (xTickCount - 1));
+      if (xIndices.indexOf(sampleIndex) === -1) {
+        xIndices.push(sampleIndex);
+      }
+    }
+    xIndices.forEach(function (sampleIndex, position) {
+      var x = xFor(samples[sampleIndex].t);
+      var anchor = xIndices.length === 1 ? 'middle' : (position === 0 ? 'start' : (position === xIndices.length - 1 ? 'end' : 'middle'));
+      append(svg, svgEl('text', {
+        'class': 'tick-text',
+        x: x.toFixed(1),
+        y: height - 10,
+        'text-anchor': anchor
+      }, formatChartTime(samples[sampleIndex].t)));
+    });
+
+    series.forEach(function (item) {
+      if (item.numericCount === 0) {
+        return;
+      }
+      var color = SERIES_COLORS[item.meta.colorIndex != null ? item.meta.colorIndex : 0];
+      var dash = SERIES_DASHES[item.meta.dashIndex != null ? item.meta.dashIndex : 0];
+      var label = seriesLabel(item);
+      var segments = [];
+      var segment = [];
+      var lastValidT = null;
+      function flushSegment() {
+        if (segment.length >= 2) {
+          segments.push(segment.join(' '));
+        }
+        segment = [];
+        lastValidT = null;
+      }
+      item.values.forEach(function (value, index) {
+        if (value === null) {
+          flushSegment();
+          return;
+        }
+        var t = samples[index].t;
+        if (lastValidT !== null && t - lastValidT > state.sampleGapMs) {
+          flushSegment();
+        }
+        segment.push(xFor(t).toFixed(1) + ' ' + yFor(value).toFixed(1));
+        lastValidT = t;
+      });
+      flushSegment();
+      segments.forEach(function (points) {
+        var attrs = { 'class': 'series-line', points: points, stroke: color };
+        if (dash) attrs['stroke-dasharray'] = dash;
+        append(svg, svgEl('polyline', attrs));
+      });
+      item.values.forEach(function (value, index) {
+        if (value === null) {
+          return;
+        }
+        var t = samples[index].t;
+        var tip = label + ' \u00b7 ' + formatChartTime(t) + ' \u00b7 ' + formatMetricValue(value) + ' ' + options.unit;
+        var dot = svgEl('circle', {
+          'class': 'series-dot',
+          cx: xFor(t).toFixed(1),
+          cy: yFor(value).toFixed(1),
+          r: '2.5',
+          fill: color
+        });
+        append(dot, svgEl('title', null, tip));
+        append(svg, dot);
+      });
+    });
+    setContent(container, svg);
+  }
+
+  function renderCharts() {
+    var aerDefinition = optionByKey(AER_CLASSES, state.aerClass);
+    var measureDefinition = optionByKey(LINK_MEASURES, state.linkMeasure);
+    setText('aer-chart-note', 'Cumulative ' + aerDefinition.label.toLowerCase() + ' AER error totals per adapter.');
+    setText('link-chart-note', measureDefinition.key === 'width'
+      ? 'Negotiated PCIe link width in lanes per adapter.'
+      : 'Negotiated PCIe link speed in GT/s per adapter.');
+    renderChart({
+      containerId: 'aer-chart',
+      legendId: 'aer-legend',
+      metric: 'aer',
+      choice: aerDefinition.key,
+      subject: 'AER ' + aerDefinition.label.toLowerCase() + ' totals',
+      title: 'AER ' + aerDefinition.label.toLowerCase() + ' totals',
+      unit: 'errors'
+    });
+    renderChart({
+      containerId: 'link-chart',
+      legendId: 'link-legend',
+      metric: 'link',
+      choice: measureDefinition.key,
+      subject: 'negotiated link ' + measureDefinition.label.toLowerCase(),
+      title: 'Negotiated link ' + measureDefinition.label.toLowerCase(),
+      unit: measureDefinition.unit
+    });
+  }
+
+  function syncSegments() {
+    var aerButtons = document.querySelectorAll('[data-aer-class]');
+    for (var index = 0; index < aerButtons.length; index += 1) {
+      aerButtons[index].setAttribute('aria-pressed', aerButtons[index].getAttribute('data-aer-class') === state.aerClass ? 'true' : 'false');
+    }
+    var linkButtons = document.querySelectorAll('[data-link-measure]');
+    for (var linkIndex = 0; linkIndex < linkButtons.length; linkIndex += 1) {
+      linkButtons[linkIndex].setAttribute('aria-pressed', linkButtons[linkIndex].getAttribute('data-link-measure') === state.linkMeasure ? 'true' : 'false');
+    }
+  }
+
+  function payloadAdapters() {
+    var discovery = payloadDiscovery();
+    if (!discovery) {
+      return null;
+    }
+    return Array.isArray(discovery.adapters) ? discovery.adapters : null;
+  }
+
+  function setText(id, text) {
+    var element = $(id);
+    if (element) {
+      element.textContent = text;
+    }
+  }
+
+  function updateFreshness() {
+    var chip = $('freshness');
+    var ageElement = $('last-collect-age');
+    if (!chip) {
+      return;
+    }
+    var age = ageSeconds();
+    chip.className = 'chip neutral';
+    if (!state.payload) {
+      chip.textContent = state.error ? 'Collector unreachable' : 'Waiting for the first collection';
+      chip.className = 'chip ' + (state.error ? 'bad' : 'pending');
+      if (ageElement) {
+        ageElement.textContent = '';
+      }
+      return;
+    }
+    if (state.error) {
+      chip.textContent = 'Connection lost · last data kept';
+      chip.className = 'chip bad';
+    } else if (age === null) {
+      chip.textContent = 'Collected · completion time not reported';
+      chip.className = 'chip neutral';
+    } else if (age > state.staleAfterSeconds) {
+      chip.textContent = 'Stale · ' + formatAge(age);
+      chip.className = 'chip warn';
+    } else {
+      chip.textContent = 'Live · ' + formatAge(age);
+      chip.className = 'chip good';
+    }
+    if (ageElement) {
+      ageElement.textContent = age === null ? '' : formatAge(age);
+    }
+  }
+
+  function renderBanner() {
+    var banner = $('banner');
+    if (!banner) {
+      return;
+    }
+    if (!state.error) {
+      banner.hidden = true;
+      banner.textContent = '';
+      return;
+    }
+    var hint = /HTTP (401|403)/.test(state.error)
+      ? ' Open this page from the Ops Console so the API token is available.'
+      : '';
+    var kept = state.payload ? ' The last successful collection is still shown.' : ' No collection data is available yet.';
+    banner.textContent = 'Collection request failed: ' + state.error + '.' + hint + kept;
+    banner.hidden = false;
+  }
+
+  function renderCollectorChip() {
+    var chip = $('collector-chip');
+    if (!chip) {
+      return;
+    }
+    if (!state.payload) {
+      chip.textContent = 'not collected yet';
+      chip.className = 'chip neutral';
+      return;
+    }
+    var health = payloadHealth();
+    var collector = health && health.collector;
+    var discovery = payloadDiscovery();
+    var status = (collector && collector.status) || (discovery && discovery.status) || 'unknown';
+    chip.textContent = 'Collector ' + status;
+    chip.className = 'chip ' + toneForStatus(status);
+  }
+
+  function renderFacts() {
+    var payload = state.payload;
+    var discovery = payloadDiscovery();
+    var telemetry = payload && payload.telemetry ? payload.telemetry : {};
+    var age = ageSeconds();
+
+    if (!payload) {
+      setText('last-collect', 'No completed collection since the daemon started');
+      setText('pass-state', '\u2014');
+      setText('pass-note', '');
+      setText('sample-interval', '\u2014');
+      setText('refresh-interval', 'every ' + state.refreshSeconds + ' s');
+      setText('stale-after', formatSeconds(state.staleAfterSeconds));
+      setText('history', '\u2014');
+      setText('collector-message', 'Waiting for the first collection. The dashboard calls m3tal.collect as soon as it opens.');
+      return;
+    }
+
+    if (state.lastCollectMs) {
+      setText('last-collect', formatClock(state.lastCollectMs));
+    } else {
+      setText('last-collect', 'No completed collection reported');
+    }
+    if (age !== null) {
+      setText('last-collect-age', formatAge(age));
+    } else {
+      setText('last-collect-age', '');
+    }
+
+    var passState = (discovery && discovery.status) || 'not reported';
+    setText('pass-state', passState);
+    var notes = [];
+    if (discovery && typeof discovery.duration_ms === 'number') {
+      notes.push('took ' + discovery.duration_ms + ' ms');
+    }
+    if (discovery && discovery.timestamp) {
+      notes.push('started ' + formatObservedAt(discovery.timestamp));
+    }
+    if (discovery && discovery.attachment_uncertain) {
+      notes.push('drive attachment is uncertain for this pass');
+    }
+    setText('pass-note', notes.join(' · '));
+
+    var sampleInterval = telemetry.sample_interval || '\u2014';
+    setText('sample-interval', sampleInterval);
+    setText('refresh-interval', 'every ' + state.refreshSeconds + ' s');
+    setText('stale-after', formatSeconds(state.staleAfterSeconds));
+
+    var history = telemetry.history;
+    if (!history) {
+      setText('history', 'not reported');
+    } else if (history.available) {
+      var parts = [];
+      var writes = formatCount(history.writes);
+      parts.push(writes === null ? 'writes not reported' : writes + ' writes');
+      var schema = formatCount(history.schema_version);
+      if (schema !== null) {
+        parts.push('schema v' + schema);
+      }
+      var dropped = formatCount(history.dropped);
+      if (dropped !== null && dropped > 0) {
+        parts.push(dropped + ' dropped');
+      }
+      if (history.last_error) {
+        parts.push('last error: ' + history.last_error);
+      }
+      setText('history', parts.join(' · '));
+    } else {
+      setText('history', 'unavailable' + (history.last_error ? ': ' + history.last_error : ''));
+    }
+
+    var message = payload.message || 'The collector returned no message.';
+    setText('collector-message', message);
+  }
+
+  function renderTotals() {
+    var summary = payloadSummary();
+    var tiles = TOTALS.map(function (total) {
+      var value = summary ? formatCount(summary[total.key]) : null;
+      var tile = el('div', 'tile');
+      append(tile, el('span', 'tile-label', total.label));
+      append(tile, el('span', value === null ? 'tile-value missing' : 'tile-value', value === null ? '\u2014' : value));
+      return tile;
+    });
+    var container = $('totals');
+    if (container) {
+      setContent(container, tiles);
+    }
+  }
+
+  function renderDomains() {
+    var health = payloadHealth();
+    var cards = DOMAINS.map(function (domain) {
+      if (!state.payload) {
+        var waiting = el('article', 'domain tone-neutral');
+        var waitingHead = el('div', 'domain-head');
+        append(waitingHead, el('h3', '', domain.label));
+        append(waitingHead, el('span', 'chip neutral', 'waiting'));
+        append(waiting, waitingHead);
+        append(waiting, el('p', '', 'Waiting for the first collection.'));
+        return waiting;
+      }
+      var record = health && health[domain.key];
+      if (!record) {
+        var missing = el('article', 'domain tone-neutral');
+        var missingHead = el('div', 'domain-head');
+        append(missingHead, el('h3', '', domain.label));
+        append(missingHead, el('span', 'chip neutral', 'not reported'));
+        append(missing, missingHead);
+        append(missing, el('p', '', 'This domain is not in the collection payload.'));
+        return missing;
+      }
+      var status = record.status || 'unknown';
+      var availability = record.availability || 'unknown';
+      var tone = toneForStatus(status);
+      var observed = formatObservedAt(record.observed_at);
+      var article = el('article', 'domain tone-' + tone);
+      var head = el('div', 'domain-head');
+      append(head, el('h3', '', domain.label));
+      append(head, el('span', 'chip ' + tone, status));
+      append(article, head);
+      append(article, el('p', 'domain-availability', 'evidence: ' + availability));
+      append(article, el('p', '', record.summary || 'No summary was reported for this domain.'));
+      if (observed) append(article, el('p', 'domain-time', 'observed ' + observed));
+      return article;
+    });
+    var container = $('domains');
+    if (container) {
+      setContent(container, cards);
+    }
+  }
+
+  function renderTotalsNote() {
+    var note = $('totals-note');
+    if (!note) {
+      return;
+    }
+    var report = state.payload && state.payload.telemetry && state.payload.telemetry.event_source;
+    if (!report) {
+      note.hidden = true;
+      note.textContent = '';
+      return;
+    }
+    var stateName = report.state || 'unknown';
+    if (stateName === 'ok') {
+      note.hidden = true;
+      note.textContent = '';
+      return;
+    }
+    note.hidden = false;
+    if (stateName === 'disabled') {
+      note.textContent = 'Kernel event collection is disabled. The Events count is zero because no source was read, not because controllers were quiet.';
+      return;
+    }
+    var detail = report.detail ? ' — ' + report.detail : '';
+    note.textContent = 'Kernel event source is ' + stateName + detail + '. The Events count covers collected records only; zero is not evidence that controllers were quiet.';
+  }
+
+  function renderEventSource() {
+    var container = $('event-source');
+    if (!container) {
+      return;
+    }
+    if (!state.payload) {
+      setContent(container, el('p', 'empty', 'Waiting for the first collection.'));
+      return;
+    }
+    var report = state.payload.telemetry && state.payload.telemetry.event_source;
+    if (!report) {
+      setContent(container, el('p', 'empty', 'The collection returned no event source report.'));
+      return;
+    }
+    var stateName = report.state || 'unknown';
+    var tone = 'neutral';
+    if (stateName === 'ok') {
+      tone = 'good';
+    } else if (stateName === 'error') {
+      tone = 'bad';
+    } else if (stateName === 'permission_denied' || stateName === 'truncated' || stateName === 'malformed') {
+      tone = 'warn';
+    }
+    var meta = [];
+    if (typeof report.events === 'number') {
+      meta.push(report.events + ' event(s)');
+    }
+    if (typeof report.unclassified === 'number') {
+      meta.push(report.unclassified + ' unclassified');
+    }
+    if (typeof report.malformed === 'number' && report.malformed > 0) {
+      meta.push(report.malformed + ' malformed');
+    }
+    if (report.polled_at) {
+      meta.push('polled ' + formatObservedAt(report.polled_at));
+    }
+    var box = el('div', 'event-source');
+    var head = el('div', 'event-source-head');
+    append(head, el('span', 'label', 'Kernel events · ' + (report.source || 'source not reported')));
+    append(head, el('span', 'chip ' + tone, stateName));
+    append(box, head);
+    if (report.detail) append(box, el('p', '', report.detail));
+    if (meta.length) append(box, el('p', 'meta', meta.join(' · ')));
+    setContent(container, box);
+  }
+
+  function renderSources() {
+    var container = $('sources');
+    if (!container) {
+      return;
+    }
+    var discovery = payloadDiscovery();
+    if (!state.payload) {
+      setContent(container, el('p', 'empty', 'Waiting for the first collection.'));
+      return;
+    }
+    if (!discovery || !Array.isArray(discovery.sources) || discovery.sources.length === 0) {
+      setContent(container, el('p', 'empty', 'The collection returned no source report.'));
+      return;
+    }
+    var table = el('table');
+    var head = el('thead');
+    var headRow = el('tr');
+    ['Source', 'State', 'Entries', 'Duration', 'Detail'].forEach(function (label) {
+      append(headRow, el('th', '', label));
+    });
+    append(head, headRow);
+    append(table, head);
+    var tbody = el('tbody');
+    discovery.sources.forEach(function (source) {
+      var stateName = source.state || 'unknown';
+      var row = el('tr');
+      append(row, tableCell(source.name || 'unknown', 'mono'));
+      append(row, tableCell(stateName, classForState(stateName)));
+      append(row, tableCell(typeof source.entries === 'number' ? source.entries : '\u2014', 'mono'));
+      append(row, tableCell(typeof source.duration_ms === 'number' ? source.duration_ms + ' ms' : '\u2014', 'mono'));
+      append(row, tableCell(source.detail || '', 'detail'));
+      append(tbody, row);
+    });
+    append(table, tbody);
+    var wrap = el('div', 'table-wrap');
+    append(wrap, table);
+    var notice = discovery.attachment_uncertain
+      ? el('p', 'notice', 'At least one SCSI host could not prove its PCI attachment. Drive removal conclusions are suppressed for this pass.')
+      : null;
+    setContent(container, [notice, wrap]);
+  }
+
+  function render() {
+    updateFreshness();
+    renderBanner();
+    renderCollectorChip();
+    renderFacts();
+    renderTotals();
+    renderTotalsNote();
+    renderDomains();
+    renderControllers();
+    renderCharts();
+    renderTopology();
+    renderEventSource();
+    renderSources();
+  }
+
+  function applyPayload(payload) {
+    state.payload = payload;
+    var telemetry = payload.telemetry || {};
+    var refresh = numberOrNull(telemetry.ui_refresh_seconds);
+    var sample = numberOrNull(telemetry.sample_interval_seconds);
+    state.refreshSeconds = clampRefresh(refresh);
+    state.sampleIntervalSeconds = sample === null || sample <= 0 ? FALLBACK_REFRESH_SECONDS : sample;
+    state.staleAfterSeconds = Math.max(
+      state.refreshSeconds * 2,
+      state.sampleIntervalSeconds * 2,
+      MIN_STALE_SECONDS
+    );
+    state.sampleGapMs = 3 * Math.max(state.refreshSeconds, state.sampleIntervalSeconds) * 1000;
+
+    var metric = findMetric(payload.metrics, 'hba_last_collect_timestamp');
+    var lastCollect = metric ? numberOrNull(metric.value) : null;
+    state.lastCollectMs = lastCollect !== null && lastCollect > 0 ? lastCollect * 1000 : 0;
+
+    var responseAt = numberOrNull(payload.timestamp);
+    state.serverOffsetMs = responseAt !== null && responseAt > 0 ? responseAt * 1000 - Date.now() : 0;
+    recordSample(payload);
+    var discovery = payload.telemetry && payload.telemetry.discovery;
+    var rawTopology = discovery && discovery.topology && typeof discovery.topology === 'object' ? discovery.topology : null;
+    rememberPhyTransitions(payload.telemetry && payload.telemetry.observations, !!(rawTopology && rawTopology.complete !== false));
+  }
+
+  function setLoading(loading) {
+    state.loading = loading;
+    var button = $('refresh');
+    if (!button) {
+      return;
+    }
+    button.disabled = loading;
+    button.textContent = loading ? 'Refreshing\u2026' : 'Refresh';
+    button.setAttribute('aria-busy', loading ? 'true' : 'false');
+  }
+
+  function schedule() {
+    if (state.pollTimer) {
+      window.clearTimeout(state.pollTimer);
+      state.pollTimer = null;
+    }
+    // A hidden tab does not poll. Its next collection happens when the tab is
+    // visible again and the refresh interval has passed.
+    if (document.hidden) {
+      return;
+    }
+    state.pollTimer = window.setTimeout(collect, state.refreshSeconds * 1000);
+  }
+
+  function collect() {
+    if (state.loading) {
+      return;
+    }
+    if (state.pollTimer) {
+      window.clearTimeout(state.pollTimer);
+      state.pollTimer = null;
+    }
+    setLoading(true);
+    var controller = new AbortController();
+    var timedOut = false;
+    var timeout = window.setTimeout(function () {
+      timedOut = true;
+      controller.abort();
+    }, 20000);
+    fetch('/api/v2/plugins/' + PLUGIN + '/collect', {
+      method: 'GET',
+      headers: apiHeaders(),
+      cache: 'no-store',
+      signal: controller.signal
+    }).then(function (response) {
+      if (!response.ok) {
+        throw new Error('HTTP ' + response.status);
+      }
+      return response.json();
+    }).then(function (body) {
+      var payload = body && (body.data || body.result || body);
+      if (!payload || typeof payload !== 'object') {
+        throw new Error('collect response is empty');
+      }
+      if (payload.error) {
+        throw new Error(payload.error);
+      }
+      applyPayload(payload);
+      state.error = '';
+    }).catch(function (error) {
+      state.error = timedOut
+        ? 'request timed out after 20 s'
+        : (error && error.message ? error.message : String(error));
+    }).then(function () {
+      window.clearTimeout(timeout);
+      state.lastFetchAt = Date.now();
+      setLoading(false);
+      render();
+      schedule();
+    });
+  }
+
+  function refreshNow() {
+    collect();
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      if (state.pollTimer) {
+        window.clearTimeout(state.pollTimer);
+        state.pollTimer = null;
+      }
+      return;
+    }
+    if (Date.now() - state.lastFetchAt >= state.refreshSeconds * 1000) {
+      collect();
+    } else {
+      schedule();
+    }
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-aer-class]'), function (button) {
+    button.addEventListener('click', function () {
+      state.aerClass = button.getAttribute('data-aer-class');
+      syncSegments();
+      renderCharts();
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-link-measure]'), function (button) {
+    button.addEventListener('click', function () {
+      state.linkMeasure = button.getAttribute('data-link-measure');
+      syncSegments();
+      renderCharts();
+    });
+  });
+
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    if (resizeTimer) {
+      window.clearTimeout(resizeTimer);
+    }
+    resizeTimer = window.setTimeout(function () {
+      renderCharts();
+      renderTopology();
+    }, 150);
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-topology-view]'), function (button) {
+    button.addEventListener('click', function () {
+      state.topologyView = button.getAttribute('data-topology-view');
+      renderTopology();
+    });
+  });
+
+  $('refresh').addEventListener('click', refreshNow);
+  window.setInterval(updateFreshness, 1000);
+  syncSegments();
+  render();
+  collect();
+})();
+</script>
 </body>
 </html>
