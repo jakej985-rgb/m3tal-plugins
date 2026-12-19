@@ -203,6 +203,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.16.1] - 2026-12-19
+
+### 🚀 Changes & Improvements
+- **refactor(hba-monitor): build dashboard DOM without HTML string sinks** (`f272ba9`)
+- **fix(hba-monitor): avoid dynamic innerHTML assignments in dashboard** (`cb90d1f`)
+
+---
+
 ## [0.16.0] - 2026-12-18
 
 ### Added
