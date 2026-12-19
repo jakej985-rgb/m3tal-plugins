@@ -210,16 +210,17 @@ type AERState struct {
 
 // PCIeLinkState is one controller's normalized PCIe link and AER observation.
 type PCIeLinkState struct {
-	ControllerKey string   `json:"controller_key"`
-	Capability    LinkSpec `json:"capability"`
-	Negotiated    LinkSpec `json:"negotiated"`
-	State         string   `json:"state"`
-	Detail        string   `json:"detail,omitempty"`
-	Baseline      bool     `json:"baseline,omitempty"`
-	Changed       bool     `json:"changed"`
-	Previous      string   `json:"previous,omitempty"`
-	ChangedAt     string   `json:"changed_at,omitempty"`
-	AER           AERState `json:"aer"`
+	ControllerKey string                  `json:"controller_key"`
+	Capability    LinkSpec                `json:"capability"`
+	Negotiated    LinkSpec                `json:"negotiated"`
+	State         string                  `json:"state"`
+	Detail        string                  `json:"detail,omitempty"`
+	Baseline      bool                    `json:"baseline,omitempty"`
+	Changed       bool                    `json:"changed"`
+	Previous      string                  `json:"previous,omitempty"`
+	ChangedAt     string                  `json:"changed_at,omitempty"`
+	AER           AERState                `json:"aer"`
+	CounterTrends map[string]CounterTrend `json:"counter_trends,omitempty"`
 }
 
 // SASPort is a normalized SAS port. A port is a logical set of one or more
@@ -251,28 +252,29 @@ type SASPort struct {
 // plugin-local key. Counters are raw observations: missing optional counters
 // are unsupported, never zero.
 type SASPhy struct {
-	Key                string         `json:"key"`
-	Identity           DeviceIdentity `json:"identity"`
-	ControllerKey      string         `json:"controller_key"`
-	Kind               string         `json:"kind,omitempty"`
-	PortKey            string         `json:"port_key,omitempty"`
-	Index              Measurement    `json:"index"`
-	PHYIdentifier      Measurement    `json:"phy_identifier"`
-	SASAddress         Measurement    `json:"sas_address"`
-	AttachedSASAddress Measurement    `json:"attached_sas_address"`
-	NegotiatedRate     Measurement    `json:"negotiated_rate"`
-	InvalidDWORDs      Measurement    `json:"invalid_dwords"`
-	DisparityErrors    Measurement    `json:"disparity_errors"`
-	LossOfSync         Measurement    `json:"loss_of_sync"`
-	ResetProblems      Measurement    `json:"reset_problems"`
-	LinkFailures       Measurement    `json:"link_failures"`
-	LinkState          string         `json:"link_state"`
-	Changed            bool           `json:"changed,omitempty"`
-	PreviousLinkState  string         `json:"previous_link_state,omitempty"`
-	ChangedAt          string         `json:"changed_at,omitempty"`
-	Transient          []TransientRef `json:"transient,omitempty"`
-	ObservedAt         string         `json:"observed_at"`
-	Availability       Availability   `json:"availability"`
+	Key                string                  `json:"key"`
+	Identity           DeviceIdentity          `json:"identity"`
+	ControllerKey      string                  `json:"controller_key"`
+	Kind               string                  `json:"kind,omitempty"`
+	PortKey            string                  `json:"port_key,omitempty"`
+	Index              Measurement             `json:"index"`
+	PHYIdentifier      Measurement             `json:"phy_identifier"`
+	SASAddress         Measurement             `json:"sas_address"`
+	AttachedSASAddress Measurement             `json:"attached_sas_address"`
+	NegotiatedRate     Measurement             `json:"negotiated_rate"`
+	InvalidDWORDs      Measurement             `json:"invalid_dwords"`
+	DisparityErrors    Measurement             `json:"disparity_errors"`
+	LossOfSync         Measurement             `json:"loss_of_sync"`
+	ResetProblems      Measurement             `json:"reset_problems"`
+	LinkFailures       Measurement             `json:"link_failures"`
+	LinkState          string                  `json:"link_state"`
+	Changed            bool                    `json:"changed,omitempty"`
+	PreviousLinkState  string                  `json:"previous_link_state,omitempty"`
+	ChangedAt          string                  `json:"changed_at,omitempty"`
+	Transient          []TransientRef          `json:"transient,omitempty"`
+	ObservedAt         string                  `json:"observed_at"`
+	Availability       Availability            `json:"availability"`
+	CounterTrends      map[string]CounterTrend `json:"counter_trends,omitempty"`
 }
 
 // SASEnclosure is best-effort enclosure evidence. Enclosure slot-to-device
@@ -294,15 +296,16 @@ type SASEnclosure struct {
 // SASSCSIHealth carries the health evidence reported through the SAS/SCSI
 // command set. It is kept separate from ATA SMART and NVMe health.
 type SASSCSIHealth struct {
-	Availability Availability `json:"availability"`
-	Status       HealthStatus `json:"status"`
-	Source       string       `json:"source"`
-	ObservedAt   string       `json:"observed_at"`
-	Reason       string       `json:"reason,omitempty"`
-	Failure      string       `json:"failure,omitempty"`
-	Temperature  Measurement  `json:"temperature"`
-	MediaErrors  Measurement  `json:"media_errors"`
-	GrownDefects Measurement  `json:"grown_defects"`
+	Availability  Availability            `json:"availability"`
+	Status        HealthStatus            `json:"status"`
+	Source        string                  `json:"source"`
+	ObservedAt    string                  `json:"observed_at"`
+	Reason        string                  `json:"reason,omitempty"`
+	Failure       string                  `json:"failure,omitempty"`
+	Temperature   Measurement             `json:"temperature"`
+	MediaErrors   Measurement             `json:"media_errors"`
+	GrownDefects  Measurement             `json:"grown_defects"`
+	CounterTrends map[string]CounterTrend `json:"counter_trends,omitempty"`
 }
 
 // ATASMARTHealth carries ATA SMART attributes. The smart-disk plugin owns this telemetry;
@@ -397,29 +400,40 @@ type ControllerEvent struct {
 // DiagnosticFinding is one diagnostic conclusion with the domain and evidence
 // it came from. Findings never become a cross-domain health score.
 type DiagnosticFinding struct {
-	ID           string       `json:"id"`
-	Domain       HealthDomain `json:"domain"`
-	Code         string       `json:"code"`
-	Severity     string       `json:"severity"`
-	SubjectKey   string       `json:"subject_key,omitempty"`
-	Message      string       `json:"message"`
-	Evidence     []string     `json:"evidence,omitempty"`
-	ObservedAt   string       `json:"observed_at"`
-	Availability Availability `json:"availability"`
+	ID                string       `json:"id"`
+	Domain            HealthDomain `json:"domain"`
+	Code              string       `json:"code"`
+	Severity          string       `json:"severity"`
+	SubjectKey        string       `json:"subject_key,omitempty"`
+	Message           string       `json:"message"`
+	Evidence          []string     `json:"evidence,omitempty"`
+	Confidence        string       `json:"confidence,omitempty"`
+	Alternatives      []string     `json:"alternatives,omitempty"`
+	RecommendedChecks []string     `json:"recommended_checks,omitempty"`
+	WindowStart       string       `json:"window_start,omitempty"`
+	WindowEnd         string       `json:"window_end,omitempty"`
+	RuleVersion       string       `json:"rule_version,omitempty"`
+	ObservedAt        string       `json:"observed_at"`
+	Availability      Availability `json:"availability"`
 }
 
 // Alert is one active or historical alert. Alerts are model data, not UI rows;
 // the dashboard decides how to render them.
 type Alert struct {
-	ID         string       `json:"id"`
-	Domain     HealthDomain `json:"domain"`
-	SubjectKey string       `json:"subject_key,omitempty"`
-	Code       string       `json:"code"`
-	Severity   string       `json:"severity"`
-	Message    string       `json:"message"`
-	FirstSeen  string       `json:"first_seen"`
-	LastSeen   string       `json:"last_seen"`
-	Active     bool         `json:"active"`
+	ID          string       `json:"id"`
+	DedupeKey   string       `json:"dedupe_key,omitempty"`
+	Domain      HealthDomain `json:"domain"`
+	SubjectKey  string       `json:"subject_key,omitempty"`
+	Code        string       `json:"code"`
+	Severity    string       `json:"severity"`
+	Message     string       `json:"message"`
+	FirstSeen   string       `json:"first_seen"`
+	LastSeen    string       `json:"last_seen"`
+	Active      bool         `json:"active"`
+	ResolvedAt  string       `json:"resolved_at,omitempty"`
+	Occurrences int          `json:"occurrences,omitempty"`
+	Evidence    []string     `json:"evidence,omitempty"`
+	RuleVersion string       `json:"rule_version,omitempty"`
 }
 
 // DomainHealth is one domain's independent health observation.
@@ -476,6 +490,8 @@ type ObservationSet struct {
 	Events           []ControllerEvent   `json:"events"`
 	Findings         []DiagnosticFinding `json:"findings"`
 	Alerts           []Alert             `json:"alerts"`
+	AlertReport      AlertReport         `json:"alert_report"`
+	Diagnostics      DiagnosticResult    `json:"diagnostics"`
 	Health           HealthSnapshot      `json:"health"`
 	Summary          ObservationSummary  `json:"summary"`
 }

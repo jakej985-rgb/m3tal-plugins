@@ -93,6 +93,8 @@ func clearHbaEnv(t *testing.T) {
 		"M3TAL_HBA_RETENTION_DAYS",
 		"M3TAL_HBA_COLLECT_SMART",
 		"M3TAL_HBA_COLLECT_EVENTS",
+		"M3TAL_HBA_ALERTS_ENABLED",
+		"M3TAL_HBA_ALERT_COOLDOWN",
 	} {
 		t.Setenv(key, "")
 	}
@@ -121,6 +123,9 @@ func TestSettingsDefaults(t *testing.T) {
 		"smart_interval":          "5m",
 		"collect_events":          true,
 		"event_interval":          "10s",
+		"alerts_enabled":          true,
+		"alert_cooldown":          "15m",
+		"alert_cooldown_seconds":  float64(900),
 		"ui_refresh_seconds":      float64(30),
 		"ui_show_empty_phys":      false,
 		"sample_interval_seconds": float64(30),

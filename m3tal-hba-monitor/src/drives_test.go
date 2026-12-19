@@ -504,7 +504,7 @@ func TestCollectorSeparatesHBADrives(t *testing.T) {
 	addHBAOpticalDrive(f)
 	found := discoverHardware(f, fixtureTime(), "linux")
 
-	values := metricValues(hbaCollectMetrics(currentHbaSettingsForTest(t), startSamplerForTest(t), found))
+	values := metricValues(hbaCollectMetrics(currentHbaSettingsForTest(t), collectClockForTest(t), found))
 	requireMetric(t, values, "hba_devices_total", 2)
 	requireMetric(t, values, "hba_non_hba_block_devices_total", 1)
 	requireMetric(t, values, "hba_non_disk_block_devices_total", 1)
@@ -519,8 +519,8 @@ func TestCollectorSeparatesHBADrives(t *testing.T) {
 	}
 }
 
-// currentHbaSettingsForTest and startSamplerForTest keep metric tests independent
-// of the daemon's real settings file.
+// currentHbaSettingsForTest and collectClockForTest keep metric tests
+// independent of the daemon's real settings file and collection history.
 func currentHbaSettingsForTest(t *testing.T) hbaSettings {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
@@ -528,11 +528,9 @@ func currentHbaSettingsForTest(t *testing.T) hbaSettings {
 	return currentHbaSettings()
 }
 
-func startSamplerForTest(t *testing.T) *sampler {
+func collectClockForTest(t *testing.T) *collectClock {
 	t.Helper()
-	sample := startSampler()
-	t.Cleanup(sample.close)
-	return sample
+	return &collectClock{}
 }
 
 // TestDrivePathRenumberingKeepsOneStableDrive covers /dev/sdX renumbering in the
@@ -796,7 +794,7 @@ func TestDriveUncertainAttachmentDoesNotConcludeRemoval(t *testing.T) {
 	if rows := hbaDeviceRows(found); len(rows) != 0 {
 		t.Fatalf("uncertain drive reached the HBA table: %#v", rows)
 	}
-	values := metricValues(hbaCollectMetrics(currentHbaSettingsForTest(t), startSamplerForTest(t), found))
+	values := metricValues(hbaCollectMetrics(currentHbaSettingsForTest(t), collectClockForTest(t), found))
 	requireMetric(t, values, "hba_unknown_attachment_block_devices_total", 1)
 	if changes := tracker.observe(found.Devices, drivePassComplete(found), at); len(changes) != 0 {
 		t.Fatalf("uncertain attachment concluded a removal: %#v", changes)

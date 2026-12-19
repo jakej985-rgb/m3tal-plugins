@@ -29,6 +29,14 @@
       "type": "string",
       "default": "10s"
     },
+    "alerts_enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "alert_cooldown": {
+      "type": "string",
+      "default": "15m"
+    },
     "ui_refresh_seconds": {
       "type": "integer",
       "minimum": 5,

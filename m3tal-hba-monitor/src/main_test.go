@@ -83,7 +83,7 @@ func TestInitReturnsIdentityAndCapabilities(t *testing.T) {
 	if result["name"] != "hba-monitor" || result["process_name"] != "m3tal-hba-monitor" {
 		t.Fatalf("unexpected identity: %#v", result)
 	}
-	if result["version"] != "0.1.0" {
+	if result["version"] != "0.16.0" {
 		t.Fatalf("unexpected version: %#v", result["version"])
 	}
 	if result["status"] != "ok" {
@@ -123,6 +123,7 @@ func TestCollectReturnsMetricsTablesAndMessage(t *testing.T) {
 	if !ok || len(metrics) == 0 {
 		t.Fatalf("collect returned no metrics: %#v", result)
 	}
+	lastCollect := 0.0
 	for _, raw := range metrics {
 		metric := raw.(map[string]interface{})
 		for _, key := range []string{"name", "value", "unit", "category", "status"} {
@@ -130,6 +131,12 @@ func TestCollectReturnsMetricsTablesAndMessage(t *testing.T) {
 				t.Fatalf("metric %#v is missing %q", metric, key)
 			}
 		}
+		if metric["name"] == "hba_last_collect_timestamp" {
+			lastCollect, _ = metric["value"].(float64)
+		}
+	}
+	if lastCollect <= 0 {
+		t.Fatalf("collect did not report a real completion time: %#v", result["metrics"])
 	}
 	tables, ok := result["tables"].([]interface{})
 	if !ok || len(tables) == 0 {
@@ -161,20 +168,6 @@ func TestUnknownMethodAndParseErrors(t *testing.T) {
 	}
 	requireRPCError(t, responses[0], -32601)
 	requireRPCError(t, responses[1], -32700)
-}
-
-func TestSamplerStopsOnClose(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	initHbaSettings()
-
-	sample := startSampler()
-	sample.close()
-	sample.close()
-	select {
-	case <-sample.stop:
-	default:
-		t.Fatal("sampler stop channel is still open")
-	}
 }
 
 func TestShutdownStopsServing(t *testing.T) {
@@ -211,26 +204,25 @@ func TestInvalidActionParametersAreRejected(t *testing.T) {
 	}
 }
 
-func TestSamplerPicksUpShorterIntervalAfterReset(t *testing.T) {
+// TestCollectReportsRealCollectionTime pins that the metric is the completion
+// time recorded by a real pass, not a timer tick or the discovery start time.
+func TestCollectReportsRealCollectionTime(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	initHbaSettings()
-	slow := currentHbaSettings()
-	slow.SampleInterval = "1h"
-	storeHbaSettings(slow)
 
-	sample := startSampler()
-	defer sample.close()
+	clock := &collectClock{}
+	settings := currentHbaSettings()
+	found := discoverHardware(sasFixture(), fixtureTime(), "linux")
 
-	fast := currentHbaSettings()
-	fast.SampleInterval = "10ms"
-	storeHbaSettings(fast)
-	sample.resetInterval()
-
-	deadline := time.Now().Add(2 * time.Second)
-	for sample.lastSample().IsZero() {
-		if time.Now().After(deadline) {
-			t.Fatal("sampler did not apply the shorter interval after reset")
-		}
-		time.Sleep(5 * time.Millisecond)
+	before := metricValues(hbaCollectMetrics(settings, clock, found))
+	if before["hba_last_collect_timestamp"] != 0 {
+		t.Fatalf("last collection before any pass = %v, want 0", before["hba_last_collect_timestamp"])
 	}
+
+	completed := time.Unix(1765500000, 0).UTC()
+	clock.record(completed)
+	after := metricValues(hbaCollectMetrics(settings, clock, found))
+	requireMetric(t, after, "hba_last_collect_timestamp", float64(completed.Unix()))
+	// The old name stays as an alias for consumers that already read it.
+	requireMetric(t, after, "hba_last_sample_timestamp", float64(completed.Unix()))
 }

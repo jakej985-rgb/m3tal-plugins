@@ -551,7 +551,7 @@ func newPCIeTracker() *pcieTracker {
 }
 
 // observe annotates one collection pass. It is safe for a future background
-// sampler to call alongside the collector.
+// collection loop to call alongside the on-demand collector.
 func (t *pcieTracker) observe(adapters []Adapter, now time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
