@@ -27,6 +27,7 @@
 
 - [HBA Monitor (`m3tal-hba-monitor`)](Plugin-HBA-Monitor)
 - [Local AI Assistant (`m3tal-assistant`)](Plugin-Assistant)
+- [Ops Console (`m3tal-ops-console`)](Plugin-Ops-Console)
 
 ### Planned Plugins
 
