@@ -2,6 +2,7 @@ package security
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -133,5 +134,20 @@ func TestAuditRedactionAndDefaultDenyPolicy(t *testing.T) {
 	}
 	if ok, _ := Authorize(admin, CapTerminalNative, cfg); !ok {
 		t.Fatal("expected native terminal to be authorized for admin")
+	}
+}
+
+func TestRateLimiterPruneWatermark(t *testing.T) {
+	rl := NewRateLimiter(5, time.Minute)
+	for i := 0; i < 1100; i++ {
+		if !rl.Allow(fmt.Sprintf("ip-%d", i)) {
+			t.Fatalf("unexpected rate limit on fresh key %d", i)
+		}
+	}
+	rl.mu.Lock()
+	threshold := rl.pruneAt
+	rl.mu.Unlock()
+	if threshold <= 1100 {
+		t.Fatalf("expected pruneAt watermark to scale above active bucket count, got %d", threshold)
 	}
 }

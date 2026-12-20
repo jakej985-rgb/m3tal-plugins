@@ -371,6 +371,7 @@ type RateLimiter struct {
 	window     time.Duration
 	buckets    map[string][]time.Time
 	lastPruned time.Time
+	pruneAt    int
 }
 
 // NewRateLimiter creates a rate limiter permitting `limit` requests per `window`.
@@ -380,6 +381,7 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 		window:     window,
 		buckets:    make(map[string][]time.Time),
 		lastPruned: time.Now(),
+		pruneAt:    1024,
 	}
 }
 
@@ -390,29 +392,10 @@ func (rl *RateLimiter) Allow(key string) bool {
 
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
-	if now.Sub(rl.lastPruned) > rl.window || len(rl.buckets) > 1024 {
-		for k, hits := range rl.buckets {
-			kept := hits[:0]
-			for _, ts := range hits {
-				if ts.After(cutoff) {
-					kept = append(kept, ts)
-				}
-			}
-			if len(kept) == 0 {
-				delete(rl.buckets, k)
-			} else {
-				rl.buckets[k] = kept
-			}
-		}
-		rl.lastPruned = now
+	if now.Sub(rl.lastPruned) > rl.window || len(rl.buckets) > rl.pruneAt {
+		rl.pruneLocked(now, cutoff)
 	}
-	hits := rl.buckets[key]
-	kept := hits[:0]
-	for _, ts := range hits {
-		if ts.After(cutoff) {
-			kept = append(kept, ts)
-		}
-	}
+	kept := filterAfter(rl.buckets[key], cutoff)
 	if len(kept) >= rl.limit {
 		rl.buckets[key] = kept
 		return false
@@ -420,6 +403,34 @@ func (rl *RateLimiter) Allow(key string) bool {
 	kept = append(kept, now)
 	rl.buckets[key] = kept
 	return true
+}
+
+func (rl *RateLimiter) pruneLocked(now, cutoff time.Time) {
+	for k, hits := range rl.buckets {
+		kept := filterAfter(hits, cutoff)
+		if len(kept) == 0 {
+			delete(rl.buckets, k)
+			continue
+		}
+		if cap(kept) > len(kept)*2 {
+			shrunk := make([]time.Time, len(kept))
+			copy(shrunk, kept)
+			kept = shrunk
+		}
+		rl.buckets[k] = kept
+	}
+	rl.lastPruned = now
+	rl.pruneAt = max(1024, len(rl.buckets)*2)
+}
+
+func filterAfter(hits []time.Time, cutoff time.Time) []time.Time {
+	kept := hits[:0]
+	for _, ts := range hits {
+		if ts.After(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	return kept
 }
 
 // ClientIP extracts the remote IP without port.

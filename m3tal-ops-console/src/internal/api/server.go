@@ -116,17 +116,21 @@ func NewServer(deps Dependencies) *Server {
 }
 
 func newStaticUIHandler(uiDir string) http.Handler {
-	fs := http.FileServer(http.Dir(uiDir))
+	dir := http.Dir(uiDir)
+	fs := http.FileServer(dir)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "API endpoint not found")
 			return
 		}
 		clean := filepath.Clean("/" + r.URL.Path)
-		target := filepath.Join(uiDir, strings.TrimPrefix(clean, "/"))
-		if info, err := os.Stat(target); err == nil && !info.IsDir() {
-			fs.ServeHTTP(w, r)
-			return
+		if f, err := dir.Open(clean); err == nil {
+			info, statErr := f.Stat()
+			_ = f.Close()
+			if statErr == nil && !info.IsDir() {
+				fs.ServeHTTP(w, r)
+				return
+			}
 		}
 		http.ServeFile(w, r, filepath.Join(uiDir, "index.html"))
 	})
