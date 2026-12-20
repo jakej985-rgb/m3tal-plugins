@@ -90,6 +90,15 @@ func TestRevocationAndOriginChecks(t *testing.T) {
 	if !CheckOrigin(good, []string{"https://m3tal.lan"}) {
 		t.Fatal("expected configured allowed origin to pass")
 	}
+	crossPort := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7685/api/v1/ws/terminal", nil)
+	crossPort.Host = "127.0.0.1:7685"
+	crossPort.Header.Set("Origin", "http://localhost:3000")
+	if CheckOrigin(crossPort, nil) {
+		t.Fatal("expected unconfigured cross-port loopback origin to be rejected")
+	}
+	if !CheckOrigin(crossPort, []string{"http://localhost:3000"}) {
+		t.Fatal("expected explicitly allowlisted cross-port loopback origin to pass")
+	}
 }
 
 func TestAuditRedactionAndDefaultDenyPolicy(t *testing.T) {

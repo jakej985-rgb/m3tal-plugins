@@ -141,6 +141,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		KnownHosts: kh,
 		Docker:     dockerAdapter,
 		Health:     healthCol,
+		UIDir:      resolveUIDir(),
 	})
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -193,6 +194,24 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	rpcErr := pluginH.ServeStdio(ctx, stdin, stdout)
 	shutdownHTTP()
 	return rpcErr
+}
+
+func resolveUIDir() string {
+	if env := os.Getenv("M3TAL_OPS_UI_DIR"); env != "" {
+		return env
+	}
+	var candidates []string
+	if exe, err := os.Executable(); err == nil {
+		exeDir := filepath.Dir(exe)
+		candidates = append(candidates, filepath.Join(exeDir, "..", "ui", "dist"), filepath.Join(exeDir, "ui", "dist"))
+	}
+	candidates = append(candidates, filepath.Join("ui", "dist"), "/opt/m3tal-ops/ui/dist", "/usr/lib/m3tal/plugins/m3tal-ops-console/ui/dist")
+	for _, c := range candidates {
+		if info, err := os.Stat(filepath.Join(c, "index.html")); err == nil && !info.IsDir() {
+			return c
+		}
+	}
+	return ""
 }
 
 func defaultConfigPath() string {

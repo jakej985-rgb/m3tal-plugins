@@ -24,6 +24,7 @@ export const DockerPanel: React.FC<DockerPanelProps> = ({
   const [logsText, setLogsText] = useState('');
   const [inspectTarget, setInspectTarget] = useState('');
   const [inspectJson, setInspectJson] = useState('');
+  const [confirmAction, setConfirmAction] = useState<{ container: DockerContainer; action: 'start' | 'stop' | 'restart' } | null>(null);
   const [err, setErr] = useState('');
 
   const refresh = async () => {
@@ -64,7 +65,7 @@ export const DockerPanel: React.FC<DockerPanelProps> = ({
   });
 
   const handleLifecycle = async (c: DockerContainer, action: 'start' | 'stop' | 'restart') => {
-    if (!window.confirm(`Confirm ${action} for allowlisted container "${c.name}"?`)) return;
+    setConfirmAction(null);
     setErr('');
     try {
       await client.dockerLifecycle(c.name, action, true);
@@ -149,8 +150,8 @@ export const DockerPanel: React.FC<DockerPanelProps> = ({
                   )}
                   {lifecycleEnabled && (
                     <>
-                      <button className="ops-btn" type="button" onClick={() => void handleLifecycle(c, 'restart')}>Restart</button>
-                      <button className="ops-btn ops-btn-danger" type="button" onClick={() => void handleLifecycle(c, 'stop')}>Stop</button>
+                      <button className="ops-btn" type="button" onClick={() => setConfirmAction({ container: c, action: 'restart' })}>Restart</button>
+                      <button className="ops-btn ops-btn-danger" type="button" onClick={() => setConfirmAction({ container: c, action: 'stop' })}>Stop</button>
                     </>
                   )}
                 </td>
@@ -181,6 +182,27 @@ export const DockerPanel: React.FC<DockerPanelProps> = ({
           <pre style={{ margin: 0, maxHeight: 320, overflow: 'auto', fontSize: 12, background: '#080b0f', padding: 10, borderRadius: 6 }}>
             {inspectJson}
           </pre>
+        </div>
+      )}
+
+      {confirmAction && (
+        <div className="ops-modal-backdrop" onClick={() => setConfirmAction(null)}>
+          <div className="ops-modal" onClick={(e) => e.stopPropagation()}>
+            <strong>Confirm Container Action</strong>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+              Confirm <code>{confirmAction.action}</code> for allowlisted container <strong>{confirmAction.container.name}</strong>?
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button className="ops-btn" type="button" onClick={() => setConfirmAction(null)}>Cancel</button>
+              <button
+                className="ops-btn ops-btn-danger"
+                type="button"
+                onClick={() => void handleLifecycle(confirmAction.container, confirmAction.action)}
+              >
+                Confirm {confirmAction.action}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -5,16 +5,30 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 )
+
+var (
+	systemdProbeOnce      sync.Once
+	systemdScopeAvailable bool
+)
+
+func hasSystemdUserScope() bool {
+	systemdProbeOnce.Do(func() {
+		if _, err := exec.LookPath("systemd-run"); err != nil {
+			return
+		}
+		if err := exec.Command("systemd-run", "--user", "--scope", "--quiet", "/bin/true").Run(); err == nil {
+			systemdScopeAvailable = true
+		}
+	})
+	return systemdScopeAvailable
+}
 
 // WrapWithSystemdScope wraps command argv with `systemd-run --user --scope` when cgroups v2
 // delegation is active, enforcing MemoryMax, CPUQuota, and TasksMax at the cgroup layer.
 func WrapWithSystemdScope(sessionID string, memMB, cpuPercent, maxPIDs int, cmdPath string, cmdArgs []string) (string, []string, bool) {
-	if _, err := exec.LookPath("systemd-run"); err != nil {
-		return cmdPath, cmdArgs, false
-	}
-	// Probe quickly whether user systemd manager is reachable in this environment.
-	if err := exec.Command("systemd-run", "--user", "--scope", "--quiet", "/bin/true").Run(); err != nil {
+	if !hasSystemdUserScope() {
 		return cmdPath, cmdArgs, false
 	}
 
@@ -44,6 +58,7 @@ func BuildUlimitShellWrapper(memMB, maxPIDs int, innerShell string) string {
 	if kb > 0 {
 		parts = append(parts, "ulimit -v "+strconv.Itoa(kb)+" 2>/dev/null || true")
 	}
-	parts = append(parts, "exec "+innerShell+" -i")
+	quoted := "'" + strings.ReplaceAll(innerShell, "'", "'\"'\"'") + "'"
+	parts = append(parts, "exec "+quoted+" -i")
 	return strings.Join(parts, "; ")
 }

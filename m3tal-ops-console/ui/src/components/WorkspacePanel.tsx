@@ -23,6 +23,8 @@ export const WorkspacePanel: React.FC<WorkspacePanelProps> = ({ client, onOpenTe
   const [saving, setSaving] = useState(false);
 
   const [uploadPct, setUploadPct] = useState<number | null>(null);
+  const [showNewFile, setShowNewFile] = useState(false);
+  const [newFileName, setNewFileName] = useState('');
   const abortUploadRef = useRef<(() => void) | null>(null);
 
   const loadProfiles = async () => {
@@ -181,13 +183,8 @@ export const WorkspacePanel: React.FC<WorkspacePanelProps> = ({ client, onOpenTe
                     className="ops-btn"
                     type="button"
                     onClick={() => {
-                      const name = window.prompt('New filename in current directory:');
-                      if (!name || name.includes('/') || name.includes('\\')) return;
-                      const rel = currentPath ? `${currentPath}/${name.trim()}` : name.trim();
-                      setOpenFilePath(rel);
-                      setFileMode('rw');
-                      setFileContent('');
-                      setOriginalContent('');
+                      setNewFileName('');
+                      setShowNewFile(true);
                     }}
                   >
                     + New File
@@ -246,7 +243,14 @@ export const WorkspacePanel: React.FC<WorkspacePanelProps> = ({ client, onOpenTe
                         <button
                           className="ops-btn"
                           type="button"
-                          onClick={() => void client.downloadWorkspaceFile(selectedID, entry.path, entry.name)}
+                          onClick={async () => {
+                            setErr('');
+                            try {
+                              await client.downloadWorkspaceFile(selectedID, entry.path, entry.name);
+                            } catch (e) {
+                              setErr(e instanceof Error ? e.message : 'Download failed');
+                            }
+                          }}
                         >
                           <Download size={12} />
                         </button>
@@ -286,6 +290,42 @@ export const WorkspacePanel: React.FC<WorkspacePanelProps> = ({ client, onOpenTe
               />
             </div>
           )}
+        </div>
+      )}
+
+      {showNewFile && (
+        <div className="ops-modal-backdrop" onClick={() => setShowNewFile(false)}>
+          <form
+            className="ops-modal"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const trimmed = newFileName.trim();
+              if (!trimmed || trimmed.includes('/') || trimmed.includes('\\')) {
+                setErr('Filename must not be empty or contain slashes');
+                return;
+              }
+              const rel = currentPath ? `${currentPath}/${trimmed}` : trimmed;
+              setOpenFilePath(rel);
+              setFileMode('rw');
+              setFileContent('');
+              setOriginalContent('');
+              setShowNewFile(false);
+            }}
+          >
+            <strong>New File</strong>
+            <input
+              className="ops-input"
+              placeholder="filename.txt"
+              value={newFileName}
+              onChange={(e) => setNewFileName(e.target.value)}
+              autoFocus
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button className="ops-btn" type="button" onClick={() => setShowNewFile(false)}>Cancel</button>
+              <button className="ops-btn ops-btn-primary" type="submit">Create</button>
+            </div>
+          </form>
         </div>
       )}
     </div>

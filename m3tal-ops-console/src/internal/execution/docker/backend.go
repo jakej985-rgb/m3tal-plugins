@@ -162,8 +162,11 @@ func (b *DockerBackend) ResizeSession(ctx context.Context, handle *execution.Exe
 	return b.adapter.getClient().ResizeContainer(ctx, handle.Target, cols, rows)
 }
 
-func (b *DockerBackend) SignalSession(_ context.Context, _ *execution.ExecutionHandle, _ syscall.Signal) error {
-	return nil
+func (b *DockerBackend) SignalSession(_ context.Context, handle *execution.ExecutionHandle, sig syscall.Signal) error {
+	if handle == nil || handle.Stream == nil {
+		return nil
+	}
+	return handle.Stream.Signal(sig)
 }
 
 func (b *DockerBackend) StopSession(ctx context.Context, handle *execution.ExecutionHandle) error {
@@ -223,7 +226,7 @@ func (b *DockerExecBackend) CreateSession(ctx context.Context, scfg execution.Se
 	if shell == "" {
 		shell = "/bin/sh"
 	}
-	execID, err := client.CreateExec(ctx, scfg.DockerContainerID, []string{shell}, "nobody")
+	execID, err := client.CreateExec(ctx, scfg.DockerContainerID, []string{shell}, "65534:65534")
 	if err != nil {
 		return nil, err
 	}
@@ -257,8 +260,11 @@ func (b *DockerExecBackend) ResizeSession(ctx context.Context, handle *execution
 	return handle.Stream.Resize(cols, rows)
 }
 
-func (b *DockerExecBackend) SignalSession(_ context.Context, _ *execution.ExecutionHandle, _ syscall.Signal) error {
-	return nil
+func (b *DockerExecBackend) SignalSession(_ context.Context, handle *execution.ExecutionHandle, sig syscall.Signal) error {
+	if handle == nil || handle.Stream == nil {
+		return nil
+	}
+	return handle.Stream.Signal(sig)
 }
 
 func (b *DockerExecBackend) StopSession(_ context.Context, handle *execution.ExecutionHandle) error {
@@ -322,7 +328,9 @@ func (s *dockerPTYStream) Resize(cols, rows uint16) error {
 	return s.client.ResizeContainer(context.Background(), s.containerID, cols, rows)
 }
 
-func (s *dockerPTYStream) Signal(_ syscall.Signal) error { return nil }
+func (s *dockerPTYStream) Signal(sig syscall.Signal) error {
+	return sendTTYSignal(s.Write, sig)
+}
 func (s *dockerPTYStream) Wait() (int, error)            { return 0, nil }
 func (s *dockerPTYStream) Close() error {
 	s.mu.Lock()
@@ -389,7 +397,25 @@ func (s *dockerExecStream) Resize(cols, rows uint16) error {
 	return s.client.ResizeExec(context.Background(), s.execID, cols, rows)
 }
 
-func (s *dockerExecStream) Signal(_ syscall.Signal) error { return nil }
+func (s *dockerExecStream) Signal(sig syscall.Signal) error {
+	return sendTTYSignal(s.Write, sig)
+}
+
+func sendTTYSignal(writeFn func([]byte) (int, error), sig syscall.Signal) error {
+	var b byte
+	switch sig {
+	case syscall.SIGINT:
+		b = 0x03 // ETX (^C)
+	case syscall.SIGQUIT:
+		b = 0x1c // FS (^\)
+	case syscall.SIGTSTP:
+		b = 0x1a // SUB (^Z)
+	default:
+		return nil
+	}
+	_, err := writeFn([]byte{b})
+	return err
+}
 func (s *dockerExecStream) Wait() (int, error)            { return 0, nil }
 func (s *dockerExecStream) Close() error {
 	s.mu.Lock()

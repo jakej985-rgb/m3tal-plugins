@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -38,6 +39,7 @@ type Dependencies struct {
 	KnownHosts *ssh.KnownHostsStore
 	Docker     *docker.Adapter
 	Health     *health.Collector
+	UIDir      string
 }
 
 // Server exposes versioned HTTP REST and WebSocket endpoints.
@@ -103,8 +105,31 @@ func NewServer(deps Dependencies) *Server {
 	// Audit log inspection (admin)
 	mux.HandleFunc("GET /api/v1/audit", s.withAuth(s.handleListAudit))
 
+	if deps.UIDir != "" {
+		if info, err := os.Stat(filepath.Join(deps.UIDir, "index.html")); err == nil && !info.IsDir() {
+			mux.Handle("/", newStaticUIHandler(deps.UIDir))
+		}
+	}
+
 	s.handler = s.corsMiddleware(s.basePathMiddleware(mux))
 	return s
+}
+
+func newStaticUIHandler(uiDir string) http.Handler {
+	fs := http.FileServer(http.Dir(uiDir))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "API endpoint not found")
+			return
+		}
+		clean := filepath.Clean("/" + r.URL.Path)
+		target := filepath.Join(uiDir, strings.TrimPrefix(clean, "/"))
+		if info, err := os.Stat(target); err == nil && !info.IsDir() {
+			fs.ServeHTTP(w, r)
+			return
+		}
+		http.ServeFile(w, r, filepath.Join(uiDir, "index.html"))
+	})
 }
 
 func (s *Server) Handler() http.Handler {
@@ -428,19 +453,13 @@ func (s *Server) handleWorkspaceWriteFile(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleWorkspaceDownload(w http.ResponseWriter, r *http.Request) {
 	p := principalFromCtx(r)
-	rawID := r.PathValue("id")
-	wsID, err := sanitizeWorkspaceID(rawID)
+	wsID, err := sanitizeWorkspaceID(r.PathValue("id"))
 	if err != nil {
 		writeError(w, http.StatusForbidden, "DOWNLOAD_FAILED", err.Error())
 		return
 	}
 	rawPath := r.URL.Query().Get("path")
-	cleanRel, err := sanitizeWorkspaceRelPath(rawPath)
-	if err != nil {
-		writeError(w, http.StatusForbidden, "DOWNLOAD_FAILED", err.Error())
-		return
-	}
-	f, info, err := s.deps.Workspaces.OpenDownload(p.Subject, wsID, cleanRel)
+	f, info, err := s.deps.Workspaces.OpenDownload(p.Subject, wsID, rawPath)
 	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, workspace.ErrPathEscape) || errors.Is(err, workspace.ErrSymlinkEscape) {
@@ -716,12 +735,4 @@ func sanitizeWorkspaceID(raw string) (string, error) {
 		return "", errors.New("invalid workspace id")
 	}
 	return id, nil
-}
-
-func sanitizeWorkspaceRelPath(raw string) (string, error) {
-	rel := strings.TrimPrefix(strings.TrimSpace(raw), "/")
-	if rel == "" || strings.ContainsRune(rel, 0) || strings.Contains(rel, "..") {
-		return "", errors.New("invalid workspace file path")
-	}
-	return rel, nil
 }

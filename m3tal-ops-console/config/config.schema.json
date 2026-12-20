@@ -38,7 +38,7 @@
     },
     "network_policy": {
       "type": "string",
-      "enum": ["none", "restricted", "allowed"],
+      "enum": ["none", "allowed"],
       "default": "none"
     },
     "default_shell": {

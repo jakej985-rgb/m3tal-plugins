@@ -54,7 +54,11 @@ export class OpsAPIClient {
     if (!payload?.ticket) {
       throw new Error(coreJson?.data?.error || 'Core did not return a bootstrap ticket');
     }
-    const targetBase = normalizeBackendURL(customBase || payload.api_base || 'http://127.0.0.1:7685');
+    const fallbackBase =
+      typeof window !== 'undefined' && (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+        ? window.location.origin
+        : 'http://127.0.0.1:7685';
+    const targetBase = normalizeBackendURL(customBase || payload.api_base || fallbackBase);
     return this.exchangeTicket(targetBase, payload.ticket);
   }
 
