@@ -30,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.1.3] - 2026-12-20
+
+### 🚀 Changes & Improvements
+- **fix(ops-console): handle ignored errors from os.Chmod, Remove/RemoveAll, WriteFile, and Decode** (`e2b24c1`)
+
+---
+
 ## [0.1.2] - 2026-12-20
 
 ### 🚀 Changes & Improvements
