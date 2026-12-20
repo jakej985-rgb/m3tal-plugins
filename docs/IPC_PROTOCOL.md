@@ -58,7 +58,7 @@ Params:
 
 ```json
 {
-  "core_version": "0.24.6",
+  "core_version": "0.25.8",
   "config": {}
 }
 ```
