@@ -259,7 +259,9 @@ func SaveToFile(path string, cfg Config) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	_ = os.Chmod(dir, 0o700)
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return err
+	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
@@ -527,7 +529,9 @@ func LoadOrCreateLocalSecret(stateDir, envVar, filename string) ([]byte, error) 
 	if err := os.MkdirAll(cleanState, 0o700); err != nil {
 		return nil, err
 	}
-	_ = os.Chmod(cleanState, 0o700)
+	if err := os.Chmod(cleanState, 0o700); err != nil {
+		return nil, err
+	}
 	keyPath := filepath.Join(cleanState, filepath.Base(filename))
 	if rel, err := filepath.Rel(cleanState, keyPath); err != nil || !filepath.IsLocal(rel) {
 		return nil, errors.New("secret path escapes state directory")

@@ -114,7 +114,9 @@ func (h *PluginHandler) dispatch(ctx context.Context, req rpcRequest) (rpcRespon
 			Config      map[string]any `json:"config"`
 		}
 		if len(req.Params) > 0 {
-			_ = json.Unmarshal(req.Params, &params)
+			if err := json.Unmarshal(req.Params, &params); err != nil {
+				fmt.Fprintf(os.Stderr, "[m3tal-ops-console] init params decode error: %v\n", err)
+			}
 		}
 		if len(params.Config) > 0 && h.updateCfg != nil {
 			if err := h.updateCfg(params.Config); err != nil {

@@ -34,23 +34,23 @@ func BuildSandboxSpec(cfg execution.SessionConfig, hostDirExists func(string) bo
 		return nil, fmt.Errorf("create sandbox staging dir: %w", err)
 	}
 	if err := os.Chmod(tempDir, 0o700); err != nil {
-		_ = os.RemoveAll(tempDir)
+		removeValidatedTempDir(tempDir)
 		return nil, err
 	}
 
 	etcDir := filepath.Join(tempDir, "etc")
 	workDir := filepath.Join(tempDir, "workspace")
 	if err := os.MkdirAll(etcDir, 0o755); err != nil {
-		_ = os.RemoveAll(tempDir)
+		removeValidatedTempDir(tempDir)
 		return nil, err
 	}
 	if err := os.MkdirAll(workDir, 0o700); err != nil {
-		_ = os.RemoveAll(tempDir)
+		removeValidatedTempDir(tempDir)
 		return nil, err
 	}
 
 	if err := writeSanitizedEtc(etcDir); err != nil {
-		_ = os.RemoveAll(tempDir)
+		removeValidatedTempDir(tempDir)
 		return nil, err
 	}
 
@@ -159,7 +159,9 @@ func removeValidatedTempDir(rawDir string) {
 	if !ok {
 		return
 	}
-	_ = os.RemoveAll(target)
+	if err := os.RemoveAll(target); err != nil {
+		fmt.Fprintf(os.Stderr, "[m3tal-ops-console] staging cleanup %s: %v\n", target, err)
+	}
 }
 
 func cleanStagingTempDir(rawDir string) (string, bool) {

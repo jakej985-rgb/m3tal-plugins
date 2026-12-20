@@ -91,7 +91,9 @@ func (k *KeyStore) saveLocked() error {
 	if err := os.MkdirAll(filepath.Dir(k.path), 0o700); err != nil {
 		return err
 	}
-	_ = os.Chmod(filepath.Dir(k.path), 0o700)
+	if err := os.Chmod(filepath.Dir(k.path), 0o700); err != nil {
+		return err
+	}
 	disk := keystoreDisk{Version: 1}
 	for _, r := range k.records {
 		disk.Keys = append(disk.Keys, r)

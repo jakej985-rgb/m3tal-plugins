@@ -255,7 +255,9 @@ func (s *Service) WriteFile(actor, profileID, relPath, content string) error {
 	cleanup := true
 	defer func() {
 		if cleanup {
-			_ = os.Remove(tmpName)
+			if rmErr := os.Remove(tmpName); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+				fmt.Fprintf(os.Stderr, "[m3tal-ops-console] remove temp %s: %v\n", tmpName, rmErr)
+			}
 		}
 	}()
 
@@ -341,7 +343,9 @@ func (s *Service) SaveUpload(ctx context.Context, actor, profileID, relDir, file
 	cleanup := true
 	defer func() {
 		if cleanup {
-			_ = os.Remove(tmpName)
+			if rmErr := os.Remove(tmpName); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+				fmt.Fprintf(os.Stderr, "[m3tal-ops-console] remove temp %s: %v\n", tmpName, rmErr)
+			}
 		}
 	}()
 

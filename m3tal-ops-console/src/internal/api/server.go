@@ -672,7 +672,10 @@ func (s *Server) handleDockerLifecycle(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Confirm bool `json:"confirm"`
 	}
-	_ = json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&req)
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "INVALID_BODY", "invalid request payload")
+		return
+	}
 	id := r.PathValue("id")
 	action := r.PathValue("action")
 	if err := s.deps.Docker.LifecycleAction(r.Context(), p.Subject, id, action, req.Confirm); err != nil {
