@@ -2,7 +2,7 @@ package security
 
 import (
 	"crypto/rand"
-	"crypto/subtle"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"net"
@@ -132,7 +132,7 @@ func (a *AuthManager) ExchangeTicket(ticket string, sessionTTL time.Duration) (s
 	}
 
 	a.mu.Lock()
-	a.sessions[sessTok] = sessionRecord{
+	a.sessions[hashToken(sessTok)] = sessionRecord{
 		Token:     sessTok,
 		Principal: principal,
 		ExpiresAt: now.Add(sessionTTL),
@@ -177,18 +177,18 @@ func (a *AuthManager) AuthenticateRequest(r *http.Request) (Principal, error) {
 	}
 
 	now := time.Now().UTC()
+	key := hashToken(token)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for stored, rec := range a.sessions {
-		if subtle.ConstantTimeCompare([]byte(token), []byte(stored)) == 1 {
-			if now.After(rec.ExpiresAt) {
-				delete(a.sessions, stored)
-				return Principal{}, errors.New("session expired")
-			}
-			return rec.Principal, nil
-		}
+	rec, ok := a.sessions[key]
+	if !ok {
+		return Principal{}, errors.New("unauthorized session token")
 	}
-	return Principal{}, errors.New("unauthorized session token")
+	if now.After(rec.ExpiresAt) {
+		delete(a.sessions, key)
+		return Principal{}, errors.New("session expired")
+	}
+	return rec.Principal, nil
 }
 
 // AuthenticateWebSocket verifies WS upgrade via Sec-WebSocket-Protocol single-use nonce OR session cookie.
@@ -257,7 +257,7 @@ func (a *AuthManager) RevokeToken(r *http.Request) {
 		return
 	}
 	a.mu.Lock()
-	delete(a.sessions, tok)
+	delete(a.sessions, hashToken(tok))
 	a.mu.Unlock()
 }
 
@@ -281,15 +281,6 @@ func CheckOrigin(r *http.Request, allowedOrigins []string) bool {
 		return false
 	}
 	if strings.EqualFold(u.Host, r.Host) {
-		return true
-	}
-	// Also treat same hostname on loopback/different port only if explicitly configured,
-	// OR allow loopback-to-loopback (Core :5050 -> Ops Console :7685 on 127.0.0.1/localhost).
-	reqHost, _, _ := net.SplitHostPort(r.Host)
-	if reqHost == "" {
-		reqHost = r.Host
-	}
-	if isLoopbackHost(u.Hostname()) && isLoopbackHost(reqHost) {
 		return true
 	}
 	for _, allowed := range allowedOrigins {
@@ -360,6 +351,11 @@ func (a *AuthManager) pruneExpiredLocked(now time.Time) {
 	}
 }
 
+func hashToken(tok string) string {
+	sum := sha256.Sum256([]byte(tok))
+	return hex.EncodeToString(sum[:])
+}
+
 func randomToken(numBytes int) (string, error) {
 	b := make([]byte, numBytes)
 	if _, err := rand.Read(b); err != nil {
@@ -370,18 +366,22 @@ func randomToken(numBytes int) (string, error) {
 
 // RateLimiter implements a simple per-key sliding-window rate limiter.
 type RateLimiter struct {
-	mu      sync.Mutex
-	limit   int
-	window  time.Duration
-	buckets map[string][]time.Time
+	mu         sync.Mutex
+	limit      int
+	window     time.Duration
+	buckets    map[string][]time.Time
+	lastPruned time.Time
+	pruneAt    int
 }
 
 // NewRateLimiter creates a rate limiter permitting `limit` requests per `window`.
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	return &RateLimiter{
-		limit:   limit,
-		window:  window,
-		buckets: make(map[string][]time.Time),
+		limit:      limit,
+		window:     window,
+		buckets:    make(map[string][]time.Time),
+		lastPruned: time.Now(),
+		pruneAt:    1024,
 	}
 }
 
@@ -392,13 +392,10 @@ func (rl *RateLimiter) Allow(key string) bool {
 
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
-	hits := rl.buckets[key]
-	kept := hits[:0]
-	for _, ts := range hits {
-		if ts.After(cutoff) {
-			kept = append(kept, ts)
-		}
+	if now.Sub(rl.lastPruned) > rl.window || len(rl.buckets) > rl.pruneAt {
+		rl.pruneLocked(now, cutoff)
 	}
+	kept := filterAfter(rl.buckets[key], cutoff)
 	if len(kept) >= rl.limit {
 		rl.buckets[key] = kept
 		return false
@@ -406,6 +403,34 @@ func (rl *RateLimiter) Allow(key string) bool {
 	kept = append(kept, now)
 	rl.buckets[key] = kept
 	return true
+}
+
+func (rl *RateLimiter) pruneLocked(now, cutoff time.Time) {
+	for k, hits := range rl.buckets {
+		kept := filterAfter(hits, cutoff)
+		if len(kept) == 0 {
+			delete(rl.buckets, k)
+			continue
+		}
+		if cap(kept) > len(kept)*2 {
+			shrunk := make([]time.Time, len(kept))
+			copy(shrunk, kept)
+			kept = shrunk
+		}
+		rl.buckets[k] = kept
+	}
+	rl.lastPruned = now
+	rl.pruneAt = max(1024, len(rl.buckets)*2)
+}
+
+func filterAfter(hits []time.Time, cutoff time.Time) []time.Time {
+	kept := hits[:0]
+	for _, ts := range hits {
+		if ts.After(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	return kept
 }
 
 // ClientIP extracts the remote IP without port.

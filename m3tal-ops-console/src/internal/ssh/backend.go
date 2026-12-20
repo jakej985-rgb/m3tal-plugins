@@ -168,18 +168,16 @@ func (s *sshPTYStream) connect() error {
 		s.rows = 24
 	}
 	client, err := gossh.Dial("tcp", s.hostPort, s.clientCfg)
+	if s.agentConn != nil {
+		_ = s.agentConn.Close()
+		s.agentConn = nil
+	}
 	if err != nil {
-		if s.agentConn != nil {
-			_ = s.agentConn.Close()
-		}
 		return fmt.Errorf("SSH dial %s: %w", s.hostPort, err)
 	}
 	sess, err := client.NewSession()
 	if err != nil {
 		_ = client.Close()
-		if s.agentConn != nil {
-			_ = s.agentConn.Close()
-		}
 		return err
 	}
 

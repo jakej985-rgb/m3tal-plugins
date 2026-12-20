@@ -68,7 +68,7 @@ spec:
         - key: "network_policy"
           label: "Sandbox Network Policy"
           type: "select"
-          options: ["none", "restricted", "allowed"]
+          options: ["none", "allowed"]
           default: "none"
           description: "Network isolation policy inside native terminal sessions"
         - key: "memory_limit_mb"

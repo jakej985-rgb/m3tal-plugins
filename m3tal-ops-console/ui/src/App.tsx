@@ -27,6 +27,13 @@ import {
 
 const PREFS_STORAGE_KEY = 'm3tal_ops_console_prefs_v1';
 
+function defaultBaseURL(): string {
+  if (typeof window !== 'undefined' && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
+    return window.location.origin;
+  }
+  return 'http://127.0.0.1:7685';
+}
+
 function loadPrefs(): TerminalPreferences {
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
@@ -38,12 +45,13 @@ function loadPrefs(): TerminalPreferences {
 }
 
 export const App: React.FC = () => {
-  const client = useMemo(() => new OpsAPIClient('http://127.0.0.1:7685'), []);
+  const initialBase = useMemo(() => defaultBaseURL(), []);
+  const client = useMemo(() => new OpsAPIClient(initialBase), [initialBase]);
 
   const [authInfo, setAuthInfo] = useState<AuthContextInfo | null>(null);
   const [authState, setAuthState] = useState<'bootstrapping' | 'ready' | 'manual'>('bootstrapping');
   const [authErr, setAuthErr] = useState('');
-  const [manualBase, setManualBase] = useState('http://127.0.0.1:7685');
+  const [manualBase, setManualBase] = useState(initialBase);
   const [manualTicket, setManualTicket] = useState('');
 
   const [section, setSection] = useState<NavSection>('terminal');
@@ -55,6 +63,8 @@ export const App: React.FC = () => {
   const [showNewSession, setShowNewSession] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newBackend, setNewBackend] = useState<'native' | 'docker'>('native');
+  const [renameTarget, setRenameTarget] = useState<SessionSummary | null>(null);
+  const [renameInput, setRenameInput] = useState('');
   const [errorBanner, setErrorBanner] = useState('');
 
   useEffect(() => {
@@ -136,12 +146,22 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleRenameSession = async (s: SessionSummary) => {
-    const next = window.prompt('Rename session tab:', s.title);
-    if (!next || next.trim() === s.title) return;
+  const openRenameModal = (s: SessionSummary) => {
+    setRenameTarget(s);
+    setRenameInput(s.title);
+  };
+
+  const submitRenameSession = async () => {
+    if (!renameTarget) return;
+    const trimmed = renameInput.trim();
+    if (!trimmed || trimmed === renameTarget.title) {
+      setRenameTarget(null);
+      return;
+    }
     try {
-      const updated = await client.renameSession(s.id, next.trim());
-      setSessions((prev) => prev.map((x) => (x.id === s.id ? updated : x)));
+      const updated = await client.renameSession(renameTarget.id, trimmed);
+      setSessions((prev) => prev.map((x) => (x.id === renameTarget.id ? updated : x)));
+      setRenameTarget(null);
     } catch (e) {
       setErrorBanner(e instanceof Error ? e.message : 'Rename failed');
     }
@@ -256,7 +276,7 @@ export const App: React.FC = () => {
                   key={s.id}
                   className={`ops-tab ${s.id === activeSessionID ? 'active' : ''}`}
                   onClick={() => setActiveSessionID(s.id)}
-                  onDoubleClick={() => void handleRenameSession(s)}
+                  onDoubleClick={() => openRenameModal(s)}
                   role="tab"
                   aria-selected={s.id === activeSessionID}
                 >
@@ -305,7 +325,7 @@ export const App: React.FC = () => {
                     Default sessions run inside an isolated Bubblewrap Linux namespace with minimal read-only OS binaries, private <code>/tmp</code>, and cgroup resource limits.
                   </p>
                   <button className="ops-btn ops-btn-primary" type="button" onClick={() => void createTerminalSession({ backend: authInfo?.default_backend || 'native' })}>
-                    <Plus size={14} /> Launch Container Terminal
+                    <Plus size={14} /> Launch Sandbox Terminal
                   </button>
                 </div>
               </div>
@@ -374,6 +394,32 @@ export const App: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button className="ops-btn" type="button" onClick={() => setShowNewSession(false)}>Cancel</button>
               <button className="ops-btn ops-btn-primary" type="submit">Start Session</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {renameTarget && (
+        <div className="ops-modal-backdrop" onClick={() => setRenameTarget(null)}>
+          <form
+            className="ops-modal"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitRenameSession();
+            }}
+          >
+            <strong>Rename Terminal Tab</strong>
+            <input
+              className="ops-input"
+              value={renameInput}
+              onChange={(e) => setRenameInput(e.target.value)}
+              maxLength={64}
+              autoFocus
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button className="ops-btn" type="button" onClick={() => setRenameTarget(null)}>Cancel</button>
+              <button className="ops-btn ops-btn-primary" type="submit">Save</button>
             </div>
           </form>
         </div>

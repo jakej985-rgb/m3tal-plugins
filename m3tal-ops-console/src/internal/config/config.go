@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -37,7 +38,7 @@ type Config struct {
 	AllowedOrigins []string `json:"allowed_origins"`
 
 	DefaultBackend string `json:"default_backend"` // "native" or "docker"
-	NetworkPolicy  string `json:"network_policy"`  // "none", "restricted", "allowed"
+	NetworkPolicy  string `json:"network_policy"`  // "none" or "allowed"
 	DefaultShell   string `json:"default_shell"`
 
 	MemoryLimitMB         int `json:"memory_limit_mb"`
@@ -139,8 +140,8 @@ func (c *Config) Validate() error {
 	if c.DefaultBackend != "native" && c.DefaultBackend != "docker" {
 		return fmt.Errorf("invalid default_backend %q: must be 'native' or 'docker'", c.DefaultBackend)
 	}
-	if c.NetworkPolicy != "none" && c.NetworkPolicy != "restricted" && c.NetworkPolicy != "allowed" {
-		return fmt.Errorf("invalid network_policy %q", c.NetworkPolicy)
+	if c.NetworkPolicy != "none" && c.NetworkPolicy != "allowed" {
+		return fmt.Errorf("invalid network_policy %q: must be 'none' or 'allowed'", c.NetworkPolicy)
 	}
 	if !filepath.IsAbs(c.DefaultShell) || strings.ContainsAny(c.DefaultShell, " \t\n;") {
 		return fmt.Errorf("invalid default_shell %q: must be an absolute binary path", c.DefaultShell)
@@ -224,6 +225,9 @@ func ParseAndMigrate(raw []byte) (Config, error) {
 			return cfg, err
 		}
 	}
+	if cfg.NetworkPolicy == "restricted" {
+		cfg.NetworkPolicy = "none"
+	}
 	if err := cfg.Validate(); err != nil {
 		return cfg, err
 	}
@@ -245,6 +249,9 @@ func LoadFromFile(path string) (Config, error) {
 
 // SaveToFile atomically writes config with 0600 permissions inside a 0700 directory.
 func SaveToFile(path string, cfg Config) error {
+	if cfg.NetworkPolicy == "restricted" {
+		cfg.NetworkPolicy = "none"
+	}
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
@@ -303,29 +310,53 @@ func (c *Config) ApplySettingsMap(settings map[string]any) error {
 				next.TLSKeyFile = strings.TrimSpace(s)
 			}
 		case "memory_limit_mb":
-			if n, ok := toInt(v); ok {
-				next.MemoryLimitMB = n
+			n, ok := toInt(v)
+			if !ok {
+				return fmt.Errorf("invalid integer for %s", k)
 			}
+			next.MemoryLimitMB = n
 		case "cpu_quota_percent":
-			if n, ok := toInt(v); ok {
-				next.CPUQuotaPercent = n
+			n, ok := toInt(v)
+			if !ok {
+				return fmt.Errorf("invalid integer for %s", k)
 			}
+			next.CPUQuotaPercent = n
 		case "max_pids":
-			if n, ok := toInt(v); ok {
-				next.MaxPIDs = n
+			n, ok := toInt(v)
+			if !ok {
+				return fmt.Errorf("invalid integer for %s", k)
 			}
+			next.MaxPIDs = n
 		case "max_concurrent_sessions":
-			if n, ok := toInt(v); ok {
-				next.MaxConcurrentSessions = n
+			n, ok := toInt(v)
+			if !ok {
+				return fmt.Errorf("invalid integer for %s", k)
 			}
+			next.MaxConcurrentSessions = n
 		case "idle_timeout_minutes":
-			if n, ok := toInt(v); ok {
-				next.IdleTimeoutMinutes = n
+			n, ok := toInt(v)
+			if !ok {
+				return fmt.Errorf("invalid integer for %s", k)
 			}
+			next.IdleTimeoutMinutes = n
 		case "max_duration_minutes":
-			if n, ok := toInt(v); ok {
-				next.MaxDurationMinutes = n
+			n, ok := toInt(v)
+			if !ok {
+				return fmt.Errorf("invalid integer for %s", k)
 			}
+			next.MaxDurationMinutes = n
+		case "max_file_view_bytes":
+			n, ok := toInt64(v)
+			if !ok {
+				return fmt.Errorf("invalid integer for %s", k)
+			}
+			next.MaxFileViewBytes = n
+		case "max_file_upload_bytes":
+			n, ok := toInt64(v)
+			if !ok {
+				return fmt.Errorf("invalid integer for %s", k)
+			}
+			next.MaxFileUploadBytes = n
 		case "workspaces":
 			if wsList, ok := parseWorkspaces(v); ok {
 				next.Workspaces = wsList
@@ -333,29 +364,41 @@ func (c *Config) ApplySettingsMap(settings map[string]any) error {
 				return errors.New("invalid workspaces configuration")
 			}
 		case "ssh_enabled":
-			if b, ok := v.(bool); ok {
-				next.SSHEnabled = b
+			b, ok := toBool(v)
+			if !ok {
+				return fmt.Errorf("invalid boolean for %s", k)
 			}
+			next.SSHEnabled = b
 		case "ssh_agent_enabled":
-			if b, ok := v.(bool); ok {
-				next.SSHAgentEnabled = b
+			b, ok := toBool(v)
+			if !ok {
+				return fmt.Errorf("invalid boolean for %s", k)
 			}
+			next.SSHAgentEnabled = b
 		case "docker_enabled":
-			if b, ok := v.(bool); ok {
-				next.DockerEnabled = b
+			b, ok := toBool(v)
+			if !ok {
+				return fmt.Errorf("invalid boolean for %s", k)
 			}
+			next.DockerEnabled = b
 		case "docker_terminal_enabled":
-			if b, ok := v.(bool); ok {
-				next.DockerTerminalEnabled = b
+			b, ok := toBool(v)
+			if !ok {
+				return fmt.Errorf("invalid boolean for %s", k)
 			}
+			next.DockerTerminalEnabled = b
 		case "docker_lifecycle_enabled":
-			if b, ok := v.(bool); ok {
-				next.DockerLifecycleEnabled = b
+			b, ok := toBool(v)
+			if !ok {
+				return fmt.Errorf("invalid boolean for %s", k)
 			}
+			next.DockerLifecycleEnabled = b
 		case "docker_exec_enabled":
-			if b, ok := v.(bool); ok {
-				next.DockerExecEnabled = b
+			b, ok := toBool(v)
+			if !ok {
+				return fmt.Errorf("invalid boolean for %s", k)
 			}
+			next.DockerExecEnabled = b
 		case "docker_host":
 			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
 				next.DockerHost = strings.TrimSpace(s)
@@ -430,8 +473,39 @@ func toInt(v any) (int, bool) {
 		return int(n), true
 	case float64:
 		return int(n), true
+	case string:
+		parsed, err := strconv.Atoi(strings.TrimSpace(n))
+		return parsed, err == nil
 	default:
 		return 0, false
+	}
+}
+
+func toInt64(v any) (int64, bool) {
+	switch n := v.(type) {
+	case int:
+		return int64(n), true
+	case int64:
+		return n, true
+	case float64:
+		return int64(n), true
+	case string:
+		parsed, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64)
+		return parsed, err == nil
+	default:
+		return 0, false
+	}
+}
+
+func toBool(v any) (bool, bool) {
+	switch b := v.(type) {
+	case bool:
+		return b, true
+	case string:
+		parsed, err := strconv.ParseBool(strings.TrimSpace(b))
+		return parsed, err == nil
+	default:
+		return false, false
 	}
 }
 

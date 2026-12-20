@@ -293,12 +293,26 @@ func (h *PluginHandler) handleAction(ctx context.Context, actionID, target strin
 		if h.updateCfg == nil {
 			return map[string]any{"success": false, "error": "settings updater not configured"}
 		}
+		prev := h.cfgFn()
 		if err := h.updateCfg(args); err != nil {
 			h.audit.Log(security.AuditEvent{Category: "config", Action: "settings.update", Actor: "core", Outcome: "deny", Reason: err.Error()})
 			return map[string]any{"success": false, "error": err.Error()}
 		}
+		next := h.cfgFn()
+		restartRequired := prev.ListenAddr != next.ListenAddr ||
+			prev.BasePath != next.BasePath ||
+			prev.TLSCertFile != next.TLSCertFile ||
+			prev.TLSKeyFile != next.TLSKeyFile
 		h.audit.Log(security.AuditEvent{Category: "config", Action: "settings.update", Actor: "core", Outcome: "allow"})
-		return map[string]any{"success": true, "message": "Settings updated"}
+		msg := "Settings updated"
+		if restartRequired {
+			msg = "Settings updated (restart required for listener/TLS changes to take effect)"
+		}
+		return map[string]any{
+			"success": true,
+			"message": msg,
+			"payload": map[string]any{"restart_required": restartRequired},
+		}
 
 	default:
 		return map[string]any{

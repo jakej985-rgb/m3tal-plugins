@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -189,7 +190,12 @@ func (s *Service) ReadFile(actor, profileID, relPath string) (FileContent, error
 		s.logAudit("workspace.read", actor, profileID+":"+relPath, "deny", err.Error(), nil)
 		return FileContent{}, err
 	}
-	info, err := os.Stat(resolved)
+	f, err := os.OpenFile(resolved, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return FileContent{}, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
 	if err != nil {
 		return FileContent{}, err
 	}
@@ -199,9 +205,12 @@ func (s *Service) ReadFile(actor, profileID, relPath string) (FileContent, error
 	if info.Size() > cfg.MaxFileViewBytes {
 		return FileContent{}, fmt.Errorf("%w (max %d bytes)", ErrFileTooLarge, cfg.MaxFileViewBytes)
 	}
-	data, err := os.ReadFile(resolved)
+	data, err := io.ReadAll(io.LimitReader(f, cfg.MaxFileViewBytes+1))
 	if err != nil {
 		return FileContent{}, err
+	}
+	if int64(len(data)) > cfg.MaxFileViewBytes {
+		return FileContent{}, fmt.Errorf("%w (max %d bytes)", ErrFileTooLarge, cfg.MaxFileViewBytes)
 	}
 	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
 		return FileContent{}, ErrBinaryFile
@@ -281,7 +290,7 @@ func (s *Service) OpenDownload(actor, profileID, relPath string) (*os.File, os.F
 		s.logAudit("workspace.download", actor, profileID+":"+relPath, "deny", err.Error(), nil)
 		return nil, nil, err
 	}
-	f, err := os.Open(resolved)
+	f, err := os.OpenFile(resolved, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, nil, err
 	}

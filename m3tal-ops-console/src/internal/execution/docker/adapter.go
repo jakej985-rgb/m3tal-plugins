@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/jakej985-rgb/m3tal-plugins/m3tal-ops-console/internal/config"
 	"github.com/jakej985-rgb/m3tal-plugins/m3tal-ops-console/internal/security"
@@ -20,9 +21,12 @@ var (
 
 // Adapter enforces read-only-first Docker troubleshooting policies and explicit allowlists.
 type Adapter struct {
-	cfgFn  func() config.Config
-	client *Client
-	audit  *security.AuditLogger
+	cfgFn        func() config.Config
+	client       *Client
+	audit        *security.AuditLogger
+	clientMu     sync.Mutex
+	cachedClient *Client
+	cachedHost   string
 }
 
 // NewAdapter constructs a Docker Adapter with optional custom Client (for mock API testing).
@@ -38,7 +42,15 @@ func (a *Adapter) getClient() *Client {
 	if a.client != nil {
 		return a.client
 	}
-	return NewClient(a.cfgFn().DockerHost)
+	host := a.cfgFn().DockerHost
+	a.clientMu.Lock()
+	defer a.clientMu.Unlock()
+	if a.cachedClient != nil && a.cachedHost == host {
+		return a.cachedClient
+	}
+	a.cachedClient = NewClient(host)
+	a.cachedHost = host
+	return a.cachedClient
 }
 
 // Ping checks whether Docker is enabled and reachable.
