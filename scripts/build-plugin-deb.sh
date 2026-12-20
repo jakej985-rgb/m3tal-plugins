@@ -147,6 +147,29 @@ EOF
 
 chmod 644 "$STAGE_DIR/DEBIAN/control"
 
+# Reload m3tal-api automatically on install/upgrade/remove when systemd is active
+cat << 'EOF' > "$STAGE_DIR/DEBIAN/postinst"
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ] && [ -d /run/systemd/system ]; then
+    systemctl reload-or-restart m3tal-api >/dev/null 2>&1 || true
+fi
+exit 0
+EOF
+chmod 755 "$STAGE_DIR/DEBIAN/postinst"
+
+cat << 'EOF' > "$STAGE_DIR/DEBIAN/postrm"
+#!/bin/sh
+set -e
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+    if [ -d /run/systemd/system ]; then
+        systemctl reload-or-restart m3tal-api >/dev/null 2>&1 || true
+    fi
+fi
+exit 0
+EOF
+chmod 755 "$STAGE_DIR/DEBIAN/postrm"
+
 # Build debian package
 dpkg-deb --build --root-owner-group "$STAGE_DIR" "$DEB_NAME"
 sha256sum "$DEB_NAME" > "${DEB_NAME}.sha256"
