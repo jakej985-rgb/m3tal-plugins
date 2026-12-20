@@ -168,5 +168,56 @@
       "ui_view"
     ],
     "status": "planned"
+  },
+  {
+    "name": "assistant",
+    "title": "Local AI Assistant",
+    "process_name": "m3tal-assistant",
+    "package_name": "m3tal-plugin-assistant",
+    "category": "Assistant",
+    "description": "Local AI assistant, documentation RAG engine, and safe Core mutation planner",
+    "capabilities": [
+      "collector",
+      "actions",
+      "settings",
+      "ui_view"
+    ],
+    "version": "0.2.2",
+    "status": "planned",
+    "apt_command": "sudo apt install -y m3tal-plugin-assistant"
+  },
+  {
+    "name": "hba-monitor",
+    "title": "HBA Monitor",
+    "process_name": "m3tal-hba-monitor",
+    "package_name": "m3tal-plugin-hba-monitor",
+    "category": "Storage",
+    "description": "Linux storage controller, PCIe, SAS/SATA link and drive health monitoring",
+    "capabilities": [
+      "collector",
+      "ui_view",
+      "ui_widget",
+      "settings"
+    ],
+    "version": "0.16.1",
+    "status": "planned",
+    "apt_command": "sudo apt install -y m3tal-plugin-hba-monitor"
+  },
+  {
+    "name": "ops-console",
+    "title": "Ops Console",
+    "process_name": "m3tal-ops-console",
+    "package_name": "m3tal-plugin-ops-console",
+    "category": "Operations",
+    "description": "First-party secure remote terminal, sandboxed execution, workspace files, SSH profiles, and controlled Docker operations.",
+    "capabilities": [
+      "collector",
+      "actions",
+      "ui_view",
+      "settings"
+    ],
+    "version": "0.1.3",
+    "status": "planned",
+    "apt_command": "sudo apt install -y m3tal-plugin-ops-console"
   }
 ]
