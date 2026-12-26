@@ -16,8 +16,10 @@ import (
 const (
 	CanonicalProcessName = "m3tal-bench"
 	PluginName           = "system-bench"
-	PluginVersion        = "0.1.0"
 )
+
+// PluginVersion defaults to the manifest version and can be overridden at build time via -ldflags.
+var PluginVersion = "0.2.2"
 
 // RPCRequest represents standard JSON-RPC 2.0 request.
 type RPCRequest struct {
