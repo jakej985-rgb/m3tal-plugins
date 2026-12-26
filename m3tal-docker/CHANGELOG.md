@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.10.4] - 2026-12-26
+
+### 🚀 Changes & Improvements
+- **fix(docker): remove production mockContainers fallback when docker ps fails** (`3b02009`)
+
+---
+
 ## [0.10.3] - 2026-12-01
 
 ### 🚀 Changes & Improvements
