@@ -84,6 +84,7 @@
 </header>
 
 <main>
+  <div id="status-banner" style="display:none;margin-bottom:16px;padding:10px 14px;border-radius:8px;border:1px solid var(--amber);background:rgba(245,158,11,.12);color:#fcd34d;font-size:0.82rem;"></div>
   <div class="tabs" role="tablist" aria-label="File Shares Navigation" onkeydown="handleTabKey(event)">
     <button class="tab active" role="tab" id="tab-shares" aria-selected="true" aria-controls="panel-shares" tabindex="0" data-tab="shares" onclick="showTab('shares')">Network Shares</button>
     <button class="tab" role="tab" id="tab-users" aria-selected="false" aria-controls="panel-users" tabindex="-1" data-tab="users" onclick="showTab('users')">Samba Users</button>
@@ -196,11 +197,16 @@ function getToken() {
   const p = new URLSearchParams(window.location.search);
   const t = p.get('token');
   if (t) { localStorage.setItem('m3tal_token', t); return t; }
-  return localStorage.getItem('m3tal_token') || 'change_me_api_token';
+  return localStorage.getItem('m3tal_token') || '';
 }
 function headers() {
   const t = getToken();
-  return { 'Content-Type': 'application/json', 'X-API-Token': t, 'Authorization': 'Bearer ' + t };
+  const h = { 'Content-Type': 'application/json' };
+  if (t) {
+    h['X-API-Token'] = t;
+    h['Authorization'] = 'Bearer ' + t;
+  }
+  return h;
 }
 function toast(msg, ok) {
   const el = document.getElementById('toast');
@@ -251,6 +257,7 @@ async function apiAction(action, args) {
 }
 
 async function refresh() {
+  const banner = document.getElementById('status-banner');
   try {
     const res = await fetch(`/api/v2/plugins/${PLUGIN}/collect`, { headers: headers() });
     const json = await res.json();
@@ -260,6 +267,13 @@ async function refresh() {
     state.sessions = d.smb_sessions || [];
     state.nfsClients = d.nfs_clients || [];
     state.locked = d.locked_files || 0;
+    if (d.status === 'degraded' && d.message) {
+      banner.textContent = 'Partial telemetry: ' + d.message;
+      banner.style.display = 'block';
+    } else {
+      banner.style.display = 'none';
+      banner.textContent = '';
+    }
     render();
   } catch (e) {
     // Fallback: action endpoint
@@ -268,6 +282,13 @@ async function refresh() {
       state.shares = d.shares || []; state.users = d.samba_users || [];
       state.sessions = d.smb_sessions || []; state.nfsClients = d.nfs_clients || [];
       state.locked = d.locked_files || 0;
+      if (d.warnings) {
+        banner.textContent = 'Partial telemetry: ' + d.warnings;
+        banner.style.display = 'block';
+      } else {
+        banner.style.display = 'none';
+        banner.textContent = '';
+      }
       render();
     } catch (e2) { toast('Failed to load shares: ' + e2.message, false); }
   }
@@ -319,7 +340,7 @@ function render() {
   ut.innerHTML = state.users.length
     ? `<table><thead><tr><th>Username</th><th>UID</th><th></th></tr></thead><tbody>${state.users.map(u =>
         `<tr><td class="mono">${esc(u.username)}</td><td class="mono">${esc(u.uid || '–')}</td>
-         <td><button class="btn btn-danger btn-sm" aria-label="Delete user ${esc(u.username)}" onclick="delUser('${esc(u.username)}')">Delete</button></td></tr>`).join('')}</tbody></table>`
+         <td><button class="btn btn-danger btn-sm" aria-label="Delete user ${esc(u.username)}" data-username="${esc(u.username)}" onclick="delUser(this.dataset.username)">Delete</button></td></tr>`).join('')}</tbody></table>`
     : '<div class="empty">No Samba users.</div>';
 
   // Sessions

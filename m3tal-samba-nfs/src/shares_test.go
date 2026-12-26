@@ -540,3 +540,26 @@ func TestDeleteNFSExportContinuation(t *testing.T) {
 		t.Errorf("unrelated content damaged:\n%s", out)
 	}
 }
+
+func TestParseShowmountOutput(t *testing.T) {
+	out := `All mount points on nas01:
+192.168.1.20:/srv/nfs
+192.168.1.20:/srv/backup
+192.168.1.20:/srv/nfs
+[::1]:/srv/ipv6
+`
+	clients := parseShowmountOutput(out)
+	if len(clients) != 2 {
+		t.Fatalf("expected 2 clients, got %d: %+v", len(clients), clients)
+	}
+	if clients[0].Client != "192.168.1.20" || strings.Join(clients[0].Shares, ",") != "/srv/backup,/srv/nfs" {
+		t.Errorf("unexpected first client: %+v", clients[0])
+	}
+	if clients[1].Client != "::1" || strings.Join(clients[1].Shares, ",") != "/srv/ipv6" {
+		t.Errorf("unexpected second client: %+v", clients[1])
+	}
+
+	if got := parseShowmountOutput("All mount points on nas01:\n\n"); len(got) != 0 {
+		t.Errorf("expected empty result for header-only output, got %+v", got)
+	}
+}
