@@ -56,12 +56,7 @@ func GetContainers() ([]Container, error) {
 	cmd := exec.Command("docker", "ps", "-a", "--format", "{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}\t{{.State}}")
 	out, err := cmd.Output()
 	if err != nil {
-		// If docker daemon is unreachable, fall back to mock data so supervisor doesn't crash
-		mockMu.Lock()
-		defer mockMu.Unlock()
-		res := make([]Container, len(mockContainers))
-		copy(res, mockContainers)
-		return res, nil
+		return []Container{}, fmt.Errorf("docker ps failed: %w", err)
 	}
 
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
