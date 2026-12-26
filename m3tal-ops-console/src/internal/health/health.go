@@ -11,7 +11,8 @@ import (
 	"github.com/jakej985-rgb/m3tal-plugins/m3tal-ops-console/internal/terminal"
 )
 
-const Version = "0.1.0"
+// Version defaults to the manifest version and can be overridden at build time via -ldflags.
+var Version = "0.1.4"
 
 // Report is a sanitized operational health & diagnostics snapshot (never exposes secrets).
 type Report struct {

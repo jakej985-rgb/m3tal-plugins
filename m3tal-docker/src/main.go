@@ -14,8 +14,10 @@ import (
 const (
 	CanonicalProcessName = "m3tal-docker"
 	PluginName           = "docker-monitor"
-	PluginVersion        = "0.9.0"
 )
+
+// PluginVersion defaults to the manifest version and can be overridden at build time via -ldflags.
+var PluginVersion = "0.10.4"
 
 // RPCRequest represents standard JSON-RPC 2.0 request.
 type RPCRequest struct {

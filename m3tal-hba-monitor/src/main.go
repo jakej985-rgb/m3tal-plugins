@@ -20,8 +20,10 @@ import (
 const (
 	CanonicalProcessName = "m3tal-hba-monitor"
 	PluginName           = "hba-monitor"
-	PluginVersion        = "0.16.0"
 )
+
+// PluginVersion defaults to the manifest version and can be overridden at build time via -ldflags.
+var PluginVersion = "0.16.1"
 
 // RPCRequest represents a standard JSON-RPC 2.0 request.
 type RPCRequest struct {

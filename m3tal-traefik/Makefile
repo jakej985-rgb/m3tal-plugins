@@ -4,13 +4,14 @@ GOTMPDIR ?= $(HOME)/.cache/tmp
 BINARY_NAME = m3tal-traefik
 SRC_DIR = src
 BIN_DIR = bin
+VERSION := $(shell grep -m1 'version:' plugin.yaml | sed 's/.*version:[[:space:]]*"\?\([^"]*\)"\?/\1/')
 
 all: build
 
 build:
 	@mkdir -p $(GOTMPDIR) $(BIN_DIR)
 	@echo "🔨 Compiling $(BINARY_NAME)..."
-	@cd $(SRC_DIR) && GOTMPDIR=$(GOTMPDIR) CGO_ENABLED=0 GOAMD64=v1 go build -ldflags="-s -w" -o ../$(BIN_DIR)/$(BINARY_NAME) .
+	@cd $(SRC_DIR) && GOTMPDIR=$(GOTMPDIR) CGO_ENABLED=0 GOAMD64=v1 go build -ldflags="-s -w -X main.PluginVersion=$(VERSION)" -o ../$(BIN_DIR)/$(BINARY_NAME) .
 	@echo "✅ Built $(BIN_DIR)/$(BINARY_NAME)"
 
 test:

@@ -21,8 +21,10 @@ import (
 const (
 	CanonicalProcessName = "m3tal-mesh"
 	PluginName           = "mesh"
-	PluginVersion        = "0.6.0"
 )
+
+// PluginVersion defaults to the manifest version and can be overridden at build time via -ldflags.
+var PluginVersion = "0.8.2"
 
 // RPCRequest represents standard JSON-RPC 2.0 request.
 type RPCRequest struct {
