@@ -1,6 +1,6 @@
 # System Benchmarks (`m3tal-bench`)
 
-- **Status**: `available`
+- **Status**: `planned`
 - **Directory**: `m3tal-bench/`
 - **Process Name**: `m3tal-bench`
 - **Debian Package**: `m3tal-plugin-bench`
@@ -11,6 +11,8 @@
 ## Overview
 
 Multi-core CPU computational stress testing, GPU matrix compute, and sequential/4K random disk I/O throughput benchmarking for M3TAL Core.
+
+> `m3tal-bench` has a `plugin.yaml` scaffold and release unit, and is currently `planned` pending full implementation. See [Plugin Authoring](Plugin-Authoring) and [Releasing & APT Pipeline](Releasing-and-APT-Pipeline).
 
 ## Installation
 

@@ -19,7 +19,6 @@ This manual is for end users installing, configuring, and operating plugins from
    sudo apt install -y m3tal-plugin-smart
    sudo apt install -y m3tal-plugin-samba-nfs
    sudo apt install -y m3tal-plugin-mesh
-   sudo apt install -y m3tal-plugin-bench
    ```
 3. Debian packages automatically signal `m3tal-api` via `SIGHUP` to discover the newly installed plugin. If needed, reload manually:
    ```bash
@@ -34,17 +33,18 @@ This manual is for end users installing, configuring, and operating plugins from
 
 ---
 
-## 2. Workspace Navigation (5 Pillars)
+## 2. Workspace Navigation (6 Pillars)
 
-Installed plugins mount their tabs into 5 primary workspace routes in M3TAL Core:
+Installed plugins mount their tabs into 6 primary workspace routes in M3TAL Core:
 
 | Workspace Route | Tabs & Plugins | What You Can Do |
 |---|---|---|
 | **`/containers`** | **Fleet**, **Compose**, **Templates** (`m3tal-docker`) | Start/stop/restart containers, inspect logs, prune images, edit Compose YAML, deploy 1-click stack templates |
 | **`/storage`** | **Drives** (`m3tal-smart`), **HBA** (`m3tal-hba-monitor`), **Shares** (`m3tal-samba-nfs`) | Monitor NVMe/SATA SMART health, inspect PCIe/SAS HBA topology & links, manage Samba/NFS shares & mounts |
 | **`/network`** | **Mesh Fleet** (`m3tal-mesh`) | Pair and monitor multi-node M3TAL clusters, or enable `broadcaster_only_mode` on secondary nodes |
-| **`/diagnostics`** | **Benchmarks** (`m3tal-bench`) | Run CPU, GPU, and disk I/O throughput benchmarks |
+| **`/diagnostics`** | **Benchmarks** (`m3tal-bench`, planned) | Planned CPU, GPU, and disk I/O throughput benchmarks (currently scaffold-only) |
 | **`/assistant`** | **Assistant** (`m3tal-assistant`) | Query local documentation RAG and review proposed Core actions |
+| **`/ops-console`** | **Ops Console** (`m3tal-ops-console`) | Sandboxed remote terminal, allowlisted workspaces, SSH profiles, and controlled Docker operations |
 
 ---
 

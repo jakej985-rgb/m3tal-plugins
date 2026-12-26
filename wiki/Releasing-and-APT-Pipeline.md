@@ -11,6 +11,7 @@ Release automation runs via `.github/workflows/release-plugins.yml`, driven by *
 - `docker` → `m3tal-docker` (includes Compose & Stack Templates)
 - `hba-monitor` → `m3tal-hba-monitor`
 - `mesh` → `m3tal-mesh` (`"cluster": true` also builds `m3tal-plugin-mesh-cluster`; `m3tal-mesh-node` is merged into `m3tal-mesh`)
+- `ops-console` → `m3tal-ops-console`
 - `samba-nfs` → `m3tal-samba-nfs`
 - `smart` → `m3tal-smart`
 - `traefik` → `m3tal-traefik`
