@@ -15,100 +15,310 @@
       --emerald-bg: rgba(16, 185, 129, 0.1);
       --cyan: #06b6d4;
       --rose: #f43f5e;
+      --rose-bg: rgba(244, 63, 94, 0.12);
       --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.12);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: var(--bg); color: var(--text); padding: 24px; }
-    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin-bottom: 20px; }
     .title-group h1 { font-size: 1.4rem; font-weight: 700; color: #fff; }
     .subtitle { font-size: 0.85rem; color: var(--text-muted); margin-top: 4px; }
-    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 20px; }
     .metric-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 18px; }
-    .metric-label { font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
-    .metric-value { font-size: 1.6rem; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px; }
-    .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem; }
-    th { background: #11151c; padding: 12px 16px; color: var(--text-muted); border-bottom: 1px solid var(--border); font-size: 0.8rem; text-transform: uppercase; }
-    td { padding: 14px 16px; border-bottom: 1px solid var(--border); }
-    .badge { padding: 3px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; display: inline-block; }
+    .metric-label { font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+    .metric-value { font-size: 1.5rem; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px; }
+    .section-title { font-size: 0.95rem; font-weight: 600; color: #fff; margin: 20px 0 10px; }
+    .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; margin-bottom: 16px; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.86rem; }
+    th { background: #11151c; padding: 12px 16px; color: var(--text-muted); border-bottom: 1px solid var(--border); font-size: 0.76rem; text-transform: uppercase; white-space: nowrap; }
+    td { padding: 13px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; display: inline-block; white-space: nowrap; }
     .badge-ok { background: var(--emerald-bg); color: var(--emerald); border: 1px solid rgba(16, 185, 129, 0.3); }
-    .btn { background: #21262d; border: 1px solid var(--border); color: #fff; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
-    .btn:hover { background: #30363d; }
+    .badge-warn { background: var(--amber-bg); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-err { background: var(--rose-bg); color: var(--rose); border: 1px solid rgba(244, 63, 94, 0.35); }
+    .badge-muted { background: #21262d; color: var(--text-muted); border: 1px solid var(--border); }
+    .btn { background: #21262d; border: 1px solid var(--border); color: #fff; padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
+    .btn:hover:not(:disabled) { background: #30363d; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .banner { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 0.85rem; color: var(--text-muted); }
+    .empty { padding: 20px 16px; color: var(--text-muted); font-size: 0.88rem; }
+    .sub { display: block; font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
   </style>
 </head>
 <body>
   <div class="header">
     <div class="title-group">
-      <h1>💾 Drives & S.M.A.R.T. Health <span class="badge" style="background: rgba(245,158,11,0.12); color: var(--amber); border: 1px solid rgba(245,158,11,0.35); margin-left: 8px;">DEMO PREVIEW</span></h1>
-      <div class="subtitle">Sample preview — live drive telemetry and self-tests are not connected in this view</div>
+      <h1>Drives &amp; S.M.A.R.T. Health</h1>
+      <div class="subtitle" id="status-subtitle">Connecting to Smart Disk telemetry...</div>
     </div>
     <div>
-      <button class="btn" disabled style="opacity: 0.5; cursor: not-allowed;" title="Live SMART telemetry not connected">🔄 Refresh SMART</button>
+      <button class="btn" id="refresh-btn" type="button">Refresh SMART</button>
     </div>
   </div>
+
+  <div class="banner" id="tool-banner" style="display:none;"></div>
 
   <div class="metrics-grid">
     <div class="metric-card">
-      <div class="metric-label">Monitored Drives (Sample)</div>
-      <div class="metric-value"><span>3</span></div>
+      <div class="metric-label">Monitored Drives</div>
+      <div class="metric-value" id="metric-drives">&mdash;</div>
     </div>
     <div class="metric-card">
-      <div class="metric-label">Drive Health Status (Sample)</div>
-      <div class="metric-value" style="color: var(--emerald);"><span>100% HEALTHY</span></div>
+      <div class="metric-label">Overall Health</div>
+      <div class="metric-value" id="metric-health">&mdash;</div>
     </div>
     <div class="metric-card">
-      <div class="metric-label">Max Drive Temp (Sample)</div>
-      <div class="metric-value" style="color: var(--cyan);"><span>34°C</span></div>
+      <div class="metric-label">Max Drive Temp</div>
+      <div class="metric-value" id="metric-temp">&mdash;</div>
     </div>
     <div class="metric-card">
-      <div class="metric-label">Avg NVMe Wear Life (Sample)</div>
-      <div class="metric-value"><span>98%</span></div>
+      <div class="metric-label">Avg NVMe Wear Used</div>
+      <div class="metric-value" id="metric-wear">&mdash;</div>
     </div>
   </div>
 
-  <div class="table-card">
-    <table>
-      <thead>
-        <tr>
-          <th>Device (Sample)</th>
-          <th>Model / Serial</th>
-          <th>Capacity</th>
-          <th>Temp</th>
-          <th>Wear Life</th>
-          <th>SMART Status</th>
-          <th>Self-Test</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><strong style="color: #fff;">/dev/nvme0n1</strong></td>
-          <td>Samsung SSD 990 PRO 2TB (Sample)<br><span style="font-size: 0.75rem; color: var(--text-muted);">DEMO-NVME-01</span></td>
-          <td>2.0 TB NVMe</td>
-          <td><span style="color: var(--cyan); font-weight: 600;">34°C</span></td>
-          <td><span style="color: var(--emerald); font-weight: 600;">99% (1% Used)</span></td>
-          <td><span class="badge badge-ok">✓ SAMPLE</span></td>
-          <td><button class="btn" disabled style="padding: 3px 8px; font-size: 0.75rem; opacity: 0.5; cursor: not-allowed;" title="Self-test execution not connected">Unavailable</button></td>
-        </tr>
-        <tr>
-          <td><strong style="color: #fff;">/dev/sda</strong></td>
-          <td>WDC WD140EDFZ-11A0VA0 (Sample)<br><span style="font-size: 0.75rem; color: var(--text-muted);">DEMO-SATA-01</span></td>
-          <td>14.0 TB SATA</td>
-          <td><span style="color: var(--cyan); font-weight: 600;">31°C</span></td>
-          <td><span style="color: var(--emerald); font-weight: 600;">97% (POH: 12,450h)</span></td>
-          <td><span class="badge badge-ok">✓ SAMPLE</span></td>
-          <td><button class="btn" disabled style="padding: 3px 8px; font-size: 0.75rem; opacity: 0.5; cursor: not-allowed;" title="Self-test execution not connected">Unavailable</button></td>
-        </tr>
-        <tr>
-          <td><strong style="color: #fff;">/dev/sdb</strong></td>
-          <td>WDC WD140EDFZ-11A0VA0 (Sample)<br><span style="font-size: 0.75rem; color: var(--text-muted);">DEMO-SATA-02</span></td>
-          <td>14.0 TB SATA</td>
-          <td><span style="color: var(--cyan); font-weight: 600;">32°C</span></td>
-          <td><span style="color: var(--emerald); font-weight: 600;">97% (POH: 12,410h)</span></td>
-          <td><span class="badge badge-ok">✓ SAMPLE</span></td>
-          <td><button class="btn" disabled style="padding: 3px 8px; font-size: 0.75rem; opacity: 0.5; cursor: not-allowed;" title="Self-test execution not connected">Unavailable</button></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <div class="section-title">NVMe Health</div>
+  <div class="table-card" id="nvme-card"><div class="empty">Waiting for collection...</div></div>
+
+  <div class="section-title">SATA / ATA SMART</div>
+  <div class="table-card" id="sata-card"><div class="empty">Waiting for collection...</div></div>
+
+  <div class="section-title" id="oos-title" style="display:none;">Out-of-Scope SAS / SCSI Devices (Owned by HBA Monitor)</div>
+  <div class="table-card" id="oos-card" style="display:none;"></div>
+
+  <script>
+    (function () {
+      var PLUGIN = 'smart-disk';
+
+      function el(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+      }
+
+      function clear(node) {
+        while (node.firstChild) node.removeChild(node.firstChild);
+      }
+
+      function badgeForStatus(status) {
+        if (status === 'healthy') return el('span', 'badge badge-ok', 'HEALTHY');
+        if (status === 'warning') return el('span', 'badge badge-warn', 'WARNING');
+        if (status === 'critical') return el('span', 'badge badge-err', 'CRITICAL');
+        if (status === 'permission_denied') return el('span', 'badge badge-warn', 'PERMISSION DENIED');
+        if (status === 'out_of_scope') return el('span', 'badge badge-muted', 'HBA MONITOR');
+        return el('span', 'badge badge-muted', (status || 'UNAVAILABLE').toUpperCase());
+      }
+
+      function fmtVal(mv, suffix) {
+        if (!mv || mv.availability !== 'ok' || mv.value === undefined || mv.value === null) {
+          if (mv && mv.availability === 'permission_denied') return 'permission denied';
+          return '\u2014';
+        }
+        return suffix ? String(mv.value) + suffix : String(mv.value);
+      }
+
+      function renderNVMe(drives) {
+        var card = document.getElementById('nvme-card');
+        clear(card);
+        if (!drives || drives.length === 0) {
+          card.appendChild(el('div', 'empty', 'No NVMe drives discovered on this host.'));
+          return;
+        }
+        var tbl = el('table');
+        var thead = el('thead');
+        var hr = el('tr');
+        ['Device', 'Model / Identity', 'Temp', 'Wear Used', 'Spare', 'Media Errors', 'Power-On', 'Status'].forEach(function (h) {
+          hr.appendChild(el('th', '', h));
+        });
+        thead.appendChild(hr);
+        tbl.appendChild(thead);
+
+        var tbody = el('tbody');
+        drives.forEach(function (item) {
+          var d = item.drive || {};
+          var n = item.nvme || null;
+          var tr = el('tr');
+          var devTd = el('td');
+          devTd.appendChild(el('strong', '', d.device_path || d.kernel_name || '\u2014'));
+          tr.appendChild(devTd);
+
+          var idTd = el('td');
+          idTd.appendChild(el('span', '', d.model || 'NVMe Device'));
+          idTd.appendChild(el('span', 'sub', d.identity || ''));
+          tr.appendChild(idTd);
+
+          tr.appendChild(el('td', '', n ? fmtVal(n.temperature_celsius, ' \u00b0C') : '\u2014'));
+          tr.appendChild(el('td', '', n ? fmtVal(n.percentage_used, '%') : '\u2014'));
+          tr.appendChild(el('td', '', n ? fmtVal(n.available_spare_pct, '%') : '\u2014'));
+          tr.appendChild(el('td', '', n ? fmtVal(n.media_errors, '') : '\u2014'));
+          tr.appendChild(el('td', '', n ? fmtVal(n.power_on_hours, 'h') : '\u2014'));
+
+          var stTd = el('td');
+          stTd.appendChild(badgeForStatus(item.status));
+          if (item.status_reason && item.status !== 'healthy') {
+            stTd.appendChild(el('span', 'sub', item.status_reason));
+          }
+          tr.appendChild(stTd);
+          tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        card.appendChild(tbl);
+      }
+
+      function renderSATA(drives) {
+        var card = document.getElementById('sata-card');
+        clear(card);
+        if (!drives || drives.length === 0) {
+          card.appendChild(el('div', 'empty', 'No SATA / ATA drives discovered on this host.'));
+          return;
+        }
+        var tbl = el('table');
+        var thead = el('thead');
+        var hr = el('tr');
+        ['Device', 'Model / Identity', 'Temp', 'Reallocated', 'Pending', 'CRC Errors', 'Power-On', 'Status'].forEach(function (h) {
+          hr.appendChild(el('th', '', h));
+        });
+        thead.appendChild(hr);
+        tbl.appendChild(thead);
+
+        var tbody = el('tbody');
+        drives.forEach(function (item) {
+          var d = item.drive || {};
+          var a = item.ata || null;
+          var tr = el('tr');
+          var devTd = el('td');
+          devTd.appendChild(el('strong', '', d.device_path || d.kernel_name || '\u2014'));
+          if (a && a.passthrough_mode) {
+            devTd.appendChild(el('span', 'sub', 'mode: ' + a.passthrough_mode));
+          }
+          tr.appendChild(devTd);
+
+          var idTd = el('td');
+          idTd.appendChild(el('span', '', d.model || d.vendor || 'SATA Device'));
+          idTd.appendChild(el('span', 'sub', d.identity || ''));
+          tr.appendChild(idTd);
+
+          tr.appendChild(el('td', '', a ? fmtVal(a.temperature_celsius, ' \u00b0C') : '\u2014'));
+          tr.appendChild(el('td', '', a ? fmtVal(a.reallocated_sectors, '') : '\u2014'));
+          tr.appendChild(el('td', '', a ? fmtVal(a.pending_sectors, '') : '\u2014'));
+          tr.appendChild(el('td', '', a ? fmtVal(a.interface_crc_errors, '') : '\u2014'));
+          tr.appendChild(el('td', '', a ? fmtVal(a.power_on_hours, 'h') : '\u2014'));
+
+          var stTd = el('td');
+          stTd.appendChild(badgeForStatus(item.status));
+          if (item.status_reason && item.status !== 'healthy') {
+            stTd.appendChild(el('span', 'sub', item.status_reason));
+          }
+          tr.appendChild(stTd);
+          tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        card.appendChild(tbl);
+      }
+
+      function renderOutOfScope(devices) {
+        var title = document.getElementById('oos-title');
+        var card = document.getElementById('oos-card');
+        clear(card);
+        if (!devices || devices.length === 0) {
+          title.style.display = 'none';
+          card.style.display = 'none';
+          return;
+        }
+        title.style.display = 'block';
+        card.style.display = 'block';
+        var tbl = el('table');
+        var tbody = el('tbody');
+        devices.forEach(function (item) {
+          var d = item.drive || {};
+          var tr = el('tr');
+          tr.appendChild(el('td', '', d.device_path || d.kernel_name || '\u2014'));
+          tr.appendChild(el('td', '', d.model || d.vendor || 'SAS / SCSI Device'));
+          tr.appendChild(el('td', '', item.status_reason || 'Owned by m3tal-hba-monitor'));
+          tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        card.appendChild(tbl);
+      }
+
+      function applySnapshot(snap) {
+        if (!snap || !snap.summary) return;
+        var sum = snap.summary;
+        document.getElementById('metric-drives').textContent = String(sum.monitored_drives || 0);
+        document.getElementById('metric-health').textContent = sum.overall_health_summary || 'UNKNOWN';
+        document.getElementById('metric-temp').textContent =
+          sum.max_temp_celsius !== undefined && sum.max_temp_celsius !== null
+            ? sum.max_temp_celsius.toFixed(1) + ' \u00b0C'
+            : '\u2014';
+        document.getElementById('metric-wear').textContent =
+          sum.avg_nvme_wear_used_pct !== undefined && sum.avg_nvme_wear_used_pct !== null
+            ? sum.avg_nvme_wear_used_pct.toFixed(1) + '%'
+            : '\u2014';
+
+        document.getElementById('status-subtitle').textContent =
+          'Last collected: ' + (snap.collected_at || '\u2014') + ' (' + (snap.duration_ms || 0) + ' ms)';
+
+        var banner = document.getElementById('tool-banner');
+        var tools = snap.tool_status || {};
+        if (!tools.smartctl_available && !tools.nvme_available) {
+          banner.style.display = 'block';
+          banner.textContent = 'smartctl and nvme utilities were not found on PATH; SMART attributes are unavailable.';
+        } else if (sum.permission_denied_count > 0) {
+          banner.style.display = 'block';
+          banner.textContent = 'Read-only probe received permission denied on ' + sum.permission_denied_count + ' drive(s). No privilege escalation attempted.';
+        } else {
+          banner.style.display = 'none';
+        }
+
+        renderNVMe(snap.nvme_drives || []);
+        renderSATA(snap.sata_drives || []);
+        renderOutOfScope(snap.out_of_scope_devices || []);
+      }
+
+      function loadCollect() {
+        fetch('/api/v2/plugins/' + PLUGIN + '/collect', { credentials: 'include' })
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            var smart = data && data.telemetry ? data.telemetry.smart : null;
+            applySnapshot(smart);
+          })
+          .catch(function (err) {
+            document.getElementById('status-subtitle').textContent = 'Telemetry unavailable: ' + err.message;
+          });
+      }
+
+      document.getElementById('refresh-btn').addEventListener('click', function () {
+        var btn = document.getElementById('refresh-btn');
+        btn.disabled = true;
+        fetch('/api/v2/plugins/' + PLUGIN + '/action', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action_id: 'refresh_now', args: {} })
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            if (data && data.smart) applySnapshot(data.smart);
+            else loadCollect();
+          })
+          .catch(function () {
+            loadCollect();
+          })
+          .finally(function () {
+            btn.disabled = false;
+          });
+      });
+
+      loadCollect();
+    })();
+  </script>
 </body>
 </html>

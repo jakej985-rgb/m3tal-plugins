@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,13 +11,12 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unsafe"
 )
 
 const (
 	CanonicalProcessName = "m3tal-smart"
 	PluginName           = "smart-disk"
-	PluginVersion        = "0.1.0"
+	PluginVersion        = "0.2.2"
 )
 
 // RPCRequest represents standard JSON-RPC 2.0 request.
@@ -43,26 +43,39 @@ type RPCError struct {
 }
 
 func setProcessName(name string) {
-	bytes := append([]byte(name), 0)
-	// PR_SET_NAME = 15
-	syscall.Syscall6(syscall.SYS_PRCTL, 15, uintptr(unsafe.Pointer(&bytes[0])), 0, 0, 0, 0)
+	if len(name) > 15 {
+		name = name[:15]
+	}
+	if err := os.WriteFile("/proc/self/comm", []byte(name), 0o644); err != nil {
+		return
+	}
 }
 
 func main() {
 	setProcessName(CanonicalProcessName)
 
+	collector := NewSmartCollector("/sys/block")
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 	go func() {
 		<-sigChan
+		collector.Stop()
 		os.Exit(0)
 	}()
 
-	runServer(os.Stdin, os.Stdout)
+	runServerWithCollector(os.Stdin, os.Stdout, collector, true)
 }
 
 func runServer(reader io.Reader, writer io.Writer) {
+	runServerWithCollector(reader, writer, NewSmartCollector("/sys/block"), false)
+}
+
+func runServerWithCollector(reader io.Reader, writer io.Writer, collector *SmartCollector, startSampler bool) {
 	initSmartSettings()
+	if startSampler && collector != nil {
+		collector.Start()
+		defer collector.Stop()
+	}
 
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
@@ -78,34 +91,41 @@ func runServer(reader io.Reader, writer io.Writer) {
 			continue
 		}
 
-		handleRequest(writer, &req)
+		if handleRequest(writer, &req, collector) {
+			return
+		}
 	}
 }
 
-func handleRequest(writer io.Writer, req *RPCRequest) {
+func handleRequest(writer io.Writer, req *RPCRequest, collector *SmartCollector) bool {
 	switch req.Method {
 	case "m3tal.init":
 		handleInit(writer, req)
 	case "m3tal.collect":
-		handleCollect(writer, req)
+		handleCollect(writer, req, collector)
 	case "m3tal.action":
-		handleAction(writer, req)
+		handleAction(writer, req, collector)
 	case "m3tal.shutdown":
-		handleShutdown(writer, req)
+		handleShutdown(writer, req, collector)
+		return true
 	default:
 		sendError(writer, req.ID, -32601, fmt.Sprintf("Method not found: %s", req.Method))
 	}
+	return false
 }
 
 func handleInit(writer io.Writer, req *RPCRequest) {
-	var caps []string
-	_ = json.Unmarshal([]byte(`["collector", "actions", "settings", "ui_widget"]`), &caps)
 	result := map[string]interface{}{
 		"name":         PluginName,
 		"version":      PluginVersion,
 		"process_name": CanonicalProcessName,
 		"status":       "ok",
-		"capabilities": caps,
+		"capabilities": []string{"collector", "actions", "settings", "ui_widget", "ui_view"},
+		"actions": []map[string]interface{}{
+			{"id": "get_settings", "label": "Get Settings", "description": "Inspect Smart Disk settings", "confirm": false},
+			{"id": "set_settings", "label": "Save Settings", "description": "Update scan interval and self-test flag", "confirm": true},
+			{"id": "refresh_now", "label": "Refresh SMART", "description": "Run an immediate read-only NVMe and SATA SMART scan", "confirm": false},
+		},
 	}
 	if values, err := settingsFromInitParams(req.Params); err != nil {
 		result["status"] = "degraded"
@@ -122,27 +142,60 @@ func handleInit(writer io.Writer, req *RPCRequest) {
 	sendResult(writer, req.ID, result)
 }
 
-func handleCollect(writer io.Writer, req *RPCRequest) {
+func handleCollect(writer io.Writer, req *RPCRequest, collector *SmartCollector) {
 	settings := currentSmartSettings()
 	interval, err := time.ParseDuration(settings.ScanInterval)
 	if err != nil || interval <= 0 {
 		interval = time.Minute
 	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	snap := collector.LatestOrCollect(ctx)
+
+	healthy := snap.Summary.CriticalCount == 0
+	maxTemp := 0.0
+	if snap.Summary.MaxTempCelsius != nil {
+		maxTemp = *snap.Summary.MaxTempCelsius
+	}
+	avgWear := 0.0
+	if snap.Summary.AvgNVMeWearUsedPct != nil {
+		avgWear = *snap.Summary.AvgNVMeWearUsedPct
+	}
+
 	metrics := map[string]interface{}{
 		"status":    "ok",
 		"timestamp": time.Now().Unix(),
-		"healthy":   true,
+		"healthy":   healthy,
+		"message": fmt.Sprintf(
+			"Monitored %d drive(s): %d NVMe, %d SATA (%d healthy, %d warning, %d critical, %d permission_denied, %d unavailable; %d out-of-scope SAS/SCSI).",
+			snap.Summary.MonitoredDrives, snap.Summary.NVMeCount, snap.Summary.SATACount,
+			snap.Summary.HealthyCount, snap.Summary.WarningCount, snap.Summary.CriticalCount,
+			snap.Summary.PermissionDenied, snap.Summary.UnavailableCount, snap.Summary.OutOfScopeCount,
+		),
+		"metrics": []map[string]interface{}{
+			{"category": "smart", "name": "smart_drives_total", "value": snap.Summary.MonitoredDrives, "unit": "count", "status": "ok"},
+			{"category": "smart", "name": "smart_nvme_total", "value": snap.Summary.NVMeCount, "unit": "count", "status": "ok"},
+			{"category": "smart", "name": "smart_sata_total", "value": snap.Summary.SATACount, "unit": "count", "status": "ok"},
+			{"category": "smart", "name": "smart_drives_healthy", "value": snap.Summary.HealthyCount, "unit": "count", "status": "ok"},
+			{"category": "smart", "name": "smart_drives_warning", "value": snap.Summary.WarningCount, "unit": "count", "status": "ok"},
+			{"category": "smart", "name": "smart_drives_critical", "value": snap.Summary.CriticalCount, "unit": "count", "status": "ok"},
+			{"category": "smart", "name": "smart_drives_permission_denied", "value": snap.Summary.PermissionDenied, "unit": "count", "status": "ok"},
+			{"category": "smart", "name": "smart_max_temp_celsius", "value": maxTemp, "unit": "celsius", "status": "ok"},
+			{"category": "smart", "name": "smart_avg_nvme_wear_pct", "value": avgWear, "unit": "%", "status": "ok"},
+		},
 		"telemetry": map[string]interface{}{
 			"process":               CanonicalProcessName,
 			"scan_interval":         settings.ScanInterval,
 			"scan_interval_seconds": interval.Seconds(),
 			"selftest_enabled":      settings.EnableSelftest,
+			"smart":                 snap,
 		},
 	}
 	sendResult(writer, req.ID, metrics)
 }
 
-func handleAction(writer io.Writer, req *RPCRequest) {
+func handleAction(writer io.Writer, req *RPCRequest, collector *SmartCollector) {
 	var params struct {
 		ActionID string                 `json:"action_id"`
 		Args     map[string]interface{} `json:"args"`
@@ -185,6 +238,14 @@ func handleAction(writer io.Writer, req *RPCRequest) {
 			"success":  true,
 			"settings": smartSettingsPayload(settings),
 		})
+	case "refresh_now":
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		defer cancel()
+		snap := collector.CollectOnce(ctx)
+		sendResult(writer, req.ID, map[string]interface{}{
+			"success": true,
+			"smart":   snap,
+		})
 	default:
 		sendResult(writer, req.ID, map[string]interface{}{
 			"success": false,
@@ -193,12 +254,11 @@ func handleAction(writer io.Writer, req *RPCRequest) {
 	}
 }
 
-func handleShutdown(writer io.Writer, req *RPCRequest) {
+func handleShutdown(writer io.Writer, req *RPCRequest, collector *SmartCollector) {
+	if collector != nil {
+		collector.Stop()
+	}
 	sendResult(writer, req.ID, map[string]string{"status": "ok"})
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		os.Exit(0)
-	}()
 }
 
 func sendResult(writer io.Writer, id interface{}, result interface{}) {
@@ -212,7 +272,11 @@ func sendResult(writer io.Writer, id interface{}, result interface{}) {
 		ID:      id,
 		Result:  raw,
 	}
-	data, _ := json.Marshal(resp)
+	data, merr := json.Marshal(resp)
+	if merr != nil {
+		sendError(writer, id, -32603, "Marshal response error: "+merr.Error())
+		return
+	}
 	fmt.Fprintf(writer, "%s\n", data)
 }
 
@@ -225,6 +289,10 @@ func sendError(writer io.Writer, id interface{}, code int, message string) {
 			Message: message,
 		},
 	}
-	data, _ := json.Marshal(resp)
+	data, merr := json.Marshal(resp)
+	if merr != nil {
+		fmt.Fprintf(writer, `{"jsonrpc":"2.0","error":{"code":-32603,"message":"internal marshal error"}}`+"\n")
+		return
+	}
 	fmt.Fprintf(writer, "%s\n", data)
 }
