@@ -10,6 +10,7 @@ All plugins map into 5 primary M3TAL Core workspace routes:
 - **Networking & Fleet** (`/network`): [Mesh Fleet (`m3tal-mesh`)](Plugin-Mesh), [Traefik Gateway (`m3tal-traefik`)](Plugin-Traefik), [VPN Tunnel (`m3tal-vpn`)](Plugin-VPN)
 - **Diagnostics & Benchmarks** (`/diagnostics`): [System Benchmarks (`m3tal-bench`)](Plugin-Bench)
 - **Local AI & Copilot** (`/assistant`): [Local AI Assistant (`m3tal-assistant`)](Plugin-Assistant)
+- **Operations** (`/ops-console`): [Ops Console (`m3tal-ops-console`)](Plugin-Ops-Console) (Sandboxed Terminal, Workspaces, SSH, Controlled Docker)
 
 ## Architectural Principles
 
