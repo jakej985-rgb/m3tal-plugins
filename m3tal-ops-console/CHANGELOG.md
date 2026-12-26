@@ -30,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.1.4] - 2026-12-26
+
+### 🚀 Changes & Improvements
+- **fix(ops-console): sanitize download path and workspace id separately in handleWorkspaceDownload** (`ae55333`)
+
+---
+
 ## [0.1.3] - 2026-12-20
 
 ### 🚀 Changes & Improvements
