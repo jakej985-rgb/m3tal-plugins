@@ -274,3 +274,16 @@ func BenchmarkApplyStatsOutput(b *testing.B) {
 		applyStatsOutput(containers, statsOutput)
 	}
 }
+
+func TestGetContainersDoesNotReturnMockDataOnError(t *testing.T) {
+	SetMockMode(false)
+	t.Setenv("PATH", "")
+
+	containers, err := GetContainers()
+	if err == nil {
+		t.Fatalf("expected error when docker binary is unavailable, got nil")
+	}
+	if len(containers) != 0 {
+		t.Fatalf("expected empty container slice when docker fails, got %d mock/stale entries", len(containers))
+	}
+}
