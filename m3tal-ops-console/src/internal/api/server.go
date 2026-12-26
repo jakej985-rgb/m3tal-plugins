@@ -457,13 +457,19 @@ func (s *Server) handleWorkspaceWriteFile(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleWorkspaceDownload(w http.ResponseWriter, r *http.Request) {
 	p := principalFromCtx(r)
-	wsID, err := sanitizeWorkspaceID(r.PathValue("id"))
+	rawID := r.PathValue("id")
+	wsID, err := sanitizeWorkspaceID(rawID)
 	if err != nil {
 		writeError(w, http.StatusForbidden, "DOWNLOAD_FAILED", err.Error())
 		return
 	}
 	rawPath := r.URL.Query().Get("path")
-	f, info, err := s.deps.Workspaces.OpenDownload(p.Subject, wsID, rawPath)
+	cleanRel, err := sanitizeWorkspaceRelPath(rawPath)
+	if err != nil {
+		writeError(w, http.StatusForbidden, "DOWNLOAD_FAILED", err.Error())
+		return
+	}
+	f, info, err := s.deps.Workspaces.OpenDownload(p.Subject, wsID, cleanRel)
 	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, workspace.ErrPathEscape) || errors.Is(err, workspace.ErrSymlinkEscape) {
@@ -742,4 +748,12 @@ func sanitizeWorkspaceID(raw string) (string, error) {
 		return "", errors.New("invalid workspace id")
 	}
 	return id, nil
+}
+
+func sanitizeWorkspaceRelPath(raw string) (string, error) {
+	rel := strings.TrimPrefix(strings.TrimSpace(raw), "/")
+	if rel == "" || strings.ContainsRune(rel, 0) || strings.Contains(rel, "..") {
+		return "", errors.New("invalid workspace file path")
+	}
+	return rel, nil
 }
