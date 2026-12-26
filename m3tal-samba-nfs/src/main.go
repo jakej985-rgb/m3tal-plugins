@@ -14,8 +14,10 @@ import (
 const (
 	CanonicalProcessName = "m3tal-samba-nfs"
 	PluginName           = "samba-nfs"
-	PluginVersion        = "0.1.0"
 )
+
+// PluginVersion defaults to the manifest version and can be overridden at build time via -ldflags.
+var PluginVersion = "0.2.1"
 
 // RPCRequest represents standard JSON-RPC 2.0 request.
 type RPCRequest struct {
@@ -152,14 +154,11 @@ func handleInit(req *RPCRequest) {
 func handleCollect(req *RPCRequest) {
 	cfg := loadPluginConfig()
 	shares, users, sessions, lockedFiles, nfsClients, err := GetAllShares(cfg)
+	status := "ok"
+	message := ""
 	if err != nil {
-		sendResult(req.ID, map[string]interface{}{
-			"status":  "degraded",
-			"message": err.Error(),
-			"metrics": []map[string]interface{}{},
-			"tables":  []map[string]interface{}{},
-		})
-		return
+		status = "degraded"
+		message = err.Error()
 	}
 
 	smbCount, nfsCount := 0, 0
@@ -210,20 +209,20 @@ func handleCollect(req *RPCRequest) {
 		nfsClientRows = append(nfsClientRows, []string{c.Client, strings.Join(c.Shares, ", ")})
 	}
 
-	sendResult(req.ID, map[string]interface{}{
-		"status":       "ok",
+	res := map[string]interface{}{
+		"status":       status,
 		"shares":       shares,
 		"samba_users":  users,
 		"smb_sessions": sessions,
 		"locked_files": lockedFiles,
 		"nfs_clients":  nfsClients,
 		"metrics": []map[string]interface{}{
-			{"category": "shares", "name": "shares_total", "value": len(shares), "unit": "shares", "status": "ok"},
-			{"category": "shares", "name": "smb_shares", "value": smbCount, "unit": "shares", "status": "ok"},
-			{"category": "shares", "name": "nfs_exports", "value": nfsCount, "unit": "exports", "status": "ok"},
-			{"category": "shares", "name": "samba_users", "value": len(users), "unit": "users", "status": "ok"},
-			{"category": "shares", "name": "active_connections", "value": len(sessions), "unit": "clients", "status": "ok"},
-			{"category": "shares", "name": "locked_files", "value": lockedFiles, "unit": "files", "status": "ok"},
+			{"category": "shares", "name": "shares_total", "value": len(shares), "unit": "shares", "status": status},
+			{"category": "shares", "name": "smb_shares", "value": smbCount, "unit": "shares", "status": status},
+			{"category": "shares", "name": "nfs_exports", "value": nfsCount, "unit": "exports", "status": status},
+			{"category": "shares", "name": "samba_users", "value": len(users), "unit": "users", "status": status},
+			{"category": "shares", "name": "active_connections", "value": len(sessions), "unit": "clients", "status": status},
+			{"category": "shares", "name": "locked_files", "value": lockedFiles, "unit": "files", "status": status},
 		},
 		"tables": []map[string]interface{}{
 			{
@@ -251,7 +250,11 @@ func handleCollect(req *RPCRequest) {
 				"rows":    nfsClientRows,
 			},
 		},
-	})
+	}
+	if message != "" {
+		res["message"] = message
+	}
+	sendResult(req.ID, res)
 }
 
 func strArg(args map[string]interface{}, key string) string {
@@ -346,14 +349,17 @@ func handleAction(req *RPCRequest) {
 	switch action {
 	case "get_shares":
 		shares, users, sessions, locked, nfsClients, err := GetAllShares(cfg)
-		if err != nil {
-			fail("Failed to collect shares: %s", err)
-			return
-		}
-		ok("Shares retrieved", map[string]interface{}{
+		extra := map[string]interface{}{
 			"shares": shares, "samba_users": users, "smb_sessions": sessions,
 			"locked_files": locked, "nfs_clients": nfsClients,
-		})
+		}
+		if err != nil {
+			extra["status"] = "degraded"
+			extra["warnings"] = err.Error()
+			ok("Shares retrieved with warnings: "+err.Error(), extra)
+			return
+		}
+		ok("Shares retrieved", extra)
 
 	case "create_smb_share":
 		name := strArg(args, "name")

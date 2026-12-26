@@ -817,23 +817,55 @@ func GetSmbSessions() ([]ClientSession, int, error) {
 	return sessions, locked, nil
 }
 
+// parseShowmountOutput parses `showmount -a` output lines formatted as
+// `<client>:<export>`, ignoring the optional header line and grouping exports
+// by client in deterministic order.
+func parseShowmountOutput(out string) []NFSClient {
+	byClient := make(map[string][]string)
+	for _, raw := range strings.Split(out, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "all mount points on ") && strings.HasSuffix(line, ":") {
+			continue
+		}
+		var host, exportPath string
+		if strings.HasPrefix(line, "[") {
+			if idx := strings.Index(line, "]:"); idx > 0 {
+				host = line[1:idx]
+				exportPath = strings.TrimSpace(line[idx+2:])
+			}
+		} else if h, p, ok := strings.Cut(line, ":"); ok {
+			host = strings.TrimSpace(h)
+			exportPath = strings.TrimSpace(p)
+		}
+		if host == "" || exportPath == "" {
+			continue
+		}
+		byClient[host] = append(byClient[host], exportPath)
+	}
+	if len(byClient) == 0 {
+		return nil
+	}
+	hosts := make([]string, 0, len(byClient))
+	for h := range byClient {
+		hosts = append(hosts, h)
+	}
+	sort.Strings(hosts)
+	clients := make([]NFSClient, 0, len(hosts))
+	for _, h := range hosts {
+		clients = append(clients, NFSClient{Client: h, Shares: sortedUnique(byClient[h])})
+	}
+	return clients
+}
+
 func GetNFSClients() []NFSClient {
 	out, err := runCmd("showmount", "-a", "localhost")
 	if err != nil {
 		return nil
 	}
-	var clients []NFSClient
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		fields := strings.Fields(line)
-		if len(fields) >= 2 {
-			clients = append(clients, NFSClient{Client: fields[0], Shares: fields[1:]})
-		}
-	}
-	return clients
+	return parseShowmountOutput(out)
 }
 
 // ---------------------------------------------------------------------------
@@ -923,7 +955,7 @@ func RestartServices(names []string) (string, error) {
 	if len(names) == 0 {
 		names = []string{"smbd", "nmbd", "nfs-server"}
 	}
-	var results []string
+	var validated []string
 	for _, svc := range names {
 		svc = strings.TrimSpace(svc)
 		if svc == "" {
@@ -932,6 +964,10 @@ func RestartServices(names []string) (string, error) {
 		if !restartableServices[svc] {
 			return "", fmt.Errorf("service %q is not managed by this plugin", svc)
 		}
+		validated = append(validated, svc)
+	}
+	var results []string
+	for _, svc := range validated {
 		out, err := runCmd("systemctl", "restart", svc)
 		if err != nil {
 			results = append(results, fmt.Sprintf("%s: FAILED (%s)", svc, strings.TrimSpace(out)))
@@ -949,13 +985,15 @@ func RestartServices(names []string) (string, error) {
 	return strings.Join(results, "; "), nil
 }
 
-// GetAllShares aggregates SMB and NFS shares for collect.
+// GetAllShares aggregates SMB and NFS shares for collect. Non-fatal backend
+// errors are collected and returned alongside any partial data that succeeded.
 func GetAllShares(cfg pluginConfig) ([]Share, []SambaUser, []ClientSession, int, []NFSClient, error) {
 	var shares []Share
 	var users []SambaUser
 	var sessions []ClientSession
 	var locked int
 	var nfsClients []NFSClient
+	var warnings []string
 
 	if commandExists("smbd") || commandExists("testparm") {
 		if smbShares, _, err := parseSmbConf(cfg.SmbConfPath); err == nil {
@@ -964,18 +1002,34 @@ func GetAllShares(cfg pluginConfig) ([]Share, []SambaUser, []ClientSession, int,
 					shares = append(shares, s)
 				}
 			}
+		} else {
+			warnings = append(warnings, fmt.Sprintf("smb.conf (%s): %v", cfg.SmbConfPath, err))
 		}
-		users = ListSambaUsers()
-		if s, l, err := GetSmbSessions(); err == nil {
-			sessions = s
-			locked = l
+		if commandExists("pdbedit") {
+			users = ListSambaUsers()
+		}
+		if commandExists("smbstatus") {
+			if s, l, err := GetSmbSessions(); err == nil {
+				sessions = s
+				locked = l
+			} else {
+				warnings = append(warnings, fmt.Sprintf("smbstatus: %v", err))
+			}
 		}
 	}
 	if commandExists("exportfs") || commandExists("showmount") {
-		shares = append(shares, ListNFSExports(cfg.ExportsPath)...)
+		if _, err := parseExportsFile(cfg.ExportsPath); err != nil && !os.IsNotExist(err) {
+			warnings = append(warnings, fmt.Sprintf("exports (%s): %v", cfg.ExportsPath, err))
+		} else if err == nil {
+			shares = append(shares, ListNFSExports(cfg.ExportsPath)...)
+		}
 		nfsClients = GetNFSClients()
 	}
-	return shares, users, sessions, locked, nfsClients, nil
+	var joinedErr error
+	if len(warnings) > 0 {
+		joinedErr = fmt.Errorf("%s", strings.Join(warnings, "; "))
+	}
+	return shares, users, sessions, locked, nfsClients, joinedErr
 }
 
 // sortedUnique returns a sorted copy of unique non-empty strings.
