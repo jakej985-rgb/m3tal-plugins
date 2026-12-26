@@ -16,8 +16,10 @@ import (
 const (
 	CanonicalProcessName = "m3tal-smart"
 	PluginName           = "smart-disk"
-	PluginVersion        = "0.2.2"
 )
+
+// PluginVersion defaults to the manifest version and can be overridden at build time via -ldflags.
+var PluginVersion = "0.3.0"
 
 // RPCRequest represents standard JSON-RPC 2.0 request.
 type RPCRequest struct {

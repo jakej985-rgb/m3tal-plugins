@@ -9,7 +9,7 @@ Canonical status board for official plugins in `m3tal-plugins`. Machine-readable
 | Plugin | Version | Route | Notes |
 | --- | --- | --- | --- |
 | [`m3tal-docker`](./m3tal-docker/) | `0.10.4` | `/containers` | Fleet, Compose Editor, and 1-click Stack Templates (supersedes `compose` and `stack-orchestrator`). |
-| [`m3tal-smart`](./m3tal-smart/) | `0.2.2` | `/storage` (`Drives`) | Real read-only NVMe & SATA/ATA SMART telemetry and live UI (landed in PR #157). |
+| [`m3tal-smart`](./m3tal-smart/) | `0.3.0` | `/storage` (`Drives`) | Real read-only NVMe & SATA/ATA SMART telemetry and live UI (landed in PR #157). |
 | [`m3tal-samba-nfs`](./m3tal-samba-nfs/) | `0.2.1` | `/storage` (`Shares`) | Live Samba/NFS configuration, user management, sessions, and mounts (`root: true`). |
 | [`m3tal-mesh`](./m3tal-mesh/) | `0.8.2` | `/network` (`Mesh Fleet`) | Fleet federation, mTLS pairing, and broadcaster mode (replaces deprecated `m3tal-mesh-node`). |
 
