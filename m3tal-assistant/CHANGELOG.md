@@ -22,6 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.3] - 2026-12-26
+
+### 🚀 Changes & Improvements
+- **fix(versions): compare hba-monitor init test to PluginVersion and sync assistant** (`af73e93`)
+
+---
+
 ## [0.2.2] - 2026-12-01
 
 ### 🚀 Changes & Improvements
