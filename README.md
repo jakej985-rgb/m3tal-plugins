@@ -5,10 +5,10 @@ This repository contains all official and community plugins for the **M3TAL Core
 ## 1. Architectural Principles
 
 - **Zero Core Footprint**: `m3tal-core` contains zero plugin-specific UI components, API endpoints, or models. It acts solely as the Host Supervisor and Dynamic UI mount point.
-- **Standardized Plugin Folders (`m3tal-<plugin-name>`)**: Every plugin lives in its own top-level directory following the canonical format `m3tal-<plugin-name>` (e.g. `m3tal-docker/`, `m3tal-docker/`, `m3tal-assistant/`, `m3tal-smart/`). There are no intermediate wrapper folders or symlinks.
+- **Standardized Plugin Folders (`m3tal-<plugin-name>`)**: Every plugin lives in its own top-level directory following the canonical format `m3tal-<plugin-name>` (e.g. `m3tal-docker/`, `m3tal-assistant/`, `m3tal-smart/`, `m3tal-ops-console/`). There are no intermediate wrapper folders or symlinks.
 - **Complete Self-Containment**: All backend code, frontend UI assets, manifest (`plugin.yaml`), configuration schema, and build rules live strictly within the plugin's own folder. Each plugin directory includes its own dedicated `README.md`.
 - **Canonical Process Identity & Direct Execution (`m3tal-<process>`)**:
-  - Every running plugin subprocess, collector, and worker MUST identify as `m3tal-<process>` (e.g. `m3tal-docker`, `m3tal-docker`, `m3tal-assistant`, `m3tal-smart`) so operators and monitoring tools can instantly track high CPU, memory, or disk I/O usage in `top`, `htop`, or `m3tal-sysmon`.
+  - Every running plugin subprocess, collector, and worker MUST identify as `m3tal-<process>` (e.g. `m3tal-docker`, `m3tal-assistant`, `m3tal-smart`, `m3tal-ops-console`) so operators and monitoring tools can instantly track high CPU, memory, or disk I/O usage in `top`, `htop`, or `m3tal-sysmon`.
   - **First-Party Plugins (Direct Execution)**: Compiles binaries canonically as `bin/m3tal-<process>`. M3TAL Core detects this and executes directly from its install location without creating symlinks, eliminating `/tmp` dependencies and avoiding `noexec` failures.
   - **Third-Party / Legacy Plugins (Runtime Symlink)**: If a plugin uses a non-canonical binary name (e.g. `server`, `app`), the supervisor automatically creates a canonical symlink inside `/run/m3tal/plugins-bin/` (the secure systemd runtime directory) instead of polluting `/tmp`.
 - **Core API Key Inheritance (`M3TAL_API_KEY`)**: When M3TAL Core supervises a plugin process, it injects Core API environment variables such as `M3TAL_API_KEY`, `M3TAL_API_TOKEN`, `M3TAL_CORE_VERSION`, `M3TAL_PLUGIN_DIR`, and `M3TAL_PROCESS_NAME` into the subprocess environment. Plugins can use those variables to call Core APIs without embedding secrets in their manifests.
@@ -27,8 +27,9 @@ For full profiles, capabilities, and detailed documentation on every plugin, con
 | [`m3tal-hba-monitor`](./m3tal-hba-monitor/) | **HBA Monitor** | `m3tal-hba-monitor` | `m3tal-plugin-hba-monitor` | 🟡 Developing | PCIe HBA controller identification, link/AER monitoring, SAS topology & enclosures, and SCSI/SAS drive discovery. |
 | [`m3tal-samba-nfs`](./m3tal-samba-nfs/) | **File Shares** | `m3tal-samba-nfs` | `m3tal-plugin-samba-nfs` | 🟢 Available | Graphical Samba/NFS share manager, guest permissions, user credentials, active mounts. |
 | [`m3tal-mesh`](./m3tal-mesh/) | **Mesh Fleet** | `m3tal-mesh` | `m3tal-plugin-mesh`, `m3tal-plugin-mesh-cluster` | 🟢 Available | Personal Cloud & Local Network Fleet Federation, peer discovery, multi-node telemetry, and `broadcaster_only_mode`. |
-| [`m3tal-bench`](./m3tal-bench/) | **System Benchmarks** | `m3tal-bench` | `m3tal-plugin-bench` | 🟢 Available | One-click benchmarking for CPU multi-threading, GPU compute, and disk I/O throughput. |
+| [`m3tal-bench`](./m3tal-bench/) | **System Benchmarks** | `m3tal-bench` | `m3tal-plugin-bench` | ⚪ Planned | IPC/settings scaffold only; planned one-click benchmarking for CPU multi-threading, GPU compute, and disk I/O throughput. |
 | [`m3tal-assistant`](./m3tal-assistant/) | **Local AI Assistant** | `m3tal-assistant` | `m3tal-plugin-assistant` | 🟡 Developing | Local documentation RAG engine, Ollama/local model integration, and safe Core mutation planner. |
+| [`m3tal-ops-console`](./m3tal-ops-console/) | **Ops Console** | `m3tal-ops-console` | `m3tal-plugin-ops-console` | 🟡 Developing | Sandboxed remote terminal, allowlisted workspaces, encrypted SSH profiles/keys, and controlled Docker troubleshooting. |
 | [`m3tal-traefik`](./m3tal-traefik/) | **Traefik Gateway** | `m3tal-traefik` | `m3tal-plugin-traefik` | ⚪ Planned | Traefik v3 reverse proxy, automated Let's Encrypt SSL/TLS, dynamic routing. |
 | [`m3tal-vpn`](./m3tal-vpn/) | **VPN Tunnel** | `m3tal-vpn` | `m3tal-plugin-vpn` | ⚪ Planned | WireGuard/OpenVPN tunnel connectivity with container egress routing and leak protection. |
 
@@ -38,7 +39,7 @@ For full profiles, capabilities, and detailed documentation on every plugin, con
 
 ```text
 m3tal-plugins/
-├── m3tal-<plugin-name>/         # E.g. m3tal-docker, m3tal-docker, m3tal-assistant
+├── m3tal-<plugin-name>/         # E.g. m3tal-docker, m3tal-assistant, m3tal-ops-console
 │   ├── .agents/
 │   │   └── agents/
 │   │       └── plugin-maintainer/
@@ -117,7 +118,8 @@ Generates `m3tal-plugin-docker-monitor_<version>_amd64.deb`.
 
 ## 5. Documentation
 
-- [**GitHub Wiki**](https://github.com/jakej985-rgb/m3tal-plugins/wiki) ([**User Manual**](https://github.com/jakej985-rgb/m3tal-plugins/wiki/User-Manual)) — end-user setup, 5-pillar workspace guide, and plugin reference.
+- [**GitHub Wiki**](https://github.com/jakej985-rgb/m3tal-plugins/wiki) ([**User Manual**](https://github.com/jakej985-rgb/m3tal-plugins/wiki/User-Manual)) — end-user setup, 6-pillar workspace guide, and plugin reference.
+- [`ROADMAP.md`](./ROADMAP.md) — canonical plugin status board, unstarted scaffolds, and consolidated legacy entries.
 - [`PLUGINS.md`](./PLUGINS.md) — current plugin catalog, status, capabilities, and install commands.
 - [`catalog.json`](./catalog.json) — machine-readable catalog consumed by Core.
 - [`docs/IPC_PROTOCOL.md`](./docs/IPC_PROTOCOL.md) — JSON-RPC 2.0 stdio contract.
@@ -136,6 +138,7 @@ Release automation is a single workflow, `.github/workflows/release-plugins.yml`
 - `docker` → `m3tal-docker` (`m3tal-plugin-docker-monitor`, includes Compose & Stack Templates)
 - `hba-monitor` → `m3tal-hba-monitor`
 - `mesh` → `m3tal-mesh` + the `m3tal-plugin-mesh-cluster` metapackage (`m3tal-mesh-node` is deprecated and merged into `m3tal-mesh`)
+- `ops-console` → `m3tal-ops-console`
 - `samba-nfs` → `m3tal-samba-nfs`
 - `smart` → `m3tal-smart`
 - `traefik` → `m3tal-traefik`

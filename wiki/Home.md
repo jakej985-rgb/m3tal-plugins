@@ -2,9 +2,9 @@
 
 Welcome to the official wiki for **`m3tal-plugins`** (`jakej985-rgb/m3tal-plugins`) — the monorepo of official and community plugins for **M3TAL Core**.
 
-## Ecosystem Information Architecture (5 Pillars)
+## Ecosystem Information Architecture (6 Pillars)
 
-All plugins map into 5 primary M3TAL Core workspace routes:
+All plugins map into 6 primary M3TAL Core workspace routes:
 - **Workloads & Containers** (`/containers`): [Containers & Compose (`m3tal-docker`)](Plugin-Docker) (Fleet, Compose Editor, Stack Templates)
 - **Storage & File Sharing** (`/storage`): [Smart Disk Telemetry (`m3tal-smart`)](Plugin-Smart) (Drives), [HBA Monitor (`m3tal-hba-monitor`)](Plugin-HBA-Monitor) (HBAs & Links), and [File Shares (`m3tal-samba-nfs`)](Plugin-Samba-NFS) (Shares)
 - **Networking & Fleet** (`/network`): [Mesh Fleet (`m3tal-mesh`)](Plugin-Mesh), [Traefik Gateway (`m3tal-traefik`)](Plugin-Traefik), [VPN Tunnel (`m3tal-vpn`)](Plugin-VPN)
@@ -32,7 +32,7 @@ After installation, Core discovers the plugin automatically (or on `sudo systemc
 
 ## User Manual
 
-- [User Manual](User-Manual) — Installing, configuring, and operating plugins across the 5 workspace pillars
+- [User Manual](User-Manual) — Installing, configuring, and operating plugins across the 6 workspace pillars
 - [Plugin Catalog](Plugin-Catalog) — Status vocabulary, full catalog table, and maintenance rules
 - [Troubleshooting](Troubleshooting) — Discovery, IPC, APT, Mesh, UI, and packaging diagnostics
 

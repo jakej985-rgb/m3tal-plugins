@@ -21,7 +21,6 @@
 - [Smart Disk Telemetry (`m3tal-smart`)](Plugin-Smart)
 - [File Shares (`m3tal-samba-nfs`)](Plugin-Samba-NFS)
 - [Mesh Fleet (`m3tal-mesh`)](Plugin-Mesh)
-- [System Benchmarks (`m3tal-bench`)](Plugin-Bench)
 
 ### Developing Plugins
 
@@ -31,5 +30,6 @@
 
 ### Planned Plugins
 
+- [System Benchmarks (`m3tal-bench`)](Plugin-Bench)
 - [Traefik Gateway (`m3tal-traefik`)](Plugin-Traefik)
 - [VPN Tunnel (`m3tal-vpn`)](Plugin-VPN)

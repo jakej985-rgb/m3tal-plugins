@@ -6,10 +6,18 @@ This runbook describes how plugins in `m3tal-plugins` are versioned, built, pack
 
 Release automation is a single workflow, `.github/workflows/release-plugins.yml`, driven by release units in `release-units.json`. A unit is the set of plugin directories that must be versioned, built, and published together:
 
+- `assistant` → `m3tal-assistant`
+- `bench` → `m3tal-bench`
 - `docker` → `m3tal-docker` (includes Compose & Stacks)
-- `samba-nfs` → `m3tal-samba-nfs`
+- `hba-monitor` → `m3tal-hba-monitor`
 - `mesh` → `m3tal-mesh` + `m3tal-plugin-mesh-cluster` (`m3tal-mesh-node` is deprecated and merged into `m3tal-mesh`).
-- Additional plugins (`m3tal-assistant`, `m3tal-smart`, `m3tal-traefik`, `m3tal-vpn`, `m3tal-bench`) join a release unit in `release-units.json` when ready for publishing.
+- `ops-console` → `m3tal-ops-console`
+- `samba-nfs` → `m3tal-samba-nfs`
+- `smart` → `m3tal-smart`
+- `traefik` → `m3tal-traefik`
+- `vpn` → `m3tal-vpn`
+
+All 10 plugin directories are assigned to release units in `release-units.json`.
 
 On a push to `main`, a detection job maps the touched plugin directories to units; each touched unit then runs as one matrix entry, one at a time.
 
