@@ -50,7 +50,8 @@ audit-all:
 	fi
 
 build-changed:
-	@TOUCHED=$$("./scripts/smart-bump.sh" $(BASE_ARG) --list-touched); \
+	@set -eu; \
+	TOUCHED=$$("./scripts/smart-bump.sh" $(BASE_ARG) --list-touched); \
 	if [ -z "$$TOUCHED" ]; then \
 		echo "ℹ️ No plugins have been modified. Nothing to build."; \
 	else \
@@ -60,7 +61,8 @@ build-changed:
 	fi
 
 package-changed:
-	@TOUCHED=$$("./scripts/smart-bump.sh" $(BASE_ARG) --list-touched); \
+	@set -eu; \
+	TOUCHED=$$("./scripts/smart-bump.sh" $(BASE_ARG) --list-touched); \
 	if [ -z "$$TOUCHED" ]; then \
 		echo "ℹ️ No plugins have been modified. Nothing to package."; \
 	else \
@@ -85,7 +87,8 @@ endif
 	fi
 
 build-all:
-	@for p in $$(find . -maxdepth 1 -mindepth 1 -type d ! -name '.*' ! -name 'scripts'); do \
+	@set -eu; \
+	for p in $$(find . -maxdepth 1 -mindepth 1 -type d ! -name '.*' ! -name 'scripts'); do \
 		if [ -f "$$p/plugin.yaml" ]; then \
 			$(MAKE) build PLUGIN="$$(basename "$$p")"; \
 		fi; \
@@ -100,7 +103,8 @@ endif
 	fi
 
 test-all:
-	@for p in $$(find . -maxdepth 1 -mindepth 1 -type d ! -name '.*' ! -name 'scripts'); do \
+	@set -eu; \
+	for p in $$(find . -maxdepth 1 -mindepth 1 -type d ! -name '.*' ! -name 'scripts'); do \
 		if [ -f "$$p/plugin.yaml" ]; then \
 			$(MAKE) test PLUGIN="$$(basename "$$p")"; \
 		fi; \
@@ -117,7 +121,8 @@ endif
 	fi
 
 package-all:
-	@for p in $$(find . -maxdepth 1 -mindepth 1 -type d ! -name '.*' ! -name 'scripts'); do \
+	@set -eu; \
+	for p in $$(find . -maxdepth 1 -mindepth 1 -type d ! -name '.*' ! -name 'scripts'); do \
 		if [ -f "$$p/plugin.yaml" ]; then \
 			./scripts/build-plugin-deb.sh "$$(basename "$$p")"; \
 		fi; \

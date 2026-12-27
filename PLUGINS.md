@@ -23,7 +23,7 @@ All plugins map cleanly into 6 primary workspace routes:
 | Folder | Title | Process | Debian package(s) | Status | Current version |
 |---|---|---|---:|---|---:|
 | [`m3tal-docker`](./m3tal-docker/) | Containers & Compose | `m3tal-docker` | `m3tal-plugin-docker-monitor` | available | 0.10.4 |
-| [`m3tal-smart`](./m3tal-smart/) | Smart Disk Telemetry | `m3tal-smart` | `m3tal-plugin-smart` | available | 0.2.2 |
+| [`m3tal-smart`](./m3tal-smart/) | Smart Disk Telemetry | `m3tal-smart` | `m3tal-plugin-smart` | available | 0.3.0 |
 | [`m3tal-hba-monitor`](./m3tal-hba-monitor/) | HBA Monitor | `m3tal-hba-monitor` | `m3tal-plugin-hba-monitor` | developing | 0.16.1 |
 | [`m3tal-samba-nfs`](./m3tal-samba-nfs/) | File Shares | `m3tal-samba-nfs` | `m3tal-plugin-samba-nfs` | available | 0.2.1 |
 | [`m3tal-mesh`](./m3tal-mesh/) | Mesh Fleet | `m3tal-mesh` | `m3tal-plugin-mesh`, `m3tal-plugin-mesh-cluster` | available | 0.8.2 |
