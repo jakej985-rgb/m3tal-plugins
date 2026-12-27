@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.1] - 2026-12-27
+
+### 🚀 Changes & Improvements
+- **fix(make,smart): add set -eu to root Makefile loops and sync m3tal-smart to 0.3.0** (`52e4a56`)
+
+---
+
 ## [0.3.0] - 2026-12-26
 
 ### 🚀 Changes & Improvements
