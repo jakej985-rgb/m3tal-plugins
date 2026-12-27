@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.8.3] - 2026-12-27
+
+### 🚀 Changes & Improvements
+- **fix(versions): align hardcoded binary versions with plugin.yaml via -ldflags** (`fa4db64`)
+
+---
+
 ## [0.8.2] - 2026-12-01
 
 ### 🚀 Changes & Improvements
