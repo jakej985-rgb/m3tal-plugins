@@ -203,6 +203,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.16.2] - 2026-12-27
+
+### 🚀 Changes & Improvements
+- **fix(versions): compare hba-monitor init test to PluginVersion and sync assistant** (`af73e93`)
+- **fix(versions): align hardcoded binary versions with plugin.yaml via -ldflags** (`fa4db64`)
+
+---
+
 ## [0.16.1] - 2026-12-19
 
 ### 🚀 Changes & Improvements
