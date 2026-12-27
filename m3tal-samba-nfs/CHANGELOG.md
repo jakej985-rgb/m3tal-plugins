@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.2] - 2026-12-27
+
+### 🚀 Changes & Improvements
+- **fix(samba-nfs): fix showmount parsing, validate services upfront, surface errors, sync version** (`4478e43`)
+
+---
+
 ## [0.2.1] - 2026-12-01
 
 ### 🚀 Changes & Improvements
