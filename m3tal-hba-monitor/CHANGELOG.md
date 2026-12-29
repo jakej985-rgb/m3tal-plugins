@@ -229,6 +229,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.17.0] - 2026-12-29
+
+### 🚀 Changes & Improvements
+- **docs(hba-monitor): complete release qualification docs, Makefile targets, and version sync** (`f7851be`)
+- **test(hba-monitor): qualify controller matrix, simulation fixtures, and security audit** (`22fda59`)
+- **feat(hba-monitor): complete Phase 4 UI, history queries, and Playwright verification** (`c3a503b`)
+
+---
+
 ## [0.16.2] - 2026-12-27
 
 ### 🚀 Changes & Improvements
