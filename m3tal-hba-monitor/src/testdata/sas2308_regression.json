@@ -1,0 +1,50 @@
+{
+  "observed_at": "2026-12-29T08:00:00Z",
+  "pcie_links": [
+    {
+      "controller_key": "controller:sas:56c92bf000048d31",
+      "state": "limited",
+      "changed": true,
+      "aer": {
+        "correctable": { "total": { "value": 4, "source": "sysfs:pcie", "observed_at": "2026-12-29T08:00:00Z", "availability": "ok" }, "delta": { "value": 2, "source": "sysfs:pcie", "observed_at": "2026-12-29T08:00:00Z", "availability": "ok" }, "delta_state": "ok", "trend": "rising" },
+        "fatal": { "total": { "value": 0, "source": "sysfs:pcie", "observed_at": "2026-12-29T08:00:00Z", "availability": "ok" }, "delta": { "value": 0, "source": "sysfs:pcie", "observed_at": "2026-12-29T08:00:00Z", "availability": "ok" }, "delta_state": "ok", "trend": "clean" },
+        "nonfatal": { "total": { "value": 0, "source": "sysfs:pcie", "observed_at": "2026-12-29T08:00:00Z", "availability": "ok" }, "delta": { "value": 0, "source": "sysfs:pcie", "observed_at": "2026-12-29T08:00:00Z", "availability": "ok" }, "delta_state": "ok", "trend": "clean" },
+        "uncorrectable": { "total": { "value": 0, "source": "sysfs:pcie", "observed_at": "2026-12-29T08:00:00Z", "availability": "ok" }, "delta": { "value": 0, "source": "sysfs:pcie", "observed_at": "2026-12-29T08:00:00Z", "availability": "ok" }, "delta_state": "ok", "trend": "clean" }
+      }
+    }
+  ],
+  "sas_phys": [
+    {
+      "key": "phy:controller:sas:56c92bf000048d31:0",
+      "controller_key": "controller:sas:56c92bf000048d31",
+      "link_state": "active",
+      "observed_at": "2026-12-29T08:00:00Z",
+      "availability": "ok",
+      "counter_trends": {
+        "invalid_dwords": { "key": "phy:0:invalid_dwords", "state": "ok", "unit": "count", "delta": 3, "samples": 2, "coverage_seconds": 30 }
+      }
+    }
+  ],
+  "storage_devices": [
+    {
+      "key": "device:wwid:5000c500a1b2c3d4",
+      "controller_key": "controller:sas:56c92bf000048d31",
+      "attachment": "hba",
+      "protocol": "sas",
+      "linux_path": "/dev/sdz"
+    }
+  ],
+  "events": [
+    {
+      "id": "ev-sim-1",
+      "dedupe_key": "sim-1",
+      "controller_key": "controller:sas:56c92bf000048d31",
+      "type": "controller_reset",
+      "severity": "high",
+      "source": "journalctl:kernel",
+      "message": "mpt3sas_cm0: host reset",
+      "observed_at": "2026-12-29T07:58:00Z",
+      "availability": "ok"
+    }
+  ]
+}
