@@ -418,6 +418,98 @@ func TestHostPHYOf(t *testing.T) {
 	}
 }
 
+func TestCompatibilityMatrixSAS2008_2308_3008(t *testing.T) {
+	cases := []struct {
+		name            string
+		device          string
+		subsystemVendor string
+		subsystemDevice string
+		class           string
+		driver          string
+		product         string
+		board           string
+		firmware        string
+		wantFamily      string
+		wantModel       string
+		wantSupported   bool
+		wantFWState     string
+		wantNote        bool
+	}{
+		{"SAS2008 9211-8i mpt2sas", "0072", "1000", "3020", "010700", "mpt2sas", "LSISAS2008", "9211-8i", "20.00.07.00", familySAS2008, "9211-8i", true, stateOK, false},
+		{"SAS2008 9211-8i mpt3sas", "0072", "1000", "3020", "010700", "mpt3sas", "LSISAS2008", "9211-8i", "20.00.07.00", familySAS2008, "9211-8i", true, stateOK, false},
+		{"SAS2008 Dell H200 OEM", "0072", "1028", "1f1c", "010700", "mpt3sas", "LSISAS2008", "PERCH200", "20.00.07.00", familySAS2008, modelUnknown, true, stateOK, false},
+		{"SAS2008 IBM M1015 OEM", "0072", "1014", "03b2", "010700", "mpt3sas", "LSISAS2008", "M1015", "00.00.00.00", familySAS2008, modelUnknown, true, stateMissing, false},
+		{"SAS2308 9207-8i shared 1000:3020", "0086", "1000", "3020", "010700", "mpt3sas", "LSISAS2308", "LSI2308-IT", "20.00.07.00", familySAS2308, "9207-8i", true, stateOK, false},
+		{"SAS2308 Supermicro OEM", "0086", "15d9", "0691", "010700", "mpt3sas", "LSISAS2308", "SMC2308", "20.00.04.00", familySAS2308, modelUnknown, true, stateOK, false},
+		{"SAS2308 0087 unbound no fw", "0087", "", "", "010700", "", "", "", "", familySAS2308, modelUnknown, true, stateMissing, false},
+		{"SAS2308 product mismatch", "0086", "1000", "3020", "010700", "mpt3sas", "LSISAS3008", "OEM-Spoof", "20.00.07.00", familySAS2308, "9207-8i", true, stateOK, true},
+		{"SAS3008 9300-8i mpt3sas", "0097", "1000", "30e0", "010700", "mpt3sas", "LSISAS3008", "LSI3008-IT", "16.00.12.00", familySAS3008, "9300-8i", true, stateOK, false},
+		{"SAS3008 Supermicro OEM", "0097", "15d9", "0808", "010700", "mpt3sas", "LSISAS3008", "SMC3008-IT", "16.00.10.00", familySAS3008, modelUnknown, true, stateOK, false},
+		{"SAS3008 malformed firmware", "0097", "1000", "30e0", "010700", "mpt3sas", "LSISAS3008", "LSI3008-IT", "bad-fw", familySAS3008, "9300-8i", true, stateMalformed, false},
+		{"Unknown LSI MegaRAID stays visible", "005b", "1000", "9271", "010400", "megaraid_sas", "", "", "", familyUnknown, modelUnknown, false, stateMissing, false},
+		{"Unknown LSI SAS3408 stays visible", "00ac", "1000", "3000", "010700", "mpt3sas", "", "", "", familyUnknown, modelUnknown, false, stateMissing, false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pci := pciAdapter("0000:03:00.0", tc.device, tc.subsystemVendor, tc.subsystemDevice, tc.class)
+			pci.Driver = attr(tc.driver)
+			host := hostAdapter("host0", 0, "0000:03:00.0")
+			host.Driver = attr(tc.driver)
+			host.Product = attr(tc.product)
+			host.BoardName = attr(tc.board)
+			host.Firmware = normalizeFirmware(attr(tc.firmware))
+
+			var notes []string
+			adapters := identifyAdapters([]PCIDevice{pci}, []SCSIHost{host}, echoNotes(&notes))
+			if len(adapters) != 1 {
+				t.Fatalf("expected 1 adapter, got %#v", adapters)
+			}
+			got := adapters[0]
+			if got.Family != tc.wantFamily || got.Model != tc.wantModel || got.Supported != tc.wantSupported {
+				t.Fatalf("got family=%q model=%q supported=%v; want %q %q %v",
+					got.Family, got.Model, got.Supported, tc.wantFamily, tc.wantModel, tc.wantSupported)
+			}
+			if got.Firmware.State != tc.wantFWState {
+				t.Fatalf("firmware state = %q (%q), want %q", got.Firmware.State, got.Firmware.Value, tc.wantFWState)
+			}
+			if tc.wantNote && len(notes) == 0 {
+				t.Fatalf("expected conflict diagnostic note, got none")
+			}
+			if !tc.wantNote && len(notes) != 0 {
+				t.Fatalf("unexpected diagnostic notes: %#v", notes)
+			}
+		})
+	}
+}
+
+func TestCompatibilityMatrixMissingAERAndPHYCountersStayUnavailable(t *testing.T) {
+	f := sas2308Fixture()
+	pciBase := pciDevicesDir + "/0000:03:00.0"
+	f.file(pciBase+"/max_link_speed", "8.0 GT/s PCIe\n")
+	f.file(pciBase+"/max_link_width", "8\n")
+	f.file(pciBase+"/current_link_speed", "5.0 GT/s PCIe\n")
+	f.file(pciBase+"/current_link_width", "4\n")
+	phyBase := addSASPHYRecord(f, "phy-0:0", "0x56c92bf000048d31", "6.0 Gbit", 0)
+	delete(f.files, phyBase+"/invalid_dword_count")
+
+	found := discoverHardware(f, fixtureTime(), "linux")
+	if len(found.Adapters) != 1 {
+		t.Fatalf("expected 1 adapter, got %#v", found.Adapters)
+	}
+	aer := found.Adapters[0].PCIe.AER
+	if aer.Correctable.Total.Available() || aer.Fatal.Total.Available() || aer.NonFatal.Total.Available() {
+		t.Fatalf("missing AER files must stay unavailable, never zero: %#v", aer)
+	}
+	obs := buildObservationSetWithHealthAndEvents(found, nil, nil)
+	if len(obs.SASPHYs) != 1 {
+		t.Fatalf("expected 1 PHY, got %#v", obs.SASPHYs)
+	}
+	if obs.SASPHYs[0].InvalidDWORDs.Available() || obs.SASPHYs[0].InvalidDWORDs.Value != nil {
+		t.Fatalf("missing PHY invalid_dword_count must stay unavailable, never zero: %#v", obs.SASPHYs[0].InvalidDWORDs)
+	}
+}
+
 // echoNotes collects identification notes for assertions.
 func echoNotes(notes *[]string) noteFunc {
 	return func(format string, args ...interface{}) {
