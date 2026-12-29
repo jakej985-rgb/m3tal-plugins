@@ -894,6 +894,12 @@ func handleAction(writer io.Writer, req *RPCRequest) {
 			"success":  true,
 			"settings": hbaSettingsPayload(settings),
 		})
+	case "list_events", "list_findings", "list_alerts", "list_drive_history", "list_pcie_history":
+		values := params.Args
+		if values == nil {
+			values = params.Config
+		}
+		sendResult(writer, req.ID, handleHistoryQuery(params.ActionID, values))
 	default:
 		sendResult(writer, req.ID, map[string]interface{}{
 			"success": false,

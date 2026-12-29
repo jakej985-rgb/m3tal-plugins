@@ -216,6 +216,7 @@ var historyMigrations = []historyMigration{
 // blocks the caller: a full queue drops the pass and increments a counter.
 type historyStore struct {
 	mu            sync.Mutex
+	readMu        sync.RWMutex
 	db            *sql.DB
 	path          string
 	queue         chan historyRecord
@@ -622,9 +623,12 @@ func (s *historyStore) Close() {
 		close(s.queue)
 		s.mu.Unlock()
 		<-s.done
+		s.readMu.Lock()
 		if s.db != nil {
 			s.db.Close()
+			s.db = nil
 		}
+		s.readMu.Unlock()
 	})
 }
 
