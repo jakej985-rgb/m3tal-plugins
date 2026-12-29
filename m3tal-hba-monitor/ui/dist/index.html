@@ -432,13 +432,189 @@
   .foot { padding: 0 28px 30px; max-width: 1320px; margin: 0 auto; color: var(--text-faint); font-size: 0.75rem; }
   .foot code { color: var(--text-muted); }
 
+  .alerts-panel, .recent-events-panel { display: grid; gap: 12px; min-width: 0; }
+  .overview-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  .alert-list, .event-preview-list { list-style: none; display: grid; gap: 9px; margin: 0; padding: 0; }
+  .alert-card {
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--border-strong);
+    border-radius: 9px;
+    background: var(--bg-inset);
+    padding: 11px 13px;
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .alert-card.sev-critical { border-left-color: var(--rose); }
+  .alert-card.sev-high { border-left-color: #f97316; }
+  .alert-card.sev-warning { border-left-color: var(--amber); }
+  .alert-card.sev-notice { border-left-color: var(--cyan); }
+  .alert-card.sev-info { border-left-color: var(--emerald); }
+  .alert-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .alert-card p { font-size: 0.8rem; color: var(--text); overflow-wrap: anywhere; }
+  .alert-meta { font-size: 0.72rem; color: var(--text-faint); font-family: var(--mono); overflow-wrap: anywhere; }
+  .evidence-list { display: flex; flex-wrap: wrap; gap: 5px; list-style: none; margin: 0; padding: 0; }
+  .evidence-list li {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    background: var(--bg-raised);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 2px 6px;
+    overflow-wrap: anywhere;
+  }
+  .link-button {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    background: transparent;
+    color: var(--cyan);
+    font: inherit;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 5px 10px;
+    min-block-size: 30px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+  }
+  .link-button:hover { background: var(--cyan-dim); border-color: rgba(34, 211, 238, 0.45); }
+  .link-button:focus-visible, .button.small:focus-visible, .filter-field input:focus-visible, .filter-field select:focus-visible, .history-drawer > summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .button.small { font-size: 0.74rem; padding: 5px 11px; min-block-size: 30px; }
+  .segment { min-block-size: 30px; }
+  .drives-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .drive-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-inset);
+    padding: 16px;
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    align-content: start;
+  }
+  .health-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .protocol-box {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-raised);
+    padding: 10px 12px;
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+  }
+  .protocol-box-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+  .protocol-box h4 { font-size: 0.78rem; color: #f1f5f9; }
+  .protocol-box .domain-tag { font-size: 0.68rem; color: var(--text-faint); }
+  .protocol-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px 10px; }
+  .protocol-metrics dt { font-size: 0.62rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+  .protocol-metrics dd { font-size: 0.76rem; color: var(--text); font-family: var(--mono); overflow-wrap: anywhere; }
+  .smart-status-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .history-drawer {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-raised);
+    min-width: 0;
+  }
+  .history-drawer > summary {
+    cursor: pointer;
+    padding: 8px 11px;
+    color: var(--text);
+    font-size: 0.78rem;
+    font-weight: 600;
+    min-block-size: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    list-style-position: inside;
+  }
+  .history-drawer[open] > summary { border-bottom: 1px solid var(--border); }
+  .history-drawer-body { padding: 10px 11px; display: grid; gap: 9px; min-width: 0; }
+  .filter-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--bg-inset);
+  }
+  .filter-field { display: grid; gap: 4px; min-width: 0; }
+  .filter-field[hidden] { display: none; }
+  .filter-field label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+  .filter-field input, .filter-field select {
+    appearance: auto;
+    width: 100%;
+    min-block-size: 32px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--bg-raised);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.78rem;
+    padding: 4px 8px;
+  }
+  .filter-actions { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+  .status-line { font-size: 0.76rem; color: var(--text-muted); min-block-size: 1.2em; overflow-wrap: anywhere; }
+  .status-line.warn { color: var(--amber); }
+  .status-line.bad { color: var(--rose); }
+  .sr-only-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .resp-table-region { overflow-x: auto; max-inline-size: 100%; container-type: inline-size; }
+  .resp-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.76rem; }
+  .resp-table th, .resp-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .resp-table thead { position: sticky; inset-block-start: 0; z-index: 1; background: var(--bg-raised); }
+  .resp-table tbody tr:last-child td { border-bottom: 0; }
+  .resp-table td.num { font-family: var(--mono); white-space: nowrap; }
+  @container (width < 600px) {
+    .resp-table, .resp-table thead, .resp-table tbody, .resp-table tr, .resp-table th, .resp-table td { display: block; width: 100%; }
+    .resp-table thead { display: none; }
+    .resp-table tr { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-inset); padding: 8px 10px; margin-bottom: 8px; }
+    .resp-table td {
+      border: 0;
+      padding: 4px 0;
+      white-space: normal !important;
+      display: grid;
+      grid-template-columns: 96px minmax(0, 1fr);
+      gap: 8px;
+      align-items: start;
+    }
+    .resp-table td::before {
+      content: attr(data-label);
+      color: var(--text-muted);
+      font-size: 0.64rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding-top: 2px;
+    }
+  }
+  .toggle-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .finding-card {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--bg-inset);
+    padding: 12px 14px;
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+  }
+  .finding-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 14px; }
+  .finding-lists h4 { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
+  .finding-lists ul { padding-left: 16px; font-size: 0.75rem; color: var(--text-muted); display: grid; gap: 3px; overflow-wrap: anywhere; }
+  .pagination-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
   @media (max-width: 640px) {
     .masthead, main { padding-left: 16px; padding-right: 16px; }
     .banner { margin-left: 16px; margin-right: 16px; }
     .facts { grid-template-columns: 1fr 1fr; }
     .tiles { grid-template-columns: 1fr 1fr; }
-    .controllers, .charts { grid-template-columns: 1fr; }
+    .controllers, .charts, .drives-grid, .overview-split, .health-split { grid-template-columns: 1fr; }
     .link-pair { grid-template-columns: 1fr; }
+    .filter-bar { grid-template-columns: 1fr; }
     .foot { padding-left: 16px; padding-right: 16px; }
   }
 </style>
@@ -510,6 +686,38 @@
     <div id="domains" class="domains"></div>
   </section>
 
+  <section aria-labelledby="alerts-heading">
+    <div class="section-head">
+      <h2 id="alerts-heading">Active alerts and recent events</h2>
+      <p class="hint">Live alerts and latest events from this pass, including records without a controller association.</p>
+    </div>
+    <div class="overview-split">
+      <div class="card alerts-panel">
+        <div class="card-head">
+          <h3>Alerts</h3>
+          <div class="toggle-row">
+            <div class="segmented" role="group" aria-label="Alert state filter">
+              <button class="segment" type="button" data-alert-filter="active" aria-pressed="true">Active</button>
+              <button class="segment" type="button" data-alert-filter="resolved" aria-pressed="false">Resolved</button>
+              <button class="segment" type="button" data-alert-filter="all" aria-pressed="false">All</button>
+            </div>
+            <button id="alerts-load-history" class="button small" type="button">Load persisted</button>
+          </div>
+        </div>
+        <div id="alert-report" class="chip-row"></div>
+        <p id="alerts-status" class="status-line" aria-live="polite"></p>
+        <div id="alerts-list"><p class="empty">Waiting for the first collection.</p></div>
+      </div>
+      <div class="card recent-events-panel">
+        <div class="card-head">
+          <h3>Recent events</h3>
+          <a class="link-button" href="#history-heading">Filter event history</a>
+        </div>
+        <div id="recent-events"><p class="empty">Waiting for the first collection.</p></div>
+      </div>
+    </div>
+  </section>
+
   <section aria-labelledby="controllers-heading">
     <div class="section-head">
       <h2 id="controllers-heading">Controllers and PCIe links</h2>
@@ -567,14 +775,119 @@
     <div class="card topology-card">
       <div class="topology-head">
         <div id="topology-summary" class="topology-summary">Waiting for the first collection.</div>
-        <div id="topology-mode" class="segmented" role="group" aria-label="Topology view">
-          <button class="segment" type="button" data-topology-view="map" aria-pressed="false">Topology</button>
-          <button class="segment" type="button" data-topology-view="compact" aria-pressed="false">Compact list</button>
+        <div class="toggle-row">
+          <button id="toggle-empty-phys" class="button small" type="button" aria-pressed="false">Show unpopulated PHYs</button>
+          <div id="topology-mode" class="segmented" role="group" aria-label="Topology view">
+            <button class="segment" type="button" data-topology-view="map" aria-pressed="false">Topology</button>
+            <button class="segment" type="button" data-topology-view="compact" aria-pressed="false">Compact list</button>
+          </div>
         </div>
       </div>
       <p id="topology-mode-note" class="hint"></p>
       <div id="topology-notice" class="notice" role="status" hidden></div>
       <div id="topology" class="topology-body"><p class="empty">Waiting for the first collection.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="drives-heading">
+    <div class="section-head">
+      <h2 id="drives-heading">HBA-attached drives</h2>
+      <p class="hint">Keyed by stable drive identity. SAS/SCSI health belongs to HBA Monitor; ATA SMART and NVMe belong to optional <code>smart-disk</code>.</p>
+    </div>
+    <div class="card" style="display:grid;gap:12px;">
+      <div class="smart-status-bar">
+        <div id="smart-disk-status" class="chip-row">
+          <span class="chip small neutral">smart-disk: not checked yet</span>
+        </div>
+        <button id="refresh-smart-disk" class="button small" type="button">Check smart-disk</button>
+      </div>
+      <p id="smart-disk-note" class="hint">Missing <code>smart-disk</code> never hides HBA topology and never marks SATA drives healthy.</p>
+      <div id="drives" class="drives-grid"><p class="empty">Waiting for the first collection.</p></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="history-heading" style="display:grid;gap:14px;">
+    <div class="card-head" style="margin-bottom:0;">
+      <div>
+        <h2 id="history-heading">Events and diagnostic findings</h2>
+        <p class="hint">Filter live pass evidence or query bounded read-only SQLite history (schema v3). Read-only: no SMART self-tests or drive mutations.</p>
+      </div>
+      <div class="toggle-row">
+        <div class="segmented" role="group" aria-label="History record type">
+          <button class="segment" type="button" data-history-tab="events" aria-pressed="true">Events</button>
+          <button class="segment" type="button" data-history-tab="findings" aria-pressed="false">Findings</button>
+        </div>
+        <div class="segmented" role="group" aria-label="History data source">
+          <button class="segment" type="button" data-history-source="live" aria-pressed="true">Live pass</button>
+          <button class="segment" type="button" data-history-source="persisted" aria-pressed="false">Persisted history</button>
+        </div>
+      </div>
+    </div>
+    <form id="history-filters" class="filter-bar" aria-label="Filter events and diagnostic findings">
+      <div class="filter-field" data-filter-for="events">
+        <label for="filter-controller">Controller</label>
+        <input id="filter-controller" name="controller_key" type="text" list="controller-key-options" autocomplete="off">
+        <datalist id="controller-key-options"></datalist>
+      </div>
+      <div class="filter-field" data-filter-for="events">
+        <label for="filter-drive">Drive</label>
+        <input id="filter-drive" name="device_key" type="text" list="drive-key-options" autocomplete="off">
+        <datalist id="drive-key-options"></datalist>
+      </div>
+      <div class="filter-field" data-filter-for="events">
+        <label for="filter-phy">PHY</label>
+        <input id="filter-phy" name="phy" type="text" placeholder="e.g. phy-0:2 or host0" autocomplete="off">
+      </div>
+      <div class="filter-field" data-filter-for="findings" hidden>
+        <label for="filter-domain">Domain</label>
+        <select id="filter-domain" name="domain">
+          <option value="">All domains</option>
+          <option value="collector">collector</option>
+          <option value="controller">controller</option>
+          <option value="pcie">pcie</option>
+          <option value="sas_phy">sas_phy</option>
+          <option value="device">device</option>
+          <option value="sas_scsi">sas_scsi</option>
+        </select>
+      </div>
+      <div class="filter-field" data-filter-for="findings" hidden>
+        <label for="filter-subject">Subject key</label>
+        <input id="filter-subject" name="subject_key" type="text" autocomplete="off">
+      </div>
+      <div class="filter-field">
+        <label for="filter-severity">Severity</label>
+        <select id="filter-severity" name="severity">
+          <option value="">All severities</option>
+          <option value="critical">critical</option>
+          <option value="high">high</option>
+          <option value="warning">warning</option>
+          <option value="notice">notice</option>
+          <option value="info">info</option>
+        </select>
+      </div>
+      <div class="filter-field" data-filter-for="events">
+        <label for="filter-type">Event type</label>
+        <input id="filter-type" name="type" type="text" list="event-type-options" autocomplete="off">
+        <datalist id="event-type-options"></datalist>
+      </div>
+      <div class="filter-field">
+        <label for="filter-since">Since (UTC ISO / local)</label>
+        <input id="filter-since" name="since" type="datetime-local">
+      </div>
+      <div class="filter-field">
+        <label for="filter-until">Until (UTC ISO / local)</label>
+        <input id="filter-until" name="until" type="datetime-local">
+      </div>
+      <div class="filter-actions">
+        <button id="history-apply" class="button small" type="submit">Apply filters</button>
+        <button id="history-reset" class="link-button" type="button">Reset</button>
+      </div>
+    </form>
+    <p id="history-status" class="status-line" aria-live="polite"></p>
+    <div id="history-results"><p class="empty">Waiting for the first collection.</p></div>
+    <div class="pagination-row">
+      <span id="history-count" class="hint"></span>
+      <button id="history-load-more" class="button small" type="button" hidden>Load more</button>
     </div>
   </section>
 
@@ -590,7 +903,7 @@
 </main>
 
 <footer class="foot">
-  Read-only view. Data comes from <code>GET /api/v2/plugins/hba-monitor/collect</code>.
+  Read-only view. Live data comes from <code>GET /api/v2/plugins/hba-monitor/collect</code>; persisted history uses bounded read-only queries on <code>POST /api/v2/plugins/hba-monitor/action</code>; optional SATA/NVMe correlation reads <code>GET /api/v2/plugins/smart-disk/collect</code> when installed.
 </footer>
 
 <script>
@@ -665,7 +978,40 @@
     aerClass: 'correctable',
     linkMeasure: 'width',
     topologyView: 'auto',
-    phyTransitions: {}
+    showEmptyPhys: null,
+    phyTransitions: {},
+    alertsFilter: 'active',
+    alertsPersisted: null,
+    alertsLoading: false,
+    alertsError: '',
+    pcieHistoryByKey: {},
+    driveHistoryByKey: {},
+    historyTab: 'events',
+    historySource: 'live',
+    historyItems: null,
+    historyHasMore: false,
+    historyOffset: 0,
+    historyLoading: false,
+    historyError: '',
+    historyAvailable: null,
+    historyFilters: {
+      controller_key: '',
+      device_key: '',
+      phy: '',
+      domain: '',
+      subject_key: '',
+      severity: '',
+      type: '',
+      since: '',
+      until: ''
+    },
+    smartDisk: {
+      state: 'idle',
+      snapshot: null,
+      collectedAt: '',
+      error: '',
+      checkedAt: 0
+    }
   };
 
   var TOPOLOGY_SOURCE_NAMES = ['pci', 'scsi_host', 'sas_phy', 'sas_port', 'sas_device', 'sas_expander', 'enclosure'];
@@ -1311,6 +1657,8 @@
     append(findingsSection, el('h3', 'subhead', 'Associated findings'));
     append(findingsSection, findingsNodes);
     append(card, findingsSection);
+
+    append(card, pcieHistoryDrawer(key));
     return card;
   }
 
@@ -2204,7 +2552,17 @@
     return topologyGroup('Recent topology transitions', content);
   }
 
+  function isEmptyUnpopulatedPhy(phy, view) {
+    if (!phy) return false;
+    var hasAttached = !!(phy.attachedSASAddress && phy.attachedSASAddress.availability === 'ok' && phy.attachedSASAddress.text);
+    var active = phy.linkState === 'active';
+    var linkedPort = phy.portKey && view.portsByKey[phy.portKey];
+    var portHasDevices = linkedPort && Array.isArray(linkedPort.deviceKeys) && linkedPort.deviceKeys.length > 0;
+    return !active && !hasAttached && !portHasDevices;
+  }
+
   function renderTopologyVisual(view) {
+    var showEmpty = state.showEmptyPhys !== false;
     var content = [topologyChangesBlock(view)];
     if (!view.controllers.length) {
       content.push(el('p', 'empty', 'No controller or SAS topology records were reported in this pass.'));
@@ -2238,14 +2596,23 @@
         sections.push(topologyGroup('Unresolved expander ports', unresolvedList));
       }
       if (controller.unattachedPHYs.length) {
-        var unattached = [el('p', 'unresolved-note neutral', 'These PHYs have no resolved port link. They remain visible instead of being dropped.')];
-        var unattachedList = el('ul', 'phy-list');
-        controller.unattachedPHYs.forEach(function (phy) {
-          var item = el('li');
-          append(item, phyDetailsMarkup(phy, view, false));
-          append(unattachedList, item);
-        });
-        unattached.push(unattachedList);
+        var visibleUnattached = showEmpty
+          ? controller.unattachedPHYs
+          : controller.unattachedPHYs.filter(function (phy) { return !isEmptyUnpopulatedPhy(phy, view); });
+        var hiddenCount = controller.unattachedPHYs.length - visibleUnattached.length;
+        var unattached = [el('p', 'unresolved-note neutral',
+          hiddenCount > 0
+            ? hiddenCount + ' unpopulated unattached PHY' + (hiddenCount === 1 ? ' is' : 's are') + ' collapsed by ui_show_empty_phys. Toggle "Show unpopulated PHYs" to inspect them.'
+            : 'These PHYs have no resolved port link. They remain visible instead of being dropped.')];
+        if (visibleUnattached.length) {
+          var unattachedList = el('ul', 'phy-list');
+          visibleUnattached.forEach(function (phy) {
+            var item = el('li');
+            append(item, phyDetailsMarkup(phy, view, false));
+            append(unattachedList, item);
+          });
+          unattached.push(unattachedList);
+        }
         sections.push(topologyGroup('Unattached PHYs', unattached));
       }
       if (controller.enclosures.length) {
@@ -2355,6 +2722,7 @@
         sections.push(topologyGroup('Device details', deviceList));
       }
       if (controller.phys.length) {
+        var showEmptyCompact = state.showEmptyPhys !== false;
         var ordered = controller.phys.slice().sort(function (left, right) {
           if (left.portKey !== right.portKey) {
             var leftPort = left.portKey && view.portsByKey[left.portKey] ? view.portsByKey[left.portKey].name : '~unattached';
@@ -2363,13 +2731,24 @@
           }
           return String(left.name).localeCompare(String(right.name));
         });
-        var phyList = el('ul', 'phy-list');
-        ordered.forEach(function (phy) {
-          var phyItem = el('li');
-          append(phyItem, phyDetailsMarkup(phy, view, true));
-          append(phyList, phyItem);
-        });
-        sections.push(topologyGroup('PHY details', phyList));
+        var visibleCompact = showEmptyCompact
+          ? ordered
+          : ordered.filter(function (phy) { return !isEmptyUnpopulatedPhy(phy, view); });
+        var hiddenCompact = ordered.length - visibleCompact.length;
+        var compactNodes = [];
+        if (hiddenCompact > 0) {
+          compactNodes.push(el('p', 'unresolved-note neutral', hiddenCompact + ' unpopulated PHY' + (hiddenCompact === 1 ? ' is' : 's are') + ' hidden by ui_show_empty_phys. Toggle "Show unpopulated PHYs" to inspect them.'));
+        }
+        if (visibleCompact.length) {
+          var phyList = el('ul', 'phy-list');
+          visibleCompact.forEach(function (phy) {
+            var phyItem = el('li');
+            append(phyItem, phyDetailsMarkup(phy, view, true));
+            append(phyList, phyItem);
+          });
+          compactNodes.push(phyList);
+        }
+        sections.push(topologyGroup('PHY details', compactNodes));
       } else {
         sections.push(el('p', 'empty', 'No SAS PHYs were reported for this controller.'));
       }
@@ -2530,6 +2909,12 @@
       } else {
         modeNote.textContent = 'Topology map uses discovered port, PHY, expander, enclosure and device links.';
       }
+    }
+    var showEmptyButton = $('toggle-empty-phys');
+    if (showEmptyButton) {
+      var showEmptyActive = state.showEmptyPhys !== false;
+      showEmptyButton.setAttribute('aria-pressed', showEmptyActive ? 'true' : 'false');
+      showEmptyButton.textContent = showEmptyActive ? 'Hide unpopulated PHYs' : 'Show unpopulated PHYs';
     }
     syncTopologyModeButtons(mode);
     if (!view.observationsPresent) {
@@ -3291,6 +3676,1144 @@
     setContent(container, [notice, wrap]);
   }
 
+  function postAction(actionId, args) {
+    var controller = new AbortController();
+    var timedOut = false;
+    var timeout = window.setTimeout(function () {
+      timedOut = true;
+      controller.abort();
+    }, 15000);
+    return fetch('/api/v2/plugins/' + PLUGIN + '/action', {
+      method: 'POST',
+      credentials: 'include',
+      headers: apiHeaders(),
+      body: JSON.stringify({ action_id: actionId, args: args || {} }),
+      signal: controller.signal
+    }).then(function (response) {
+      if (!response.ok) {
+        throw new Error('HTTP ' + response.status);
+      }
+      return response.json();
+    }).then(function (body) {
+      window.clearTimeout(timeout);
+      return body && (body.data || body.result || body);
+    }, function (error) {
+      window.clearTimeout(timeout);
+      throw new Error(timedOut ? 'request timed out after 15 s' : (error && error.message ? error.message : String(error)));
+    });
+  }
+
+  function canonicalStableIDBody(raw) {
+    var text = String(raw || '').trim().toLowerCase();
+    if (!text) return '';
+    if (text.indexOf('device:wwid:') === 0) text = text.slice('device:wwid:'.length);
+    else if (text.indexOf('device:serial:') === 0) text = text.slice('device:serial:'.length);
+    else if (text.indexOf('device:sas:') === 0) text = text.slice('device:sas:'.length);
+    text = text.replace(/^(0x|naa\.|eui\.|t10\.|ata-)/, '');
+    return text;
+  }
+
+  function fetchSmartDisk() {
+    if (state.smartDisk.state === 'loading') return;
+    state.smartDisk.state = 'loading';
+    renderSmartDiskStatus();
+    var controller = new AbortController();
+    var timedOut = false;
+    var timeout = window.setTimeout(function () {
+      timedOut = true;
+      controller.abort();
+    }, 5000);
+    fetch('/api/v2/plugins/smart-disk/collect', {
+      method: 'GET',
+      credentials: 'include',
+      headers: apiHeaders(),
+      cache: 'no-store',
+      signal: controller.signal
+    }).then(function (response) {
+      if (response.status === 404 || response.status === 501) {
+        return { _absent: true };
+      }
+      if (!response.ok) {
+        throw new Error('HTTP ' + response.status);
+      }
+      return response.json();
+    }).then(function (body) {
+      window.clearTimeout(timeout);
+      if (body && body._absent) {
+        state.smartDisk = { state: 'absent', snapshot: null, collectedAt: '', error: '', checkedAt: Date.now() };
+      } else {
+        var payload = body && (body.data || body.result || body);
+        var snap = payload && payload.telemetry && payload.telemetry.smart ? payload.telemetry.smart : null;
+        if (!snap) {
+          state.smartDisk = { state: 'absent', snapshot: null, collectedAt: '', error: 'smart-disk payload missing', checkedAt: Date.now() };
+        } else {
+          state.smartDisk = { state: 'ok', snapshot: snap, collectedAt: snap.collected_at || '', error: '', checkedAt: Date.now() };
+        }
+      }
+      renderDrives();
+    }).catch(function (error) {
+      window.clearTimeout(timeout);
+      state.smartDisk = {
+        state: 'unavailable',
+        snapshot: null,
+        collectedAt: '',
+        error: timedOut ? 'timed out after 5 s' : (error && error.message ? error.message : String(error)),
+        checkedAt: Date.now()
+      };
+      renderDrives();
+    });
+  }
+
+  function matchSmartDiskDrive(device) {
+    if (state.smartDisk.state !== 'ok' || !state.smartDisk.snapshot || !Array.isArray(state.smartDisk.snapshot.drives)) {
+      return null;
+    }
+    var targetKeys = [];
+    if (device.identity && device.identity.correlatable && device.identity.stable_id) {
+      targetKeys.push(canonicalStableIDBody(device.identity.stable_id));
+    }
+    if (device.wwn && device.wwn.availability === 'ok' && device.wwn.text) {
+      targetKeys.push(canonicalStableIDBody(device.wwn.text));
+    }
+    if (device.serial && device.serial.availability === 'ok' && device.serial.text) {
+      targetKeys.push(canonicalStableIDBody(device.serial.text));
+    }
+    targetKeys = targetKeys.filter(Boolean);
+    if (!targetKeys.length) return null;
+    var drives = state.smartDisk.snapshot.drives;
+    for (var i = 0; i < drives.length; i += 1) {
+      var entry = drives[i];
+      var d = entry && entry.drive;
+      if (!d || d.identity_ambiguous) continue;
+      var candidates = [d.identity, d.wwn, d.serial, d.eui64, d.nguid].map(canonicalStableIDBody).filter(Boolean);
+      for (var c = 0; c < candidates.length; c += 1) {
+        if (targetKeys.indexOf(candidates[c]) !== -1) {
+          return entry;
+        }
+      }
+    }
+    return null;
+  }
+
+  function formatNullableNumber(value, unit) {
+    if (value === null || value === undefined) return 'unavailable';
+    if (typeof value !== 'number' || !Number.isFinite(value)) return 'unavailable';
+    return String(value) + (unit ? ' ' + unit : '');
+  }
+
+  function formatCapacity(measurement) {
+    if (!measurement || measurement.availability !== 'ok' || measurement.value === null || measurement.value === undefined) {
+      return measurementIssue(measurement);
+    }
+    var bytes = Number(measurement.value);
+    if (!Number.isFinite(bytes) || bytes < 0) return 'unavailable (malformed)';
+    if (measurement.unit === 'bytes' || bytes >= 1000000) {
+      var tb = bytes / 1e12;
+      if (tb >= 1) return tb.toFixed(2) + ' TB';
+      var gb = bytes / 1e9;
+      if (gb >= 1) return gb.toFixed(1) + ' GB';
+    }
+    return bytes + (measurement.unit ? ' ' + measurement.unit : '');
+  }
+
+  function severityChipTone(severity) {
+    var s = String(severity || '').toLowerCase();
+    if (s === 'critical' || s === 'error') return 'bad';
+    if (s === 'high' || s === 'warning') return 'warn';
+    if (s === 'notice' || s === 'info') return 'pending';
+    return 'neutral';
+  }
+
+  function pcieHistoryDrawer(controllerKey) {
+    var details = el('details', 'history-drawer');
+    var entry = state.pcieHistoryByKey[controllerKey] || { loaded: false, loading: false, items: [], hasMore: false, error: '', available: null };
+    if (entry.open) details.open = true;
+    var summary = el('summary');
+    append(summary, el('span', '', 'Persisted PCIe pass history'));
+    append(summary, el('span', 'chip small neutral', controllerKey || 'unresolved'));
+    append(details, summary);
+    var body = el('div', 'history-drawer-body');
+    var status = el('p', 'status-line' + (entry.error ? ' bad' : ''));
+    if (entry.loading) {
+      status.textContent = 'Loading persisted PCIe history\u2026';
+    } else if (entry.error) {
+      status.textContent = 'History unavailable: ' + entry.error;
+    } else if (!entry.loaded) {
+      status.textContent = 'Keyed by stable controller identity so a replacement HBA in the same PCI slot stays separate.';
+    } else if (!entry.items.length) {
+      status.textContent = 'No persisted PCIe pass history found for this controller key.';
+    } else {
+      status.textContent = 'Showing ' + entry.items.length + ' persisted pass' + (entry.items.length === 1 ? '' : 'es') + (entry.hasMore ? ' (more available)' : '') + '.';
+    }
+    append(body, status);
+    if (entry.loaded && entry.items.length) {
+      append(body, pcieHistoryTable(entry.items, controllerKey));
+    }
+    var refreshBtn = el('button', 'button small', entry.loading ? 'Loading\u2026' : (entry.loaded ? 'Reload history' : 'Load history'));
+    refreshBtn.type = 'button';
+    refreshBtn.disabled = entry.loading;
+    refreshBtn.addEventListener('click', function () {
+      loadPCIeHistory(controllerKey);
+    });
+    append(body, refreshBtn);
+    append(details, body);
+    details.addEventListener('toggle', function () {
+      var cur = state.pcieHistoryByKey[controllerKey] || { loaded: false, loading: false, items: [], hasMore: false, error: '', available: null };
+      cur.open = details.open;
+      state.pcieHistoryByKey[controllerKey] = cur;
+      if (details.open && !cur.loaded && !cur.loading) {
+        loadPCIeHistory(controllerKey);
+      }
+    });
+    return details;
+  }
+
+  function pcieHistoryTable(items, controllerKey) {
+    var captionId = 'pcie-hist-' + String(controllerKey || 'ctrl').replace(/[^a-zA-Z0-9_-]/g, '_');
+    var wrap = el('div', 'resp-table-region');
+    wrap.setAttribute('tabindex', '0');
+    wrap.setAttribute('role', 'region');
+    wrap.setAttribute('aria-labelledby', captionId);
+    var table = el('table', 'resp-table');
+    var caption = el('caption', 'sr-only-caption', 'Persisted PCIe link history for ' + controllerKey);
+    caption.id = captionId;
+    append(table, caption);
+    var thead = el('thead');
+    var headRow = el('tr');
+    ['Observed', 'Pass', 'Link', 'Speed', 'Width', 'AER corr', 'AER uncorr', 'Changed'].forEach(function (label) {
+      var th = el('th', '', label);
+      th.setAttribute('scope', 'col');
+      append(headRow, th);
+    });
+    append(thead, headRow);
+    append(table, thead);
+    var tbody = el('tbody');
+    items.forEach(function (row) {
+      var tr = el('tr');
+      append(tr, tableCell(formatObservedAt(row.observed_at), 'mono', 'Observed'));
+      append(tr, tableCell('#' + row.pass_id, 'num', 'Pass'));
+      append(tr, tableCell(row.link_state || 'unknown', '', 'Link'));
+      append(tr, tableCell(formatNullableNumber(row.current_speed, 'GT/s'), 'num', 'Speed'));
+      append(tr, tableCell(row.current_width === null || row.current_width === undefined ? 'unavailable' : 'x' + row.current_width, 'num', 'Width'));
+      append(tr, tableCell(formatNullableNumber(row.aer_correctable_total, ''), 'num', 'AER corr'));
+      append(tr, tableCell(formatNullableNumber(row.aer_uncorrectable_total, ''), 'num', 'AER uncorr'));
+      append(tr, tableCell(row.changed ? 'yes' : 'no', '', 'Changed'));
+      append(tbody, tr);
+    });
+    append(table, tbody);
+    append(wrap, table);
+    return wrap;
+  }
+
+  function loadPCIeHistory(controllerKey) {
+    if (!controllerKey) return;
+    state.pcieHistoryByKey[controllerKey] = {
+      open: true,
+      loaded: false,
+      loading: true,
+      items: [],
+      hasMore: false,
+      error: '',
+      available: null
+    };
+    renderControllers();
+    postAction('list_pcie_history', { controller_key: controllerKey, limit: 20 }).then(function (resp) {
+      if (!resp || !resp.success) {
+        state.pcieHistoryByKey[controllerKey] = {
+          open: true,
+          loaded: true,
+          loading: false,
+          items: [],
+          hasMore: false,
+          error: (resp && resp.error) || 'history store unavailable',
+          available: resp ? resp.available : false
+        };
+      } else {
+        state.pcieHistoryByKey[controllerKey] = {
+          open: true,
+          loaded: true,
+          loading: false,
+          items: Array.isArray(resp.items) ? resp.items : [],
+          hasMore: !!resp.has_more,
+          error: '',
+          available: !!resp.available
+        };
+      }
+      renderControllers();
+    }).catch(function (error) {
+      state.pcieHistoryByKey[controllerKey] = {
+        open: true,
+        loaded: true,
+        loading: false,
+        items: [],
+        hasMore: false,
+        error: error.message,
+        available: false
+      };
+      renderControllers();
+    });
+  }
+
+  function loadAlertsHistory() {
+    if (state.alertsLoading) return;
+    state.alertsLoading = true;
+    state.alertsError = '';
+    var args = { limit: 50 };
+    if (state.alertsFilter === 'active') args.active = true;
+    else if (state.alertsFilter === 'resolved') args.active = false;
+    renderAlertsOverview();
+    postAction('list_alerts', args).then(function (resp) {
+      state.alertsLoading = false;
+      if (!resp || !resp.success) {
+        state.alertsError = (resp && resp.error) || 'history store unavailable';
+        state.alertsPersisted = null;
+      } else {
+        state.alertsPersisted = Array.isArray(resp.items) ? resp.items : [];
+      }
+      renderAlertsOverview();
+    }).catch(function (error) {
+      state.alertsLoading = false;
+      state.alertsError = error.message;
+      state.alertsPersisted = null;
+      renderAlertsOverview();
+    });
+  }
+
+  function renderAlertsOverview() {
+    var reportEl = $('alert-report');
+    var statusEl = $('alerts-status');
+    var listEl = $('alerts-list');
+    var loadBtn = $('alerts-load-history');
+    if (!reportEl || !statusEl || !listEl) return;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-alert-filter]'), function (btn) {
+      btn.setAttribute('aria-pressed', btn.getAttribute('data-alert-filter') === state.alertsFilter ? 'true' : 'false');
+    });
+    if (loadBtn) {
+      loadBtn.disabled = state.alertsLoading;
+      loadBtn.textContent = state.alertsLoading ? 'Loading\u2026' : 'Load persisted';
+    }
+    if (!state.payload) {
+      clearElement(reportEl);
+      statusEl.textContent = '';
+      setContent(listEl, el('p', 'empty', 'Waiting for the first collection.'));
+      return;
+    }
+    var telemetry = state.payload.telemetry || {};
+    var obs = telemetry.observations || null;
+    var report = telemetry.alerts || (obs && obs.alert_report) || null;
+    if (report) {
+      var chips = [
+        el('span', 'chip small ' + (report.enabled ? 'good' : 'neutral'), report.enabled ? 'alerts enabled' : 'alerts disabled'),
+        el('span', 'chip small neutral', 'active ' + (report.active || 0)),
+        el('span', 'chip small neutral', 'resolved ' + (report.resolved || 0))
+      ];
+      if (report.suppressed) chips.push(el('span', 'chip small warn', 'suppressed ' + report.suppressed));
+      if (report.delivery_failures) chips.push(el('span', 'chip small bad', 'delivery failures ' + report.delivery_failures));
+      if (report.rule_version) chips.push(el('span', 'chip small neutral', report.rule_version));
+      setContent(reportEl, chips);
+    } else {
+      clearElement(reportEl);
+    }
+
+    var sourceItems = null;
+    var sourceLabel = 'live pass';
+    if (state.alertsPersisted !== null) {
+      sourceItems = state.alertsPersisted;
+      sourceLabel = 'persisted history';
+    } else if (obs && Array.isArray(obs.alerts)) {
+      sourceItems = obs.alerts.filter(function (alert) {
+        if (!alert) return false;
+        if (state.alertsFilter === 'active') return !!alert.active;
+        if (state.alertsFilter === 'resolved') return !alert.active;
+        return true;
+      });
+    }
+
+    if (state.alertsLoading) {
+      statusEl.className = 'status-line';
+      statusEl.textContent = 'Loading persisted alerts\u2026';
+    } else if (state.alertsError) {
+      statusEl.className = 'status-line bad';
+      statusEl.textContent = 'Persisted alert query failed: ' + state.alertsError + ' (showing live pass data when available).';
+    } else if (sourceItems === null) {
+      statusEl.className = 'status-line warn';
+      statusEl.textContent = 'Alert observations are not in this payload.';
+    } else {
+      statusEl.className = 'status-line';
+      statusEl.textContent = 'Showing ' + sourceItems.length + ' ' + state.alertsFilter + ' alert' + (sourceItems.length === 1 ? '' : 's') + ' from ' + sourceLabel + '.';
+    }
+
+    if (!sourceItems || !sourceItems.length) {
+      setContent(listEl, el('p', 'empty', state.alertsFilter === 'active'
+        ? 'No active alerts in ' + sourceLabel + '.'
+        : 'No matching alerts in ' + sourceLabel + '.'));
+      return;
+    }
+
+    var ul = el('ul', 'alert-list');
+    sourceItems.slice(0, 12).forEach(function (alert) {
+      var sev = String(alert.severity || 'unknown').toLowerCase();
+      var li = el('li', 'alert-card sev-' + sev);
+      var head = el('div', 'alert-card-head');
+      var left = el('div', 'chip-row');
+      append(left, el('span', 'chip small ' + severityChipTone(sev), sev));
+      append(left, el('span', 'chip small ' + (alert.active ? 'warn' : 'good'), alert.active ? 'active' : 'resolved'));
+      append(left, el('span', 'chip small neutral', alert.domain || 'unknown'));
+      append(head, left);
+      append(head, el('span', 'alert-meta', alert.code || 'alert'));
+      append(li, head);
+      append(li, el('p', '', alert.message || 'No alert message.'));
+      var metaParts = [];
+      if (alert.subject_key) metaParts.push('subject ' + alert.subject_key);
+      if (alert.occurrences) metaParts.push('occurrences ' + alert.occurrences);
+      if (alert.first_seen) metaParts.push('first ' + formatObservedAt(alert.first_seen));
+      if (alert.last_seen) metaParts.push('last ' + formatObservedAt(alert.last_seen));
+      if (alert.resolved_at) metaParts.push('resolved ' + formatObservedAt(alert.resolved_at));
+      if (alert.rule_version) metaParts.push(alert.rule_version);
+      if (metaParts.length) append(li, el('div', 'alert-meta', metaParts.join(' \u00b7 ')));
+      if (Array.isArray(alert.evidence) && alert.evidence.length) {
+        var evList = el('ul', 'evidence-list');
+        alert.evidence.slice(0, 6).forEach(function (ev) { append(evList, el('li', '', ev)); });
+        append(li, evList);
+      }
+      append(ul, li);
+    });
+    var nodes = [ul];
+    if (sourceItems.length > 12) nodes.push(el('p', 'chart-foot', 'Showing 12 of ' + sourceItems.length + ' alerts.'));
+    setContent(listEl, nodes);
+  }
+
+  function renderRecentEvents() {
+    var container = $('recent-events');
+    if (!container) return;
+    if (!state.payload) {
+      setContent(container, el('p', 'empty', 'Waiting for the first collection.'));
+      return;
+    }
+    var telemetry = state.payload.telemetry || {};
+    var obs = telemetry.observations || null;
+    var eventSource = telemetry.event_source || null;
+    var nodes = [];
+    if (eventSource && eventSource.state && eventSource.state !== 'ok') {
+      nodes.push(el('p', 'unresolved-note', 'Kernel event source is ' + eventSource.state + '. An empty list is not evidence that controllers were quiet.'));
+    }
+    if (!obs || !Array.isArray(obs.events)) {
+      nodes.push(el('p', 'empty', 'Event observations are not in this payload.'));
+      setContent(container, nodes);
+      return;
+    }
+    if (!obs.events.length) {
+      nodes.push(el('p', 'empty', 'No kernel or controller events in this pass.'));
+      setContent(container, nodes);
+      return;
+    }
+    var sorted = obs.events.slice().sort(function (a, b) {
+      return String(b && b.observed_at || '').localeCompare(String(a && a.observed_at || ''));
+    });
+    var ul = el('ul', 'event-preview-list');
+    sorted.slice(0, 5).forEach(function (ev) {
+      var li = el('li', 'alert-card sev-' + String(ev.severity || 'info').toLowerCase());
+      var head = el('div', 'alert-card-head');
+      var chips = el('div', 'chip-row');
+      append(chips, el('span', 'chip small ' + severityChipTone(ev.severity), ev.severity || 'unknown'));
+      append(chips, el('span', 'chip small neutral', ev.type || 'event'));
+      if (!ev.controller_key && !ev.device_key) {
+        append(chips, el('span', 'chip small neutral', 'unassociated'));
+      }
+      append(head, chips);
+      append(head, el('span', 'alert-meta', formatObservedAt(ev.observed_at)));
+      append(li, head);
+      append(li, el('p', '', ev.message || 'No message.'));
+      var assoc = [];
+      if (ev.controller_key) assoc.push('controller ' + ev.controller_key);
+      if (ev.device_key) assoc.push('drive ' + ev.device_key);
+      if (assoc.length) append(li, el('div', 'alert-meta', assoc.join(' \u00b7 ')));
+      append(ul, li);
+    });
+    nodes.push(ul);
+    if (sorted.length > 5) nodes.push(el('p', 'chart-foot', 'Showing 5 of ' + sorted.length + ' events from this pass.'));
+    setContent(container, nodes);
+  }
+
+  function renderSmartDiskStatus() {
+    var statusEl = $('smart-disk-status');
+    var noteEl = $('smart-disk-note');
+    var btn = $('refresh-smart-disk');
+    if (!statusEl || !noteEl) return;
+    if (btn) {
+      btn.disabled = state.smartDisk.state === 'loading';
+      btn.textContent = state.smartDisk.state === 'loading' ? 'Checking\u2026' : 'Check smart-disk';
+    }
+    if (state.smartDisk.state === 'loading') {
+      setContent(statusEl, el('span', 'chip small pending', 'smart-disk: checking\u2026'));
+      noteEl.textContent = 'Querying optional smart-disk read-only telemetry.';
+    } else if (state.smartDisk.state === 'ok') {
+      var ageText = state.smartDisk.collectedAt ? formatObservedAt(state.smartDisk.collectedAt) : 'time not reported';
+      var count = state.smartDisk.snapshot && Array.isArray(state.smartDisk.snapshot.drives) ? state.smartDisk.snapshot.drives.length : 0;
+      setContent(statusEl, [
+        el('span', 'chip small good', 'smart-disk: connected'),
+        el('span', 'chip small neutral', count + ' drive' + (count === 1 ? '' : 's')),
+        el('span', 'chip small neutral', 'collected ' + ageText)
+      ]);
+      noteEl.textContent = 'Correlated strictly by stable ID (WWID/serial). Never correlated by /dev/sdX.';
+    } else if (state.smartDisk.state === 'absent') {
+      setContent(statusEl, el('span', 'chip small neutral', 'smart-disk: not installed'));
+      noteEl.textContent = 'smart-disk is not installed or exposes no data. HBA drive topology remains visible and SATA ATA SMART health stays unknown (never healthy).';
+    } else if (state.smartDisk.state === 'unavailable') {
+      setContent(statusEl, el('span', 'chip small warn', 'smart-disk: unavailable'));
+      noteEl.textContent = 'Could not read smart-disk (' + (state.smartDisk.error || 'error') + '). SATA ATA SMART health stays unknown; topology is unaffected.';
+    } else {
+      setContent(statusEl, el('span', 'chip small neutral', 'smart-disk: not checked yet'));
+    }
+  }
+
+  function loadDriveHistory(deviceKey) {
+    if (!deviceKey) return;
+    state.driveHistoryByKey[deviceKey] = {
+      open: true,
+      loaded: false,
+      loading: true,
+      items: [],
+      hasMore: false,
+      error: ''
+    };
+    renderDrives();
+    postAction('list_drive_history', { device_key: deviceKey, limit: 20 }).then(function (resp) {
+      if (!resp || !resp.success) {
+        state.driveHistoryByKey[deviceKey] = {
+          open: true,
+          loaded: true,
+          loading: false,
+          items: [],
+          hasMore: false,
+          error: (resp && resp.error) || 'history store unavailable'
+        };
+      } else {
+        state.driveHistoryByKey[deviceKey] = {
+          open: true,
+          loaded: true,
+          loading: false,
+          items: Array.isArray(resp.items) ? resp.items : [],
+          hasMore: !!resp.has_more,
+          error: ''
+        };
+      }
+      renderDrives();
+    }).catch(function (error) {
+      state.driveHistoryByKey[deviceKey] = {
+        open: true,
+        loaded: true,
+        loading: false,
+        items: [],
+        hasMore: false,
+        error: error.message
+      };
+      renderDrives();
+    });
+  }
+
+  function driveHistoryDrawer(deviceKey) {
+    var details = el('details', 'history-drawer');
+    var entry = state.driveHistoryByKey[deviceKey] || { open: false, loaded: false, loading: false, items: [], hasMore: false, error: '' };
+    if (entry.open) details.open = true;
+    var summary = el('summary');
+    append(summary, el('span', '', 'Presence and health history'));
+    append(summary, el('span', 'chip small neutral', 'schema v3'));
+    append(details, summary);
+    var body = el('div', 'history-drawer-body');
+    var status = el('p', 'status-line' + (entry.error ? ' bad' : ''));
+    if (entry.loading) {
+      status.textContent = 'Loading persisted drive history\u2026';
+    } else if (entry.error) {
+      status.textContent = 'History unavailable: ' + entry.error;
+    } else if (!entry.loaded) {
+      status.textContent = 'Tracks presence, /dev/sdX path changes, and SAS/SCSI health across passes by stable ID.';
+    } else if (!entry.items.length) {
+      status.textContent = 'No persisted history rows for this drive key yet.';
+    } else {
+      status.textContent = 'Showing ' + entry.items.length + ' pass' + (entry.items.length === 1 ? '' : 'es') + (entry.hasMore ? ' (more available)' : '') + '.';
+    }
+    append(body, status);
+    if (entry.loaded && entry.items.length) {
+      var captionId = 'drv-hist-' + String(deviceKey || 'drv').replace(/[^a-zA-Z0-9_-]/g, '_');
+      var wrap = el('div', 'resp-table-region');
+      wrap.setAttribute('tabindex', '0');
+      wrap.setAttribute('role', 'region');
+      wrap.setAttribute('aria-labelledby', captionId);
+      var table = el('table', 'resp-table');
+      var caption = el('caption', 'sr-only-caption', 'Presence and health history for ' + deviceKey);
+      caption.id = captionId;
+      append(table, caption);
+      var thead = el('thead');
+      var headRow = el('tr');
+      ['Observed', 'Pass', 'Path', 'SAS status', 'Temp', 'Media err', 'Grown defects'].forEach(function (label) {
+        var th = el('th', '', label);
+        th.setAttribute('scope', 'col');
+        append(headRow, th);
+      });
+      append(thead, headRow);
+      append(table, thead);
+      var tbody = el('tbody');
+      entry.items.forEach(function (row, idx) {
+        var prev = idx + 1 < entry.items.length ? entry.items[idx + 1] : null;
+        var pathMoved = prev && prev.linux_path && row.linux_path && prev.linux_path !== row.linux_path;
+        var tr = el('tr');
+        append(tr, tableCell(formatObservedAt(row.observed_at), 'mono', 'Observed'));
+        append(tr, tableCell('#' + row.pass_id + ' (' + (row.pass_status || 'unknown') + ')', '', 'Pass'));
+        append(tr, tableCell((row.linux_path || 'not reported') + (pathMoved ? ' (from ' + prev.linux_path + ')' : ''), 'mono', 'Path'));
+        append(tr, tableCell(row.sas_status || 'unknown', '', 'SAS status'));
+        append(tr, tableCell(formatNullableNumber(row.temperature_c, 'C'), 'num', 'Temp'));
+        append(tr, tableCell(formatNullableNumber(row.media_errors, ''), 'num', 'Media err'));
+        append(tr, tableCell(formatNullableNumber(row.grown_defects, ''), 'num', 'Grown defects'));
+        append(tbody, tr);
+      });
+      append(table, tbody);
+      append(wrap, table);
+      append(body, wrap);
+    }
+    var btn = el('button', 'button small', entry.loading ? 'Loading\u2026' : (entry.loaded ? 'Reload history' : 'Load history'));
+    btn.type = 'button';
+    btn.disabled = entry.loading;
+    btn.addEventListener('click', function () { loadDriveHistory(deviceKey); });
+    append(body, btn);
+    append(details, body);
+    details.addEventListener('toggle', function () {
+      var cur = state.driveHistoryByKey[deviceKey] || { loaded: false, loading: false, items: [], hasMore: false, error: '' };
+      cur.open = details.open;
+      state.driveHistoryByKey[deviceKey] = cur;
+      if (details.open && !cur.loaded && !cur.loading) {
+        loadDriveHistory(deviceKey);
+      }
+    });
+    return details;
+  }
+
+  function smartMeasuredText(m) {
+    if (!m || m.availability !== 'ok' || m.value === null || m.value === undefined) {
+      return 'unavailable' + (m && m.availability && m.availability !== 'unavailable' ? ' (' + m.availability + ')' : '');
+    }
+    return String(m.value) + (m.unit ? ' ' + m.unit : '');
+  }
+
+  function driveCard(device, index) {
+    var identity = device.identity || {};
+    var protocol = String(device.protocol || 'unknown').toLowerCase();
+    var vendorText = measurementShortText(device.vendor);
+    var modelText = measurementShortText(device.model);
+    var titleParts = [];
+    if (vendorText && vendorText.indexOf('unavailable') !== 0) titleParts.push(vendorText);
+    if (modelText && modelText.indexOf('unavailable') !== 0) titleParts.push(modelText);
+    var title = titleParts.length ? titleParts.join(' ') : 'Unidentified HBA drive';
+
+    var card = el('article', 'drive-card');
+    card.setAttribute('aria-label', title + ' (' + (identity.stable_id || device.key || 'unresolved') + ')');
+
+    var head = el('div', 'controller-head');
+    var titleWrap = el('div', 'controller-title');
+    append(titleWrap, el('h3', '', title));
+    append(titleWrap, el('p', '', identity.stable_id ? identity.stable_id : ('local key: ' + (device.key || 'unresolved'))));
+    append(head, titleWrap);
+    var chips = el('div', 'chip-row');
+    append(chips, el('span', 'chip small pending', protocol));
+    append(chips, el('span', 'chip small ' + (identity.correlatable ? 'good' : 'warn'), identity.status || 'unresolved'));
+    if (device.path_changed) append(chips, el('span', 'chip small warn', 'path changed'));
+    if (device.rediscovered) append(chips, el('span', 'chip small pending', 'rediscovered'));
+    append(head, chips);
+    append(card, head);
+
+    var facts = el('dl', 'controller-facts');
+    append(facts, factRow('Stable ID', el('span', 'mono', identity.stable_id || 'unresolved (non-correlatable)')));
+    var linuxPathLabel = device.linux_path || 'not reported';
+    if (device.path_changed && device.previous_linux_path) {
+      linuxPathLabel += ' (was ' + device.previous_linux_path + ')';
+    }
+    append(facts, factRow('Linux path (transient)', el('span', 'mono', linuxPathLabel)));
+    append(facts, factRow('SCSI address (transient)', el('span', 'mono', device.scsi_address || 'not reported')));
+    append(facts, factRow('Controller', el('span', 'mono', device.controller_key || 'unresolved')));
+    append(facts, factRow('Ports', el('span', 'mono', Array.isArray(device.port_keys) && device.port_keys.length ? device.port_keys.join(', ') : 'none resolved')));
+    append(facts, factRow('Capacity', el('span', 'mono', formatCapacity(device.capacity))));
+    append(facts, factRow('Firmware', measurementShortText(device.firmware)));
+    append(facts, factRow('Serial', el('span', 'mono', measurementShortText(device.serial))));
+    append(facts, factRow('WWN', el('span', 'mono', measurementShortText(device.wwn))));
+    append(facts, factRow('SAS address', el('span', 'mono', measurementShortText(device.sas_address))));
+    append(facts, factRow('First seen', device.first_seen ? formatObservedAt(device.first_seen) : 'not reported'));
+    append(facts, factRow('Last seen', device.last_seen ? formatObservedAt(device.last_seen) : 'not reported'));
+    append(card, facts);
+
+    var healthSplit = el('div', 'health-split');
+
+    // SAS/SCSI health box (owned by m3tal-hba-monitor)
+    var sas = (device.health && device.health.sas_scsi) || {};
+    var sasBox = el('div', 'protocol-box');
+    var sasHead = el('div', 'protocol-box-head');
+    append(sasHead, el('h4', '', 'SAS/SCSI health'));
+    append(sasHead, el('span', 'chip small ' + toneForStatus(sas.status), sas.status || 'unknown'));
+    append(sasBox, sasHead);
+    append(sasBox, el('p', 'domain-tag', 'Source: ' + (sas.source || 'm3tal-hba-monitor') + ' \u00b7 ' + (sas.availability || 'unknown') + (sas.observed_at ? ' \u00b7 ' + formatObservedAt(sas.observed_at) : '')));
+    var sasMetrics = el('dl', 'protocol-metrics');
+    append(sasMetrics, factRow('Temp', measurementShortText(sas.temperature)));
+    append(sasMetrics, factRow('Media errors (drive)', measurementShortText(sas.media_errors)));
+    append(sasMetrics, factRow('Grown defects', measurementShortText(sas.grown_defects)));
+    if (sas.failure) append(sasMetrics, factRow('Failure', sas.failure));
+    append(sasBox, sasMetrics);
+    if (sas.reason) append(sasBox, el('p', 'hint', sas.reason));
+    append(sasBox, el('p', 'hint', 'Media errors belong to the drive domain; check SAS PHY counters separately for link/CRC issues.'));
+    append(healthSplit, sasBox);
+
+    // ATA SMART box (owned by smart-disk when installed)
+    var smartMatch = matchSmartDiskDrive(device);
+    var ataBox = el('div', 'protocol-box');
+    var ataHead = el('div', 'protocol-box-head');
+    append(ataHead, el('h4', '', 'ATA SMART (smart-disk)'));
+    if (protocol === 'sas') {
+      append(ataHead, el('span', 'chip small neutral', 'not applicable'));
+      append(ataBox, ataHead);
+      append(ataBox, el('p', 'hint', 'SAS drive; ATA SMART does not apply.'));
+    } else if (smartMatch && smartMatch.ata) {
+      var ataStatus = String(smartMatch.status || 'unknown').toLowerCase();
+      append(ataHead, el('span', 'chip small ' + (ataStatus === 'healthy' ? 'good' : (ataStatus === 'critical' ? 'bad' : (ataStatus === 'warning' ? 'warn' : 'neutral'))), ataStatus));
+      append(ataBox, ataHead);
+      append(ataBox, el('p', 'domain-tag', 'Source: smart-disk \u00b7 ' + (smartMatch.availability || 'unknown') + (smartMatch.collected_at ? ' \u00b7 ' + formatObservedAt(smartMatch.collected_at) : '')));
+      var ataMetrics = el('dl', 'protocol-metrics');
+      append(ataMetrics, factRow('SMART passed', smartMatch.ata.smart_passed === true ? 'passed' : (smartMatch.ata.smart_passed === false ? 'failed' : 'unavailable')));
+      append(ataMetrics, factRow('Temp', smartMeasuredText(smartMatch.ata.temperature_celsius)));
+      append(ataMetrics, factRow('Reallocated', smartMeasuredText(smartMatch.ata.reallocated_sectors)));
+      append(ataMetrics, factRow('Pending', smartMeasuredText(smartMatch.ata.pending_sectors)));
+      append(ataMetrics, factRow('Uncorrectable (media)', smartMeasuredText(smartMatch.ata.uncorrectable_sectors)));
+      append(ataMetrics, factRow('Interface CRC (link)', smartMeasuredText(smartMatch.ata.interface_crc_errors)));
+      append(ataBox, ataMetrics);
+      if (smartMatch.status_reason) append(ataBox, el('p', 'hint', smartMatch.status_reason));
+    } else {
+      var ownerReason = state.smartDisk.state === 'absent'
+        ? 'smart-disk not installed — ATA SMART health is unknown (topology unaffected).'
+        : (state.smartDisk.state === 'unavailable'
+          ? 'smart-disk unavailable (' + (state.smartDisk.error || 'error') + ') — ATA SMART health is unknown.'
+          : (state.smartDisk.state === 'ok'
+            ? 'No matching stable ID found in smart-disk payload — ATA SMART health stays unknown.'
+            : 'Owned by smart-disk (click "Check smart-disk" to correlate by stable ID).'));
+      append(ataHead, el('span', 'chip small neutral', 'unknown'));
+      append(ataBox, ataHead);
+      append(ataBox, el('p', 'hint', ownerReason));
+    }
+    append(healthSplit, ataBox);
+
+    // NVMe box (kept strictly separate)
+    var nvmeBox = el('div', 'protocol-box');
+    var nvmeHead = el('div', 'protocol-box-head');
+    append(nvmeHead, el('h4', '', 'NVMe (smart-disk)'));
+    if (smartMatch && smartMatch.nvme) {
+      append(nvmeHead, el('span', 'chip small neutral', smartMatch.status || 'unknown'));
+      append(nvmeBox, nvmeHead);
+      append(nvmeBox, el('p', 'domain-tag', 'Source: smart-disk \u00b7 ' + (smartMatch.collected_at ? formatObservedAt(smartMatch.collected_at) : 'time not reported')));
+      var nvmeMetrics = el('dl', 'protocol-metrics');
+      append(nvmeMetrics, factRow('Temp', smartMeasuredText(smartMatch.nvme.temperature_celsius)));
+      append(nvmeMetrics, factRow('Wear used', smartMeasuredText(smartMatch.nvme.percentage_used)));
+      append(nvmeMetrics, factRow('Media errors', smartMeasuredText(smartMatch.nvme.media_errors)));
+      append(nvmeBox, nvmeMetrics);
+    } else {
+      append(nvmeHead, el('span', 'chip small neutral', 'not applicable'));
+      append(nvmeBox, nvmeHead);
+      append(nvmeBox, el('p', 'hint', 'NVMe drives are not HBA-attached in this model; NVMe health belongs to smart-disk.'));
+    }
+    append(healthSplit, nvmeBox);
+
+    append(card, healthSplit);
+
+    // Correlated findings for this drive
+    if (index.observations && Array.isArray(index.observations.findings)) {
+      var driveFindings = index.observations.findings.filter(function (finding) {
+        return finding && finding.subject_key === device.key;
+      });
+      if (driveFindings.length) {
+        var fSection = el('div');
+        append(fSection, el('h4', 'subhead', 'Correlated findings'));
+        var fList = el('ul', 'mini-list');
+        driveFindings.slice(0, 4).forEach(function (f) {
+          var item = el('li');
+          append(item, el('span', 'meta', [f.severity || 'unknown', f.confidence ? 'confidence ' + f.confidence : '', f.code || 'finding'].filter(Boolean).join(' \u00b7 ')));
+          append(item, el('br'));
+          append(item, f.message || 'No message.');
+          append(fList, item);
+        });
+        append(fSection, fList);
+        append(card, fSection);
+      }
+    }
+
+    if (device.key) append(card, driveHistoryDrawer(device.key));
+    return card;
+  }
+
+  function renderDrives() {
+    renderSmartDiskStatus();
+    var container = $('drives');
+    if (!container) return;
+    if (!state.payload) {
+      setContent(container, el('p', 'empty', 'Waiting for the first collection.'));
+      return;
+    }
+    var obs = state.payload.telemetry && state.payload.telemetry.observations;
+    if (!obs || !Array.isArray(obs.storage_devices)) {
+      setContent(container, el('p', 'empty', 'Normalized drive observations are not in this payload.'));
+      return;
+    }
+    if (!obs.storage_devices.length) {
+      setContent(container, el('p', 'empty', 'No HBA-attached drives were discovered in this pass. Motherboard SATA, NVMe, USB and virtio paths stay out of scope.'));
+      return;
+    }
+    var index = observationIndex();
+    var sorted = obs.storage_devices.slice().sort(function (a, b) {
+      var ka = (a.identity && a.identity.stable_id) || a.key || '';
+      var kb = (b.identity && b.identity.stable_id) || b.key || '';
+      return String(ka).localeCompare(String(kb));
+    });
+    setContent(container, sorted.map(function (device) { return driveCard(device, index); }));
+  }
+
+  function syncHistoryFilterControls() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-history-tab]'), function (btn) {
+      btn.setAttribute('aria-pressed', btn.getAttribute('data-history-tab') === state.historyTab ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-history-source]'), function (btn) {
+      btn.setAttribute('aria-pressed', btn.getAttribute('data-history-source') === state.historySource ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-filter-for]'), function (field) {
+      field.hidden = field.getAttribute('data-filter-for') !== state.historyTab;
+    });
+  }
+
+  function updateFilterDatalists() {
+    var obs = state.payload && state.payload.telemetry && state.payload.telemetry.observations;
+    if (!obs) return;
+    var ctrlList = $('controller-key-options');
+    if (ctrlList && Array.isArray(obs.controllers)) {
+      setContent(ctrlList, obs.controllers.map(function (c) {
+        var opt = document.createElement('option');
+        opt.value = c.key || '';
+        return opt;
+      }));
+    }
+    var driveList = $('drive-key-options');
+    if (driveList && Array.isArray(obs.storage_devices)) {
+      setContent(driveList, obs.storage_devices.map(function (d) {
+        var opt = document.createElement('option');
+        opt.value = d.key || '';
+        return opt;
+      }));
+    }
+    var typeList = $('event-type-options');
+    if (typeList && Array.isArray(obs.events)) {
+      var seen = {};
+      var opts = [];
+      obs.events.forEach(function (ev) {
+        if (ev && ev.type && !seen[ev.type]) {
+          seen[ev.type] = true;
+          var opt = document.createElement('option');
+          opt.value = ev.type;
+          opts.push(opt);
+        }
+      });
+      setContent(typeList, opts);
+    }
+  }
+
+  function readHistoryFiltersFromForm() {
+    function toISO(raw) {
+      var trimmed = String(raw || '').trim();
+      if (!trimmed) return '';
+      var parsed = new Date(trimmed);
+      return isNaN(parsed.getTime()) ? '' : parsed.toISOString();
+    }
+    state.historyFilters = {
+      controller_key: $('filter-controller').value.trim(),
+      device_key: $('filter-drive').value.trim(),
+      phy: $('filter-phy').value.trim(),
+      domain: $('filter-domain').value.trim(),
+      subject_key: $('filter-subject').value.trim(),
+      severity: $('filter-severity').value.trim(),
+      type: $('filter-type').value.trim(),
+      since: toISO($('filter-since').value),
+      until: toISO($('filter-until').value)
+    };
+  }
+
+  function resetHistoryFilters() {
+    ['filter-controller', 'filter-drive', 'filter-phy', 'filter-domain', 'filter-subject', 'filter-severity', 'filter-type', 'filter-since', 'filter-until'].forEach(function (id) {
+      var node = $(id);
+      if (node) node.value = '';
+    });
+    state.historyFilters = { controller_key: '', device_key: '', phy: '', domain: '', subject_key: '', severity: '', type: '', since: '', until: '' };
+    state.historyOffset = 0;
+    state.historyItems = null;
+    state.historyHasMore = false;
+    state.historyError = '';
+    if (state.historySource === 'persisted') loadPersistedHistory(false);
+    else renderHistory();
+  }
+
+  function filterLiveHistoryItems() {
+    var obs = state.payload && state.payload.telemetry && state.payload.telemetry.observations;
+    if (!obs) return null;
+    var f = state.historyFilters;
+    var sinceMs = f.since ? Date.parse(f.since) : NaN;
+    var untilMs = f.until ? Date.parse(f.until) : NaN;
+    if (state.historyTab === 'events') {
+      if (!Array.isArray(obs.events)) return null;
+      return obs.events.filter(function (ev) {
+        if (!ev) return false;
+        if (f.controller_key && ev.controller_key !== f.controller_key) return false;
+        if (f.device_key && ev.device_key !== f.device_key) return false;
+        if (f.phy) {
+          var tags = Array.isArray(ev.evidence) ? ev.evidence : [];
+          var wantHost = /^host[0-9]+$/.test(f.phy) ? 'phy_host=' + f.phy : '';
+          var match = tags.some(function (tag) {
+            return tag === f.phy || tag === 'phy=' + f.phy || (wantHost && tag === wantHost);
+          });
+          if (!match) return false;
+        }
+        if (f.severity && String(ev.severity || '').toLowerCase() !== f.severity.toLowerCase()) return false;
+        if (f.type && ev.type !== f.type) return false;
+        var ts = ev.observed_at ? Date.parse(ev.observed_at) : NaN;
+        if (!isNaN(sinceMs) && (isNaN(ts) || ts < sinceMs)) return false;
+        if (!isNaN(untilMs) && (isNaN(ts) || ts > untilMs)) return false;
+        return true;
+      }).sort(function (a, b) {
+        return String(b.observed_at || '').localeCompare(String(a.observed_at || ''));
+      });
+    }
+    if (!Array.isArray(obs.findings)) return null;
+    return obs.findings.filter(function (fd) {
+      if (!fd) return false;
+      if (f.domain && fd.domain !== f.domain) return false;
+      if (f.subject_key && fd.subject_key !== f.subject_key) return false;
+      if (f.severity && String(fd.severity || '').toLowerCase() !== f.severity.toLowerCase()) return false;
+      var ts = fd.observed_at ? Date.parse(fd.observed_at) : NaN;
+      if (!isNaN(sinceMs) && (isNaN(ts) || ts < sinceMs)) return false;
+      if (!isNaN(untilMs) && (isNaN(ts) || ts > untilMs)) return false;
+      return true;
+    }).sort(function (a, b) {
+      return String(b.observed_at || '').localeCompare(String(a.observed_at || ''));
+    });
+  }
+
+  function loadPersistedHistory(appendPage) {
+    if (state.historyLoading) return;
+    state.historyLoading = true;
+    state.historyError = '';
+    var offset = appendPage ? state.historyOffset : 0;
+    var f = state.historyFilters;
+    var actionId = state.historyTab === 'events' ? 'list_events' : 'list_findings';
+    var args = { limit: 50, offset: offset };
+    if (state.historyTab === 'events') {
+      if (f.controller_key) args.controller_key = f.controller_key;
+      if (f.device_key) args.device_key = f.device_key;
+      if (f.phy) args.phy = f.phy;
+      if (f.type) args.type = f.type;
+    } else {
+      if (f.domain) args.domain = f.domain;
+      if (f.subject_key) args.subject_key = f.subject_key;
+    }
+    if (f.severity) args.severity = f.severity;
+    if (f.since) args.since = f.since;
+    if (f.until) args.until = f.until;
+    renderHistory();
+    postAction(actionId, args).then(function (resp) {
+      state.historyLoading = false;
+      if (!resp || !resp.success) {
+        state.historyError = (resp && resp.error) || 'history query failed';
+        state.historyAvailable = resp ? !!resp.available : false;
+        if (!appendPage) state.historyItems = [];
+        state.historyHasMore = false;
+      } else {
+        var batch = Array.isArray(resp.items) ? resp.items : [];
+        state.historyAvailable = !!resp.available;
+        state.historyItems = appendPage && Array.isArray(state.historyItems) ? state.historyItems.concat(batch) : batch;
+        state.historyOffset = offset + batch.length;
+        state.historyHasMore = !!resp.has_more;
+      }
+      renderHistory();
+    }).catch(function (error) {
+      state.historyLoading = false;
+      state.historyError = error.message;
+      state.historyAvailable = false;
+      if (!appendPage) state.historyItems = [];
+      state.historyHasMore = false;
+      renderHistory();
+    });
+  }
+
+  function renderHistoryEventsTable(items) {
+    var wrap = el('div', 'resp-table-region');
+    wrap.setAttribute('tabindex', '0');
+    wrap.setAttribute('role', 'region');
+    wrap.setAttribute('aria-label', 'Events table');
+    var table = el('table', 'resp-table');
+    append(table, el('caption', 'sr-only-caption', 'Filtered kernel and controller events'));
+    var thead = el('thead');
+    var headRow = el('tr');
+    ['Observed', 'Severity', 'Type', 'Associations', 'Message', 'Evidence / Source'].forEach(function (label) {
+      var th = el('th', '', label);
+      th.setAttribute('scope', 'col');
+      append(headRow, th);
+    });
+    append(thead, headRow);
+    append(table, thead);
+    var tbody = el('tbody');
+    items.forEach(function (ev) {
+      var tr = el('tr');
+      append(tr, tableCell(formatObservedAt(ev.observed_at), 'mono', 'Observed'));
+      var sevCell = tableCell('', '', 'Severity');
+      append(sevCell, el('span', 'chip small ' + severityChipTone(ev.severity), ev.severity || 'unknown'));
+      append(tr, sevCell);
+      append(tr, tableCell(ev.type || 'event', 'mono', 'Type'));
+      var assocParts = [];
+      if (ev.controller_key) assocParts.push('ctrl: ' + ev.controller_key);
+      if (ev.device_key) assocParts.push('drive: ' + ev.device_key);
+      append(tr, tableCell(assocParts.length ? assocParts.join('\n') : 'none (unassociated)', 'mono', 'Associations'));
+      append(tr, tableCell(ev.message || 'No message.', '', 'Message'));
+      var evCell = tableCell('', 'detail', 'Evidence / Source');
+      if (ev.source) append(evCell, el('div', 'alert-meta', ev.source));
+      if (Array.isArray(ev.evidence) && ev.evidence.length) {
+        var evList = el('ul', 'evidence-list');
+        ev.evidence.forEach(function (tag) { append(evList, el('li', '', tag)); });
+        append(evCell, evList);
+      }
+      append(tr, evCell);
+      append(tbody, tr);
+    });
+    append(table, tbody);
+    append(wrap, table);
+    return wrap;
+  }
+
+  function renderHistoryFindingsList(items) {
+    var list = el('div', 'alert-list');
+    items.forEach(function (fd) {
+      var card = el('article', 'finding-card');
+      var head = el('div', 'alert-card-head');
+      var chips = el('div', 'chip-row');
+      append(chips, el('span', 'chip small ' + severityChipTone(fd.severity), fd.severity || 'unknown'));
+      append(chips, el('span', 'chip small neutral', fd.domain || 'unknown'));
+      if (fd.confidence) append(chips, el('span', 'chip small pending', 'confidence: ' + fd.confidence));
+      if (fd.rule_version) append(chips, el('span', 'chip small neutral', fd.rule_version));
+      append(head, chips);
+      append(head, el('span', 'alert-meta', (fd.code || 'finding') + ' \u00b7 ' + formatObservedAt(fd.observed_at)));
+      append(card, head);
+      append(card, el('p', '', fd.message || 'No finding message.'));
+      var meta = [];
+      if (fd.subject_key) meta.push('subject ' + fd.subject_key);
+      if (fd.window_start || fd.window_end) meta.push('window ' + formatObservedAt(fd.window_start) + ' \u2013 ' + formatObservedAt(fd.window_end));
+      if (meta.length) append(card, el('div', 'alert-meta', meta.join(' \u00b7 ')));
+      if (Array.isArray(fd.evidence) && fd.evidence.length) {
+        var evList = el('ul', 'evidence-list');
+        fd.evidence.forEach(function (tag) { append(evList, el('li', '', tag)); });
+        append(card, evList);
+      }
+      var extras = [];
+      if (Array.isArray(fd.alternatives) && fd.alternatives.length) {
+        var altWrap = el('div');
+        append(altWrap, el('h4', '', 'Alternative explanations'));
+        var altUl = el('ul');
+        fd.alternatives.forEach(function (item) { append(altUl, el('li', '', item)); });
+        append(altWrap, altUl);
+        extras.push(altWrap);
+      }
+      if (Array.isArray(fd.recommended_checks) && fd.recommended_checks.length) {
+        var chkWrap = el('div');
+        append(chkWrap, el('h4', '', 'Recommended read-only checks'));
+        var chkUl = el('ul');
+        fd.recommended_checks.forEach(function (item) { append(chkUl, el('li', '', item)); });
+        append(chkWrap, chkUl);
+        extras.push(chkWrap);
+      }
+      if (extras.length) {
+        var grid = el('div', 'finding-lists');
+        append(grid, extras);
+        append(card, grid);
+      }
+      append(list, card);
+    });
+    return list;
+  }
+
+  function renderHistory() {
+    syncHistoryFilterControls();
+    updateFilterDatalists();
+    var statusEl = $('history-status');
+    var resultsEl = $('history-results');
+    var countEl = $('history-count');
+    var moreBtn = $('history-load-more');
+    if (!statusEl || !resultsEl) return;
+
+    var nodes = [];
+    var eventSource = state.payload && state.payload.telemetry && state.payload.telemetry.event_source;
+    if (state.historyTab === 'events' && eventSource && eventSource.state && eventSource.state !== 'ok') {
+      nodes.push(el('p', 'unresolved-note', 'Kernel event source is ' + eventSource.state + '. Missing events do not prove controllers were quiet.'));
+    }
+
+    if (state.historySource === 'persisted') {
+      if (state.historyLoading && (!state.historyItems || !state.historyItems.length)) {
+        statusEl.className = 'status-line';
+        statusEl.textContent = 'Querying persisted ' + state.historyTab + '\u2026';
+        setContent(resultsEl, nodes);
+        if (countEl) countEl.textContent = '';
+        if (moreBtn) moreBtn.hidden = true;
+        return;
+      }
+      if (state.historyError) {
+        statusEl.className = 'status-line bad';
+        statusEl.textContent = 'History query failed: ' + state.historyError;
+        nodes.push(el('p', 'empty', state.historyAvailable === false ? 'SQLite history store is unavailable.' : 'No rows returned.'));
+        setContent(resultsEl, nodes);
+        if (countEl) countEl.textContent = '';
+        if (moreBtn) moreBtn.hidden = true;
+        return;
+      }
+      var persisted = state.historyItems || [];
+      statusEl.className = 'status-line';
+      statusEl.textContent = 'Loaded ' + persisted.length + ' persisted ' + state.historyTab + (state.historyHasMore ? ' (more rows available).' : '.');
+      if (!persisted.length) {
+        nodes.push(el('p', 'empty', 'No persisted ' + state.historyTab + ' matched the current filters.'));
+      } else {
+        nodes.push(state.historyTab === 'events' ? renderHistoryEventsTable(persisted) : renderHistoryFindingsList(persisted));
+      }
+      setContent(resultsEl, nodes);
+      if (countEl) countEl.textContent = 'Showing ' + persisted.length + ' persisted record' + (persisted.length === 1 ? '' : 's');
+      if (moreBtn) {
+        moreBtn.hidden = !state.historyHasMore;
+        moreBtn.disabled = state.historyLoading;
+        moreBtn.textContent = state.historyLoading ? 'Loading\u2026' : 'Load more';
+      }
+      return;
+    }
+
+    if (moreBtn) moreBtn.hidden = true;
+    if (!state.payload) {
+      statusEl.className = 'status-line';
+      statusEl.textContent = '';
+      setContent(resultsEl, el('p', 'empty', 'Waiting for the first collection.'));
+      if (countEl) countEl.textContent = '';
+      return;
+    }
+    var liveItems = filterLiveHistoryItems();
+    if (liveItems === null) {
+      statusEl.className = 'status-line warn';
+      statusEl.textContent = 'Normalized ' + state.historyTab + ' are not in this payload.';
+      setContent(resultsEl, nodes);
+      if (countEl) countEl.textContent = '';
+      return;
+    }
+    statusEl.className = 'status-line';
+    statusEl.textContent = 'Showing ' + liveItems.length + ' matching ' + state.historyTab + ' from the live collection pass.';
+    if (!liveItems.length) {
+      nodes.push(el('p', 'empty', 'No ' + state.historyTab + ' in this pass matched the current filters.'));
+    } else {
+      nodes.push(state.historyTab === 'events' ? renderHistoryEventsTable(liveItems) : renderHistoryFindingsList(liveItems));
+    }
+    setContent(resultsEl, nodes);
+    if (countEl) countEl.textContent = 'Live pass: ' + liveItems.length + ' record' + (liveItems.length === 1 ? '' : 's');
+  }
+
   function render() {
     updateFreshness();
     renderBanner();
@@ -3299,9 +4822,13 @@
     renderTotals();
     renderTotalsNote();
     renderDomains();
+    renderAlertsOverview();
+    renderRecentEvents();
     renderControllers();
     renderCharts();
     renderTopology();
+    renderDrives();
+    renderHistory();
     renderEventSource();
     renderSources();
   }
@@ -3330,6 +4857,9 @@
     var discovery = payload.telemetry && payload.telemetry.discovery;
     var rawTopology = discovery && discovery.topology && typeof discovery.topology === 'object' ? discovery.topology : null;
     rememberPhyTransitions(payload.telemetry && payload.telemetry.observations, !!(rawTopology && rawTopology.complete !== false));
+    if (state.showEmptyPhys === null && typeof telemetry.ui_show_empty_phys === 'boolean') {
+      state.showEmptyPhys = telemetry.ui_show_empty_phys;
+    }
   }
 
   function setLoading(loading) {
@@ -3456,11 +4986,83 @@
     });
   });
 
+  var toggleEmptyPhysBtn = $('toggle-empty-phys');
+  if (toggleEmptyPhysBtn) {
+    toggleEmptyPhysBtn.addEventListener('click', function () {
+      state.showEmptyPhys = !(state.showEmptyPhys !== false);
+      renderTopology();
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-alert-filter]'), function (button) {
+    button.addEventListener('click', function () {
+      state.alertsFilter = button.getAttribute('data-alert-filter');
+      if (state.alertsPersisted !== null) loadAlertsHistory();
+      else renderAlertsOverview();
+    });
+  });
+  var alertsLoadBtn = $('alerts-load-history');
+  if (alertsLoadBtn) {
+    alertsLoadBtn.addEventListener('click', loadAlertsHistory);
+  }
+
+  var refreshSmartBtn = $('refresh-smart-disk');
+  if (refreshSmartBtn) {
+    refreshSmartBtn.addEventListener('click', fetchSmartDisk);
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-history-tab]'), function (button) {
+    button.addEventListener('click', function () {
+      state.historyTab = button.getAttribute('data-history-tab');
+      state.historyOffset = 0;
+      state.historyItems = null;
+      state.historyHasMore = false;
+      state.historyError = '';
+      if (state.historySource === 'persisted') loadPersistedHistory(false);
+      else renderHistory();
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-history-source]'), function (button) {
+    button.addEventListener('click', function () {
+      state.historySource = button.getAttribute('data-history-source');
+      state.historyOffset = 0;
+      state.historyItems = null;
+      state.historyHasMore = false;
+      state.historyError = '';
+      readHistoryFiltersFromForm();
+      if (state.historySource === 'persisted') loadPersistedHistory(false);
+      else renderHistory();
+    });
+  });
+
+  var historyForm = $('history-filters');
+  if (historyForm) {
+    historyForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      readHistoryFiltersFromForm();
+      state.historyOffset = 0;
+      if (state.historySource === 'persisted') loadPersistedHistory(false);
+      else renderHistory();
+    });
+  }
+  var historyResetBtn = $('history-reset');
+  if (historyResetBtn) {
+    historyResetBtn.addEventListener('click', resetHistoryFilters);
+  }
+  var historyMoreBtn = $('history-load-more');
+  if (historyMoreBtn) {
+    historyMoreBtn.addEventListener('click', function () {
+      loadPersistedHistory(true);
+    });
+  }
+
   $('refresh').addEventListener('click', refreshNow);
   window.setInterval(updateFreshness, 1000);
   syncSegments();
   render();
   collect();
+  fetchSmartDisk();
 })();
 </script>
 </body>
