@@ -1,4 +1,4 @@
-.PHONY: all build test test-ipc clean
+.PHONY: all build test test-ipc test-ui audit clean
 
 GOTMPDIR ?= $(HOME)/.cache/tmp
 BINARY_NAME = m3tal-hba-monitor
@@ -43,6 +43,14 @@ test-ipc: build
 		echo "  ✗ Shutdown (m3tal.shutdown): FAILED ($$SHUTDOWN_RESP)"; exit 1; \
 	fi
 	@echo "✅ All IPC tests passed!"
+
+test-ui:
+	@echo "🖥️ Running Playwright UI verification..."
+	@PW_PATH="$${NODE_PATH:-$$HOME/.local/lib/node_modules/@playwright/test/node_modules}"; \
+	NODE_PATH="$$PW_PATH" node tests/ui_verify.js
+
+audit:
+	@../scripts/audit-plugin.sh . --strict
 
 clean:
 	@rm -rf $(BIN_DIR)

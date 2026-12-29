@@ -22,7 +22,7 @@ requires the other at runtime.
 
 ---
 
-## 2. Task Status (HBA-01 through HBA-16)
+## 2. Task Status (HBA-01 through HBA-22)
 
 - **HBA-01** — declarative manifest (`plugin.yaml`, `m3tal.io/v1alpha1`) with identity,
   capabilities, settings, widget, and UI tab; JSON-RPC 2.0 newline-delimited stdio daemon
@@ -95,15 +95,32 @@ requires the other at runtime.
 - **HBA-16** — SAS topology view: controllers, host and expander ports, expanders, enclosures and
   attached devices from discovered evidence, with per-PHY rate, link state, SAS address,
   counter total versus delta and last transition. Unresolved links and unattached PHYs stay
-  visible; incomplete evidence or a narrow screen uses a compact list fallback (see
+  visible; `ui_show_empty_phys` controls default expansion with an explicit count notice and
+  toggle; incomplete evidence or a narrow screen uses a compact list fallback (see
   [Ops Console dashboard](#ops-console-dashboard-hba-14)).
+- **HBA-17** — drive health, active alerts, recent events, diagnostic findings, and bounded
+  read-only SQLite history list queries (`list_events`, `list_findings`, `list_alerts`,
+  `list_drive_history`, `list_pcie_history`) on schema v3. Protocol-separated SAS/SCSI health and
+  optional read-only `smart-disk` correlation stay distinct and keyed by stable ID.
+- **HBA-18** — responsive Ops Console integration and automated Playwright verification
+  (`tests/ui_verify.js`) across desktop (`1440×900`) and mobile (`375×812`, `390×844`) viewports,
+  covering healthy, degraded, empty, partial-permission, stale, and HTTP error states.
+- **HBA-19** — SAS2008/SAS2308/SAS3008 compatibility matrix and SAS2308 validation profile
+  ([`docs/COMPATIBILITY.md`](./docs/COMPATIBILITY.md)); fixture-qualified, with live physical
+  hardware validation noted as an external gate.
+- **HBA-20** — deterministic simulation and fault-injection suite (`src/simulation_test.go`,
+  `src/testdata/sas2308_regression.json`) requiring no physical HBA.
+- **HBA-21** — security, permissions, and read-only behavior audit
+  ([`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md)) plus malicious-path and mutating-action
+  regression tests (`src/security_test.go`).
+- **HBA-22** — documentation, `Makefile` targets (`test-ui`, `audit`), package qualification, and
+  SQLite retention/backup/uninstall policy ([`docs/RELEASE_QUALIFICATION.md`](./docs/RELEASE_QUALIFICATION.md)).
 
-Phase 4 views continue with HBA-17 and HBA-18, and Phase 5 qualification (HBA-19 through
-HBA-22) remains planned in epic #84. HBA-06 collects raw link evidence only and HBA-07 maps drive
-identity, attachment and lifecycle only: neither turns counters into threshold verdicts. HBA-08
-grades only the drive's own SAS/SCSI health. HBA-12 correlates evidence but never turns one
-counter into a definitive cable, controller or drive verdict. No task performs drive mutations or
-SMART self-tests, or invokes `m3tal-smart`.
+HBA-06 collects raw link evidence only and HBA-07 maps drive identity, attachment and lifecycle
+only: neither turns counters into threshold verdicts. HBA-08 grades only the drive's own SAS/SCSI
+health. HBA-12 correlates evidence but never turns one counter into a definitive cable, controller
+or drive verdict. No task performs drive mutations, firmware/RAID edits, mounts, or SMART
+self-tests, or requires `m3tal-smart` at runtime.
 
 ---
 
@@ -629,7 +646,7 @@ collection response contract.
 |---|---|
 | `m3tal.init` | Handshake reporting identity, version, and capabilities; applies Core's startup configuration. |
 | `m3tal.collect` | Runs discovery; returns status, metrics, UI tables, telemetry with observations, diagnostics and alerts, and a message. |
-| `m3tal.action` | Dispatches `get_settings` and `set_settings`. |
+| `m3tal.action` | Dispatches `get_settings`, `set_settings`, and bounded read-only history list queries (`list_events`, `list_findings`, `list_alerts`, `list_drive_history`, `list_pcie_history`). |
 | `m3tal.shutdown` | Releases resources and ends the stdio loop. |
 
 ---
@@ -659,13 +676,39 @@ exist for `M3TAL_HBA_SAMPLE_INTERVAL`, `M3TAL_HBA_RETENTION_DAYS`, `M3TAL_HBA_CO
 
 ```bash
 make build      # compile bin/m3tal-hba-monitor
-make test       # run unit tests
+make test       # run unit, matrix, simulation, and security tests
 make test-ipc   # JSON-RPC handshake, collect, and shutdown smoke test
+make test-ui    # Playwright desktop/mobile UI verification (no physical HBA required)
+make audit      # run 6-gate plugin standardization audit (--strict)
 ```
 
 ---
 
-## 7. Debian Installation (When Released)
+## 7. Troubleshooting, Backup & Uninstall Policy
+
+- **No HBA shown**: verify an LSI/Broadcom PCI controller (`1000:*`, class `0100`/`0104`/`0107`)
+  exists; see [`docs/COMPATIBILITY.md`](./docs/COMPATIBILITY.md). Non-LSI storage controllers stay
+  out of scope.
+- **`permission_denied` on SAS/SCSI health**: `smartctl` needs read access to `/dev/sdX`. The
+  plugin stays unprivileged (`root: false`) and continues discovery without escalating.
+- **Empty Events list**: check `event_source.state`. If `journalctl` is `missing`,
+  `permission_denied`, or disabled, an empty list does **not** mean controllers were quiet.
+- **SATA drive shows `unknown` health**: SATA ATA SMART belongs to optional `smart-disk`.
+  Missing `smart-disk` never hides HBA topology and never marks SATA healthy.
+- **SQLite backup & retention**: `history.db` lives under `$M3TAL_HBA_DATA_DIR`,
+  `$XDG_DATA_HOME/m3tal/plugins/hba-monitor/`, or `~/.local/share/m3tal/plugins/hba-monitor/`
+  (dir `0700`, file `0600`). Copy with the daemon stopped or via
+  `sqlite3 history.db ".backup backup.db"`. Uninstalling the `.deb` does **not** delete user
+  config or `history.db`.
+
+See also:
+- [`docs/COMPATIBILITY.md`](./docs/COMPATIBILITY.md) — controller/driver matrix & SAS2308 profile
+- [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md) — permissions, subprocess & read-only audit
+- [`docs/RELEASE_QUALIFICATION.md`](./docs/RELEASE_QUALIFICATION.md) — packaging & external gates
+
+---
+
+## 8. Debian Installation (When Released)
 
 ```bash
 sudo apt update

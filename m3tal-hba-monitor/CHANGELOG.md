@@ -8,6 +8,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- HBA-17 bounded read-only SQLite history list actions (`list_events`, `list_findings`,
+  `list_alerts`, `list_drive_history`, `list_pcie_history`) on schema v3 with strict filter
+  validation, UTC RFC3339 normalization, parameterized SQL, and `null`-preserving unavailable
+  values; plus dedicated HBA-Attached Drives (with protocol-separated SAS/SCSI and optional
+  `smart-disk` ATA SMART/NVMe correlation), Active Alerts / Recent Events overview panels,
+  filterable live/persisted Events and Diagnostic Findings UI, and `ui_show_empty_phys` toggle
+  with explicit collapsed-count notice.
+- HBA-18 Playwright desktop (`1440×900`) and mobile (`375×812`, `390×844`) UI verification suite
+  (`tests/ui_verify.js`) plus `Makefile` `test-ui` and `audit` targets.
+- HBA-19 SAS2008/SAS2308/SAS3008 compatibility matrix tests and `docs/COMPATIBILITY.md`
+  (including the SAS2308 validation profile; live physical hardware sign-off remains pending).
+- HBA-20 deterministic multi-pass simulation and fault-injection suite (`src/simulation_test.go`,
+  `src/testdata/sas2308_regression.json`).
+- HBA-21 security, permissions, and read-only audit (`docs/SECURITY_AUDIT.md`) plus malicious-path
+  and mutating-action regression tests (`src/security_test.go`).
+- HBA-22 release qualification report (`docs/RELEASE_QUALIFICATION.md`), SQLite backup/uninstall
+  guidance, troubleshooting docs, and `PluginVersion` default sync to `0.16.2`.
+
+### Fixed
+- Hidden filter inputs in the Events/Findings filter bar now respect the `[hidden]` attribute
+  despite `.filter-field { display: grid; }`, and `.history-drawer > summary` wraps cleanly on
+  narrow mobile viewports.
+- Added `readMu` synchronization in `historyStore` so concurrent read queries cannot race with
+  `Close()`.
+
+### Added
 - HBA-02 Linux hardware discovery engine: one bounded, read-only sysfs pass over PCI functions,
   SCSI/SAS hosts and SCSI-attached block devices, with PCI and SCSI relationships derived from
   sysfs links and host ids instead of device names.
