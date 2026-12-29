@@ -24,7 +24,7 @@ All plugins map cleanly into 6 primary workspace routes:
 |---|---|---|---:|---|---:|
 | [`m3tal-docker`](./m3tal-docker/) | Containers & Compose | `m3tal-docker` | `m3tal-plugin-docker-monitor` | available | 0.10.4 |
 | [`m3tal-smart`](./m3tal-smart/) | Smart Disk Telemetry | `m3tal-smart` | `m3tal-plugin-smart` | available | 0.3.0 |
-| [`m3tal-hba-monitor`](./m3tal-hba-monitor/) | HBA Monitor | `m3tal-hba-monitor` | `m3tal-plugin-hba-monitor` | developing | 0.16.1 |
+| [`m3tal-hba-monitor`](./m3tal-hba-monitor/) | HBA Monitor | `m3tal-hba-monitor` | `m3tal-plugin-hba-monitor` | developing | 0.16.2 |
 | [`m3tal-samba-nfs`](./m3tal-samba-nfs/) | File Shares | `m3tal-samba-nfs` | `m3tal-plugin-samba-nfs` | available | 0.2.1 |
 | [`m3tal-mesh`](./m3tal-mesh/) | Mesh Fleet | `m3tal-mesh` | `m3tal-plugin-mesh`, `m3tal-plugin-mesh-cluster` | available | 0.8.2 |
 | [`m3tal-traefik`](./m3tal-traefik/) | Traefik Gateway | `m3tal-traefik` | `m3tal-plugin-traefik` | planned | 0.2.2 |
@@ -58,7 +58,7 @@ All plugins map cleanly into 6 primary workspace routes:
   expanders, enclosures, and SAS/SCSI drives attached through the controller. SATA/ATA SMART and NVMe
   telemetry stay with `m3tal-smart`; the plugins are independently installable and have no
   runtime dependency on each other.
-- **Status**: Core read-only sysfs discovery, controller identification (SAS2008, SAS2308, SAS3008), PCIe link/AER monitoring, SAS topology/enclosure discovery, SMART passthrough, event correlation, alerts, diagnostics, and observation history are implemented (`0.16.1`). Remaining Phase 4 UI views (`#88`, `#103`–`#107`) and Phase 5 compatibility/security/release qualification (`#89`, `#108`–`#109`, `#124`–`#125`) are tracked under epic `#84`.
+- **Status**: Phases 1–4 (`#85`–`#88`, HBA-01 through HBA-18) and fixture/CI Phase 5 deliverables (HBA-19 through HBA-22: compatibility matrix, simulation suite, security audit, packaging qualification) are implemented (`0.16.2`). Remains `developing` until external gates finish: live physical SAS2008/2308/3008 validation, clean-VM `apt` lifecycle test, and signed `catalog.json` / `m3tal-apt-key` publish.
 
 ### File Shares — `m3tal-samba-nfs`
 - **Package**: `m3tal-plugin-samba-nfs`

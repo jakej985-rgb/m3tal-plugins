@@ -26,9 +26,15 @@ SAS3008 plus LSI-branded board models; unknown controllers reported as unsupport
 PCIe capability/negotiation and AER evidence, full SAS topology and raw PHY counter evidence,
 HBA-attached drive identity/attachment/protocol/lifecycle evidence, read-only SAS/SCSI health
 evidence through fixed `smartctl` calls, bounded kernel events, durable history, counter trends,
-versioned diagnostics, deduplicated alerts, the HBA-14 Ops Console dashboard, the HBA-15
-controller/PCIe view with session-only charts and the HBA-16 SAS topology view. Phase 4 views
-continue with HBA-17 and HBA-18; Phase 5 qualification remains planned in epic #84.
+versioned diagnostics, deduplicated alerts, the HBA-14–16 Ops Console views (with Active Alerts
+and Recent Events overview panels, persisted PCIe history drawers, and `ui_show_empty_phys`
+toggle), the HBA-17 HBA-attached drives view (with optional `smart-disk` correlation) and
+filterable read-only history list queries (`list_events`, `list_findings`, `list_alerts`,
+`list_drive_history`, `list_pcie_history`), and HBA-18 Playwright verification. Phase 5
+compatibility (`COMPATIBILITY.md`), simulation tests, security audit (`SECURITY_AUDIT.md`), and
+packaging/release qualification (`RELEASE_QUALIFICATION.md`) are complete for CI/fixture scope;
+live physical HBA hardware validation, clean-VM `dpkg`/`apt` lifecycle testing, and signed
+`catalog.json` publishing remain external gates.
 
 ## Discovery
 
@@ -177,8 +183,15 @@ transition, lists recent topology transitions, and falls back to a compact list 
 and PHY details when evidence is incomplete or the screen is narrow. The last PHY transition is
 kept in page memory for the life of the page session.
 
-The drive view and the narrow history list queries belong to HBA-17 and HBA-18; history reads stay
-narrow list queries. Schema v4 and background sampling are not part of Phase 4.
+The drive view, Active Alerts / Recent Events overview panels, filterable events/findings views,
+and narrow schema-v3 history list queries ship with HBA-14–18. Schema v4 and background sampling
+are not used.
+
+## Qualification Docs
+
+- [COMPATIBILITY.md](./COMPATIBILITY.md) — SAS2008/SAS2308/SAS3008 matrix and SAS2308 profile
+- [SECURITY_AUDIT.md](./SECURITY_AUDIT.md) — least-privilege, subprocess, and read-only audit
+- [RELEASE_QUALIFICATION.md](./RELEASE_QUALIFICATION.md) — packaging, SQLite backup/uninstall, and external gates
 
 ## Packaging
 
