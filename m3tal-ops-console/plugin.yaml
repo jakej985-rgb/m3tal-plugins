@@ -154,4 +154,6 @@ spec:
   requirements:
     binaries:
       - bwrap
+    debian_packages:
+      - bubblewrap
     root: false

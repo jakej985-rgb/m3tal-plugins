@@ -12,7 +12,7 @@ import (
 )
 
 // Version defaults to the manifest version and can be overridden at build time via -ldflags.
-var Version = "0.1.4"
+var Version = "0.1.5"
 
 // Report is a sanitized operational health & diagnostics snapshot (never exposes secrets).
 type Report struct {

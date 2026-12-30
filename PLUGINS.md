@@ -31,7 +31,7 @@ All plugins map cleanly into 6 primary workspace routes:
 | [`m3tal-vpn`](./m3tal-vpn/) | VPN Tunnel | `m3tal-vpn` | `m3tal-plugin-vpn` | planned | 0.2.2 |
 | [`m3tal-bench`](./m3tal-bench/) | System Benchmarks | `m3tal-bench` | `m3tal-plugin-bench` | planned | 0.2.2 |
 | [`m3tal-assistant`](./m3tal-assistant/) | Local AI Assistant | `m3tal-assistant` | `m3tal-plugin-assistant` | developing | 0.2.2 |
-| [`m3tal-ops-console`](./m3tal-ops-console/) | Ops Console | `m3tal-ops-console` | `m3tal-plugin-ops-console` | developing | 0.1.4 |
+| [`m3tal-ops-console`](./m3tal-ops-console/) | Ops Console | `m3tal-ops-console` | `m3tal-plugin-ops-console` | developing | 0.1.5 |
 
 ---
 

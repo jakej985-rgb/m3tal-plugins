@@ -5,6 +5,16 @@ All notable changes to **M3tal Ops Console** (`m3tal-plugin-ops-console`) are do
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- Declared `spec.requirements.debian_packages: [bubblewrap]` in `plugin.yaml` so the Debian
+  package depends on `bubblewrap` automatically.
+- Synced default `internal/health.Version` to `0.1.5` to match `plugin.yaml`.
+- Updated `docs/OPERATIONS.md` package version example (`0.1.5`) and clarified that
+  `packaging/deb/apparmor.profile` and `packaging/deb/m3tal-ops-console.service` are optional
+  source-repo templates not auto-installed by `scripts/build-plugin-deb.sh`.
+
 ## [0.1.0] - 2026-12-01
 
 ### Added
