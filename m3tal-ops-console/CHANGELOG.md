@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Collapsible **SSH Helper** sidebar inside the Terminal view (`ui/src/components/SSHHelperSidebar.tsx`)
+  exposing Ops Console's active SSH sessions and saved SSH profiles with one-click connect,
+  switch, disconnect, and Manage SSH controls. Hidden completely when `ssh_enabled` is `false`;
+  renders as a docked right panel on desktop and a slide-over drawer with backdrop on mobile.
+
 ### Fixed
 - Declared `spec.requirements.debian_packages: [bubblewrap]` in `plugin.yaml` so the Debian
   package depends on `bubblewrap` automatically.
