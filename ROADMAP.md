@@ -18,7 +18,7 @@ Canonical status board for official plugins in `m3tal-plugins`. Machine-readable
 | Plugin | Version | Route | Tracking / Next Milestones |
 | --- | --- | --- | --- |
 | [`m3tal-hba-monitor`](./m3tal-hba-monitor/) | `0.16.2` | `/storage` (`HBA`) | Epic #84 — Phases 1–4 and CI/fixture Phase 5 complete; awaiting live physical HBA validation, clean-VM `apt` lifecycle check, and signed catalog publish. |
-| [`m3tal-ops-console`](./m3tal-ops-console/) | `0.1.4` | `/ops-console` | Parent epic #27 (child phase issues closed; parent epic intentionally kept open). |
+| [`m3tal-ops-console`](./m3tal-ops-console/) | `0.1.5` | `/ops-console` | Parent epic #27 (Phases 0–8 closed; `bubblewrap` deb dep and version sync complete). |
 | [`m3tal-assistant`](./m3tal-assistant/) | `0.2.2` | `/assistant` | Local documentation RAG engine, Ollama/local model integration, and Core mutation planner. |
 
 ### Planned / Scaffold-Only (Not Yet Implemented)
