@@ -46,6 +46,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.0] - 2027-01-01
+
+### 🚀 Changes & Improvements
+- **feat(ops-console): add collapsible SSH Helper sidebar hidden when SSH is disabled** (`0e81d83`)
+
+---
+
 ## [0.1.5] - 2026-12-27
 
 ### 🚀 Changes & Improvements
