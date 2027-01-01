@@ -9,7 +9,7 @@ First-party, self-contained M3TAL plugin providing a secure remote terminal and 
 - **Mobile-First Browser UI:** Built with React + TypeScript + `@xterm/xterm`, multi-session tabs, scrollback search, keyboard shortcuts, and an Android/touch special-key toolbar.
 - **Core-Brokered Authentication:** Zero Core modifications—uses `m3tal.action` (`issue_session_ticket`) over Core's authenticated API to mint short-lived tickets exchanged via `POST /api/v1/auth/exchange`.
 - **Workspace Profiles & File Operations (Opt-in):** Explicit allowlisted mounts (none by default), RO/RW enforcement, symlink-escape protection, viewer/editor, and bounded upload/download.
-- **SSH Host Access (Disabled by Default):** AES-256-GCM encrypted Ed25519/imported keystore, optional `SSH_AUTH_SOCK` agent support, strict `known_hosts` pinning, and per-profile allowlists.
+- **SSH Host Access (Disabled by Default):** AES-256-GCM encrypted Ed25519/imported keystore, optional `SSH_AUTH_SOCK` agent support, strict `known_hosts` pinning, per-profile allowlists, and a collapsible Terminal **SSH Helper** sidebar (hidden when `ssh_enabled` is `false`) exposing active SSH sessions and saved profiles.
 - **Controlled Docker Operations (Disabled by Default):** Read-only container inventory/inspect/logs, optional isolated Docker terminal backend, and allowlisted lifecycle/exec (never exposing `/var/run/docker.sock` inside user shells).
 
 ## Build & Test

@@ -4,6 +4,7 @@ import {
   Container,
   FolderOpen,
   KeyRound,
+  PanelRight,
   Plus,
   Settings,
   Terminal as TermIcon,
@@ -13,6 +14,7 @@ import { OpsAPIClient } from './api/client';
 import { TerminalPane } from './components/TerminalPane';
 import { WorkspacePanel } from './components/WorkspacePanel';
 import { SSHPanel } from './components/SSHPanel';
+import { SSHHelperSidebar } from './components/SSHHelperSidebar';
 import { DockerPanel } from './components/DockerPanel';
 import { DiagnosticsPanel } from './components/DiagnosticsPanel';
 import {
@@ -26,6 +28,20 @@ import {
 } from './types';
 
 const PREFS_STORAGE_KEY = 'm3tal_ops_console_prefs_v1';
+const SSH_SIDEBAR_STORAGE_KEY = 'm3tal_ops_console_ssh_sidebar_open_v1';
+
+function loadSSHSidebarOpen(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const saved = localStorage.getItem(SSH_SIDEBAR_STORAGE_KEY);
+    if (saved === 'true' || saved === 'false') {
+      return saved === 'true';
+    }
+  } catch {
+    // ignore storage access errors
+  }
+  return window.innerWidth >= 960;
+}
 
 function defaultBaseURL(): string {
   if (typeof window !== 'undefined' && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
@@ -66,6 +82,15 @@ export const App: React.FC = () => {
   const [renameTarget, setRenameTarget] = useState<SessionSummary | null>(null);
   const [renameInput, setRenameInput] = useState('');
   const [errorBanner, setErrorBanner] = useState('');
+  const [sshSidebarOpen, setSSHSidebarOpen] = useState<boolean>(loadSSHSidebarOpen);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SSH_SIDEBAR_STORAGE_KEY, String(sshSidebarOpen));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [sshSidebarOpen]);
 
   useEffect(() => {
     try {
@@ -298,38 +323,77 @@ export const App: React.FC = () => {
               <button className="ops-btn ops-btn-primary" type="button" onClick={() => setShowNewSession(true)}>
                 <Plus size={13} /> New Terminal
               </button>
+              {authInfo?.ssh_enabled && (
+                <button
+                  type="button"
+                  className={`ops-btn ops-ssh-toggle-btn ${sshSidebarOpen ? 'active' : ''}`}
+                  aria-expanded={sshSidebarOpen}
+                  aria-controls="ops-ssh-sidebar"
+                  onClick={() => setSSHSidebarOpen((prev) => !prev)}
+                >
+                  <PanelRight size={13} /> SSH Helper
+                </button>
+              )}
             </div>
 
-            {sessions.length > 0 ? (
-              sessions.map((s) => (
-                <TerminalPane
-                  key={s.id}
-                  client={client}
-                  session={s}
-                  initialNonce={nonces[s.id]}
-                  prefs={prefs}
-                  isActive={s.id === activeSessionID}
-                  onStatusChange={(st) => {
-                    setSessions((prev) =>
-                      prev.map((x) => (x.id === s.id ? { ...x, state: st as SessionSummary['state'] } : x)),
-                    );
-                  }}
-                />
-              ))
-            ) : (
-              <div className="ops-panel" style={{ alignItems: 'center', justifyContent: 'center' }}>
-                <div className="ops-card" style={{ maxWidth: 460, textAlign: 'center' }}>
-                  <TermIcon size={28} color="#3b82f6" />
-                  <h3 style={{ margin: '10px 0 6px' }}>Sandboxed Operations Terminal</h3>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
-                    Default sessions run inside an isolated Bubblewrap Linux namespace with minimal read-only OS binaries, private <code>/tmp</code>, and cgroup resource limits.
-                  </p>
-                  <button className="ops-btn ops-btn-primary" type="button" onClick={() => void createTerminalSession({ backend: authInfo?.default_backend || 'native' })}>
-                    <Plus size={14} /> Launch Sandbox Terminal
-                  </button>
-                </div>
+            <div className="ops-terminal-layout">
+              <div className="ops-terminal-stage">
+                {sessions.length > 0 ? (
+                  sessions.map((s) => (
+                    <TerminalPane
+                      key={s.id}
+                      client={client}
+                      session={s}
+                      initialNonce={nonces[s.id]}
+                      prefs={prefs}
+                      isActive={s.id === activeSessionID}
+                      onStatusChange={(st) => {
+                        setSessions((prev) =>
+                          prev.map((x) => (x.id === s.id ? { ...x, state: st as SessionSummary['state'] } : x)),
+                        );
+                      }}
+                    />
+                  ))
+                ) : (
+                  <div className="ops-panel" style={{ alignItems: 'center', justifyContent: 'center' }}>
+                    <div className="ops-card" style={{ maxWidth: 460, textAlign: 'center' }}>
+                      <TermIcon size={28} color="#3b82f6" />
+                      <h3 style={{ margin: '10px 0 6px' }}>Sandboxed Operations Terminal</h3>
+                      <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
+                        Default sessions run inside an isolated Bubblewrap Linux namespace with minimal read-only OS binaries, private <code>/tmp</code>, and cgroup resource limits.
+                      </p>
+                      <button className="ops-btn ops-btn-primary" type="button" onClick={() => void createTerminalSession({ backend: authInfo?.default_backend || 'native' })}>
+                        <Plus size={14} /> Launch Sandbox Terminal
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
+
+              {authInfo?.ssh_enabled && (
+                <SSHHelperSidebar
+                  client={client}
+                  isOpen={sshSidebarOpen}
+                  onClose={() => setSSHSidebarOpen(false)}
+                  sessions={sessions}
+                  activeSessionID={activeSessionID}
+                  onSelectSession={(id) => {
+                    setActiveSessionID(id);
+                    if (typeof window !== 'undefined' && window.innerWidth <= 720) {
+                      setSSHSidebarOpen(false);
+                    }
+                  }}
+                  onCloseSession={(id) => void handleCloseSession(id)}
+                  onConnectSSH={(p) => {
+                    void createTerminalSession({ title: `${p.username}@${p.host}`, backend: 'ssh', ssh_profile_id: p.id });
+                    if (typeof window !== 'undefined' && window.innerWidth <= 720) {
+                      setSSHSidebarOpen(false);
+                    }
+                  }}
+                  onManageSSH={() => setSection('ssh')}
+                />
+              )}
+            </div>
           </>
         )}
 
